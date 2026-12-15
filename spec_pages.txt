@@ -1,0 +1,2736 @@
+P: Hospital Management System: Page Specifications
+P: Master Data and OPD Module Pages, Fields and Rules
+P: Contents
+P: This document specifies every master data page and every OPD core module page: what the page is for, the fields it carries, the data type of each field, whether it is required, and how it behaves. It is written for developers, analysts and hospital reviewers. Inpatient (IPD) pages are specified in a separate document once the OPD build is stable; only the reserved inpatient masters appear here.
+P: How to Read This Document
+P: Field types used in the tables
+TABLE: Code | Meaning
+TABLE: T | Short text (up to 255 characters)
+TABLE: LT | Long text or rich text
+TABLE: N | Whole number
+TABLE: DEC | Decimal number (money, quantities, measurements)
+TABLE: D / DT / TM | Date / date and time / time only
+TABLE: YN | Yes or No (checkbox or toggle)
+TABLE: L:Name | Single choice from another master called Name
+TABLE: ML:Name | Multiple choice from another master called Name
+TABLE: S | Status or fixed option list, values given in the notes
+TABLE: F | File or image upload
+TABLE: A | Set automatically by the system, not typed by the user
+P: Required column: Y = always required, N = optional, C = conditionally required (the notes say when).
+P: Common fields on every master page. To avoid repeating them, every master page in Part A also carries these fields, in addition to the ones listed for the page:
+TABLE: Field | Type | Req | Notes
+TABLE: ID | A | Y | Internal unique identifier, never shown to the user
+TABLE: Code | T | Y | Short unique code, used in imports, reports and integrations
+TABLE: Name | T | Y | Display name, unique within the master
+TABLE: Description | LT | N | Free text explanation
+TABLE: Display order | N | N | Controls sort order in dropdowns
+TABLE: Facility scope | ML:Facility | N | Blank means available in all facilities
+TABLE: Active | YN | Y | Inactive records stay on old data but cannot be chosen on new records
+TABLE: Created by / at, Updated by / at | A | Y | Audit stamps filled automatically
+P: Common behaviour of every master page
+P: A list screen with search, filter by Active, sort, and export to CSV or Excel.
+P: Add and Edit forms with validation. A record that has been used anywhere cannot be deleted; it can only be deactivated.
+P: Bulk import from CSV for large masters, with a row-by-row validation preview.
+P: Every create, edit and deactivation is written to the audit trail with old and new values.
+P: Access is controlled by the permission matrix: view, create, edit, deactivate, import, export.
+P: Common behaviour of every transaction page in Part B
+P: Each record carries Patient, Visit, Encounter, Facility, Department, Created by and Created at wherever relevant.
+P: Records move through a status lifecycle. Finalised clinical and financial records are not edited; they are corrected through an amendment, addendum, reversal or void that keeps the original and records who changed what and why.
+P: Anything that has a charge posts it to the patient account automatically through the billing rules.
+P: Print or PDF output uses the print template for that document type.
+P: Every view of a patient record by a user is attributable in the audit log.
+P: Part A: Master Data Pages
+P: A1. System and Security
+P: A1.1 Users
+P: Purpose: login accounts for everyone who uses the system. Links a person to roles and facilities.
+TABLE: Field | Type | Req | Notes
+TABLE: Username | T | Y | Unique login name, 4 to 30 characters, no spaces
+TABLE: Full name | T | Y | Shown on records and prints; auto-filled when a staff record is linked
+TABLE: Staff record | L:Staff | N | Links the account to an employee; required for doctors, nurses, lab and pharmacy users
+TABLE: Email | T | N | Used for password reset and notifications; validated format
+TABLE: Phone | T | N | Used for one-time codes and alerts
+TABLE: Password | T | C | Required on creation; stored hashed, never displayed
+TABLE: Must change password | YN | Y | Forces change at next login; on by default for new accounts
+TABLE: Primary role | L:Role | Y | Defines default permissions and landing page
+TABLE: Additional roles | ML:Role | N | Permissions are combined with the primary role
+TABLE: Facility access | ML:Facility | Y | Facilities the user may work in
+TABLE: Default facility | L:Facility | Y | Facility selected at login
+TABLE: Department access | ML:Department | N | Limits worklists and data to these departments
+TABLE: Status | S | Y | Active, Locked, Suspended, Expired
+TABLE: Valid from / to | D | N | Access window for locums and temporary staff
+TABLE: Two-factor login | YN | N | Requires a one-time code at login
+TABLE: Signature image | F | N | Printed on prescriptions, reports and certificates
+TABLE: Last login, Failed attempts | A | Y | Security information maintained by the system
+P: Rules: a user cannot deactivate or change their own role; passwords follow the password policy; locked accounts are unlocked by an administrator.
+P: A1.2 Roles
+P: Purpose: named groups of permissions, such as Doctor, Nurse, Cashier, Pharmacist, Lab Technologist, Store Keeper, Administrator.
+TABLE: Field | Type | Req | Notes
+TABLE: Role name | T | Y | Unique
+TABLE: Is system role | YN | Y | System roles (for example Administrator) cannot be deleted
+TABLE: Data scope | S | Y | Own records, Own department, Own facility, All facilities
+TABLE: Default landing page | T | N | Page shown after login, for example Doctor Worklist
+TABLE: Description | LT | N | What the role is meant for
+P: A1.3 Permissions (role-to-permission matrix)
+P: Purpose: decides what each role can do on each page. One row per role and page.
+TABLE: Field | Type | Req | Notes
+TABLE: Role | L:Role | Y | 
+TABLE: Module and page | T | Y | Selected from the system menu list
+TABLE: Can view / create / edit | YN | Y | Basic data access
+TABLE: Can deactivate or void | YN | Y | Replaces deletion
+TABLE: Can approve | YN | N | For approval steps such as discounts, adjustments, results
+TABLE: Can print / export | YN | Y | Controls data leaving the system
+TABLE: Limit value | DEC | N | Numeric limit, for example maximum discount amount or back-dating days
+P: A1.4 User Groups / Teams
+P: Purpose: collections of users used for notifications, task assignment and shared worklists.
+TABLE: Field | Type | Req | Notes
+TABLE: Group name | T | Y | For example Pharmacy Team, Lab Night Shift
+TABLE: Members | ML:User | Y | 
+TABLE: Group lead | L:User | N | Receives escalations
+TABLE: Department | L:Department | N | 
+P: A1.5 Login Audit / Session Log
+P: Purpose: read-only record of every login attempt and session. Cannot be edited or deleted.
+TABLE: Field | Type | Req | Notes
+TABLE: User | L:User | Y | Username as typed, even if the login failed
+TABLE: Login time, Logout time | DT | Y | Logout blank if the session timed out
+TABLE: IP address | T | Y | 
+TABLE: Device and browser | T | N | 
+TABLE: Result | S | Y | Success, Wrong password, Locked, Expired, Disabled
+TABLE: Session duration | A | N | Calculated
+P: A1.6 Password Policy and System Settings
+P: Purpose: global security rules and general settings, held as a settings page rather than a list.
+TABLE: Field | Type | Req | Notes
+TABLE: Minimum password length | N | Y | For example 8
+TABLE: Complexity rules | S | Y | Require upper case, lower case, number, symbol
+TABLE: Password expiry (days) | N | N | 0 means never
+TABLE: Password history | N | N | Number of previous passwords that cannot be reused
+TABLE: Maximum failed attempts | N | Y | Account locks after this many failures
+TABLE: Lockout minutes | N | Y | Automatic unlock period
+TABLE: Session timeout (minutes) | N | Y | Idle time before automatic logout
+TABLE: Default currency, language, time zone | L | Y | Defaults used for new records
+TABLE: Date and time format | S | Y | For example DD/MM/YYYY
+TABLE: Financial year start | D | Y | Used by billing and reports
+TABLE: General settings | T | N | Key, value, data type, module and description for other system switches
+P: A1.7 Audit Trail
+P: Purpose: read-only history of who did what and when. Used for investigations and compliance.
+TABLE: Field | Type | Req | Notes
+TABLE: Date and time | DT | Y | 
+TABLE: User, Facility | A | Y | 
+TABLE: Module and page | T | Y | 
+TABLE: Action | S | Y | Create, Update, Void, View, Print, Export, Approve, Login
+TABLE: Record type and ID | T | Y | What was affected
+TABLE: Old value, New value | LT | N | Stored for every changed field
+TABLE: Reason | T | N | Mandatory reason where the page demands it
+TABLE: IP address | T | Y | 
+P: A1.8 Notification Templates
+P: Purpose: reusable message texts for SMS, email and in-app alerts.
+TABLE: Field | Type | Req | Notes
+TABLE: Template name | T | Y | 
+TABLE: Channel | S | Y | SMS, Email, In-app, WhatsApp
+TABLE: Event trigger | S | Y | Appointment booked, Reminder, Result ready, Payment received, Low stock, and so on
+TABLE: Language | L:Language | Y | One template per language
+TABLE: Subject | T | C | Required for email
+TABLE: Message body | LT | Y | Supports placeholders such as {patient_name}, {date}, {doctor}, {clinic}
+TABLE: Send timing | T | N | For example 24 hours before appointment
+TABLE: Sender name | T | N | 
+P: A1.9 Number Sequence Settings
+P: Purpose: controls how document numbers are generated.
+TABLE: Field | Type | Req | Notes
+TABLE: Document type | S | Y | MRN, Visit, Receipt, Invoice, Lab number, Prescription, PO, GRN, Transfer, and so on
+TABLE: Prefix, Suffix | T | N | For example MRN- or -2026
+TABLE: Digits | N | Y | Zero padding, for example 6 gives 000123
+TABLE: Starting number | N | Y | 
+TABLE: Next number | A | Y | Updated by the system, locked against double use
+TABLE: Reset cycle | S | Y | Never, Yearly, Monthly, Daily
+TABLE: Include facility code, Include year | YN | N | 
+TABLE: Preview | A | N | Shows an example number
+P: A1.10 Print Templates
+P: Purpose: layouts for receipts, prescriptions, lab reports, ID cards and other printouts.
+TABLE: Field | Type | Req | Notes
+TABLE: Template name | T | Y | 
+TABLE: Document type | S | Y | Receipt, Invoice, Prescription, Lab report, ID card, Certificate, and so on
+TABLE: Paper size | S | Y | A4, A5, thermal 80mm, thermal 58mm, card
+TABLE: Orientation | S | Y | Portrait or landscape
+TABLE: Header, Footer | LT | N | Hospital name, address, contact
+TABLE: Show logo | YN | N | 
+TABLE: Layout body | LT | Y | Designed with placeholders for fields
+TABLE: Language | L:Language | N | 
+TABLE: Is default | YN | Y | One default per document type per facility
+P: A1.11 Hospital Profile
+P: Purpose: the legal and contact identity of the hospital, used on prints and reports.
+TABLE: Field | Type | Req | Notes
+TABLE: Hospital name, Short name | T | Y | 
+TABLE: Logo, Stamp image | F | N | 
+TABLE: Registration or licence number | T | Y | 
+TABLE: Tax identification number | T | N | 
+TABLE: Address, Phone, Email, Website | T | Y | 
+TABLE: Hospital level | S | Y | Primary, Secondary, Tertiary
+TABLE: MoH facility code | T | Y | Used for DHIS2 and national reporting
+TABLE: Country and region | L:Location | Y | 
+TABLE: Letterhead text | LT | N | 
+P: A1.12 Branches / Facilities / Sites
+P: Purpose: each physical site that runs the system (main hospital, clinics, outreach points).
+TABLE: Field | Type | Req | Notes
+TABLE: Facility name and code | T | Y | 
+TABLE: Facility type | S | Y | Main hospital, Clinic, Outreach, Mobile unit
+TABLE: Parent facility | L:Facility | N | Builds a hierarchy
+TABLE: Address and location | L:Location | Y | 
+TABLE: Phone, Email | T | N | 
+TABLE: MoH facility code | T | N | 
+TABLE: Manager | L:Staff | N | 
+TABLE: Opening hours | T | N | 
+TABLE: Has inpatient services | YN | Y | Switches inpatient menus on later
+P: A2. Organization Structure
+P: A2.1 Departments
+P: Purpose: the organisational units of the hospital.
+TABLE: Field | Type | Req | Notes
+TABLE: Department type | S | Y | Clinical, Diagnostic, Support, Administrative
+TABLE: Serves OPD | YN | Y | Flag used to filter OPD menus
+TABLE: Serves IPD | YN | Y | Reserved for inpatient
+TABLE: Head of department | L:Staff | N | 
+TABLE: Parent department | L:Department | N | 
+TABLE: Cost center | L:Cost Center | N | Links revenue and cost
+TABLE: Phone extension, Location | T | N | 
+P: A2.2 Sub-departments / Clinics
+P: Purpose: the outpatient clinics patients are booked into, for example General OPD, ENT, Eye, Dental.
+TABLE: Field | Type | Req | Notes
+TABLE: Department | L:Department | Y | 
+TABLE: Clinic type | S | Y | General, Specialist, Antenatal, Child health, Chronic care, Dental, and so on
+TABLE: Default consultation service | L:Service | Y | Determines the consultation fee
+TABLE: Default rooms | ML:Room | N | 
+TABLE: Doctors | ML:Staff | N | Doctors who work in the clinic
+TABLE: Average consultation (minutes) | N | N | Used for slot suggestions
+TABLE: Accepts appointments, Accepts walk-ins | YN | Y | 
+TABLE: Operating days and hours | T | Y | 
+TABLE: Queue prefix | T | N | Letter on tokens, for example G for General
+P: A2.3 Units / Wards
+P: Purpose: reserved for inpatient. Created now so bed and price masters can be set up early.
+TABLE: Field | Type | Req | Notes
+TABLE: Department | L:Department | Y | 
+TABLE: Ward type | S | Y | General, Maternity, Paediatric, Surgical, ICU, Isolation
+TABLE: Gender restriction | S | Y | Male, Female, Mixed
+TABLE: Floor and building | T | N | 
+TABLE: Nurse in charge | L:Staff | N | 
+TABLE: Total beds | A | N | Counted from the Beds master
+P: A2.4 Rooms / Consultation Rooms
+P: Purpose: physical rooms where care or services take place.
+TABLE: Field | Type | Req | Notes
+TABLE: Room number or name | T | Y | 
+TABLE: Room type | S | Y | Consultation, Triage, Injection, Dressing, Procedure, Sample collection, Imaging, Counselling
+TABLE: Department or clinic | L:Department | Y | 
+TABLE: Floor and building | T | N | 
+TABLE: Equipment | LT | N | 
+TABLE: Default staff | L:Staff | N | 
+TABLE: Status | S | Y | Available, In use, Maintenance
+P: A2.5 Beds (reserved for inpatient)
+P: Purpose: each bed that can hold an admitted patient.
+TABLE: Field | Type | Req | Notes
+TABLE: Bed number | T | Y | Unique within the ward
+TABLE: Ward | L:Unit/Ward | Y | 
+TABLE: Bed category | L:Bed Category | Y | Drives daily charge
+TABLE: Status | S | Y | Available, Occupied, Reserved, Cleaning, Out of service
+TABLE: Features | ML:T | N | Oxygen, monitor, suction
+P: A2.6 Bed Categories / Ward Types (reserved for inpatient)
+P: Purpose: groups of beds that share a price and amenities.
+TABLE: Field | Type | Req | Notes
+TABLE: Category name | T | Y | General, Semi-private, Private, ICU, VIP
+TABLE: Daily bed charge service | L:Service | Y | Price comes from the price list
+TABLE: Includes nursing charge | YN | N | 
+TABLE: Amenities | LT | N | 
+TABLE: Maximum occupants | N | N | 
+P: A2.7 Cost Centers
+P: Purpose: accounting units to which income and expense are assigned.
+TABLE: Field | Type | Req | Notes
+TABLE: Cost center type | S | Y | Revenue or Service
+TABLE: Department | L:Department | N | 
+TABLE: Parent cost center | L:Cost Center | N | 
+TABLE: Annual budget | DEC | N | 
+TABLE: Manager | L:Staff | N | 
+P: A2.8 Stores / Locations
+P: Purpose: places where stock is kept: main store, pharmacy, lab store, sub-stores, later ward stores.
+TABLE: Field | Type | Req | Notes
+TABLE: Store type | S | Y | Main store, Pharmacy, Lab store, Sub-store, Ward store
+TABLE: Facility, Department | L | Y | 
+TABLE: In-charge | L:Staff | Y | 
+TABLE: Parent store | L:Store | N | 
+TABLE: Can dispense or sell | YN | Y | Pharmacy counters only
+TABLE: Can receive from suppliers | YN | Y | Main stores only
+TABLE: Allow negative stock | YN | Y | Off by default
+P: A3. Staff and HR Masters
+P: A3.1 Staff / Employees
+P: Purpose: one record for every employee, whether or not they log in.
+TABLE: Field | Type | Req | Notes
+TABLE: Staff number | A | Y | From number sequence
+TABLE: Title, First name, Middle name, Last name | T | Y | Middle name optional
+TABLE: Gender, Date of birth | L / D | Y | 
+TABLE: National ID | T | N | 
+TABLE: Phone, Email, Address | T | Y | 
+TABLE: Designation | L:Designation | Y | 
+TABLE: Department | L:Department | Y | 
+TABLE: Employment type | S | Y | Permanent, Contract, Volunteer, Locum
+TABLE: Hire date, End date | D | Y / N | 
+TABLE: Employment status | S | Y | Active, On leave, Resigned, Terminated
+TABLE: Photo | F | N | 
+TABLE: Emergency contact | T | N | 
+TABLE: Qualifications | ML:Qualification | N | 
+P: A3.2 Designations
+P: Purpose: job titles such as Doctor, Nurse, Clinical Officer, Pharmacist, Lab Technologist, Cashier.
+TABLE: Field | Type | Req | Notes
+TABLE: Category | S | Y | Clinical, Nursing, Allied health, Administrative, Support
+TABLE: Is clinician | YN | Y | Decides whether the person appears in doctor lists
+TABLE: Grade | T | N | 
+P: A3.3 Specialties and Sub-specialties
+P: Purpose: medical specialties used to classify doctors and clinics.
+TABLE: Field | Type | Req | Notes
+TABLE: Parent specialty | L:Specialty | N | Filled for sub-specialties
+TABLE: Department | L:Department | N | 
+TABLE: Bookable | YN | Y | Appears in appointment booking
+P: A3.4 Doctor Profiles
+P: Purpose: clinical and fee details of each doctor.
+TABLE: Field | Type | Req | Notes
+TABLE: Staff | L:Staff | Y | Must be a clinician
+TABLE: Specialty, Sub-specialties | L / ML:Specialty | Y | 
+TABLE: Registration number | T | Y | Printed on prescriptions and certificates
+TABLE: Registration body | L:Registration Body | Y | 
+TABLE: Registration expiry | D | Y | Alert before expiry
+TABLE: Qualification summary | T | N | 
+TABLE: Clinics | ML:Clinic | Y | 
+TABLE: Consultation fee, Follow-up fee | DEC | N | Overrides the schedule when set
+TABLE: Follow-up free days | N | N | Revisit within this period is free
+TABLE: Slot length, Maximum patients per day | N | N | 
+TABLE: Accepts online booking | YN | N | 
+TABLE: Signature, Stamp | F | N | 
+P: A3.5 Doctor Schedules / Shifts
+P: Purpose: when and where each doctor sees patients. Generates appointment slots.
+TABLE: Field | Type | Req | Notes
+TABLE: Doctor | L:Staff | Y | 
+TABLE: Clinic, Room | L | Y | 
+TABLE: Day of week | S | Y | 
+TABLE: Shift | L:Shift | Y | 
+TABLE: Start and end time | TM | Y | Defaults from the shift
+TABLE: Slot length (minutes) | N | Y | 
+TABLE: Maximum patients | N | N | 
+TABLE: Valid from and to | D | Y | 
+TABLE: Blocked dates | ML:D | N | Leave, conference, holidays
+P: A3.6 Shift Definitions
+P: Purpose: reusable time blocks.
+TABLE: Field | Type | Req | Notes
+TABLE: Start time, End time | TM | Y | 
+TABLE: Crosses midnight | YN | Y | For night shifts
+TABLE: Break start and end | TM | N | 
+TABLE: Applies to | S | Y | Clinical or administrative staff
+P: A3.7 Leave Types
+P: Purpose: kinds of leave with their rules.
+TABLE: Field | Type | Req | Notes
+TABLE: Paid | YN | Y | 
+TABLE: Annual entitlement (days) | N | Y | 
+TABLE: Carry forward | YN | N | 
+TABLE: Needs approval | YN | Y | 
+TABLE: Needs attachment | YN | N | For example medical certificate
+TABLE: Gender specific | S | N | For maternity or paternity leave
+P: A3.8 Holidays Calendar
+P: Purpose: days the hospital is closed or runs a reduced service.
+TABLE: Field | Type | Req | Notes
+TABLE: Holiday name | T | Y | 
+TABLE: Date | D | Y | 
+TABLE: Holiday type | S | Y | Public, Hospital, Regional
+TABLE: Repeats every year | YN | N | 
+TABLE: Blocks appointments | YN | Y | 
+P: A3.9 Qualification Types
+P: Purpose: academic and professional qualifications.
+TABLE: Field | Type | Req | Notes
+TABLE: Level | S | Y | Certificate, Diploma, Degree, Master's, Specialist
+TABLE: Profession | T | N | For example Medicine, Nursing, Pharmacy
+P: A3.10 Professional Councils / Registration Bodies
+P: Purpose: regulators that register clinical staff.
+TABLE: Field | Type | Req | Notes
+TABLE: Country | L | Y | 
+TABLE: Professions covered | T | N | 
+TABLE: Website | T | N | 
+TABLE: Renewal period (months) | N | N | Used for expiry alerts
+P: A4. Patient Demographics Masters
+P: A4.1 Gender
+P: Purpose: gender values used on patient records and reports. Seed values: Male, Female, Other, Unknown.
+TABLE: Field | Type | Req | Notes
+TABLE: Standard code | T | Y | M, F, O, U; used in HL7 and national reports
+P: A4.2 Title
+P: Purpose: forms of address: Mr, Mrs, Miss, Ms, Master, Dr, Prof, Rev.
+TABLE: Field | Type | Req | Notes
+TABLE: Applicable gender | S | N | Helps suggest gender at registration
+TABLE: Professional title | YN | N | 
+P: A4.3 Marital Status
+P: Purpose: Single, Married, Divorced, Widowed, Separated, Unknown. No extra fields beyond the common ones.
+P: A4.4 Blood Group
+P: Purpose: ABO and Rh groups, plus Unknown.
+TABLE: Field | Type | Req | Notes
+TABLE: ABO group | S | Y | A, B, AB, O
+TABLE: Rh factor | S | Y | Positive or Negative
+TABLE: Can receive from, Can donate to | ML:Blood Group | N | Reference information for the blood bank
+P: A4.5 Religion
+P: Purpose: religion of the patient, used for hospital services and statistics. No extra fields.
+P: A4.6 Occupation
+P: Purpose: patient occupations for demographics and occupational health statistics.
+TABLE: Field | Type | Req | Notes
+TABLE: Occupation group | T | N | For example Health worker, Farmer, Student, Civil servant
+P: A4.7 Education Level
+P: Purpose: highest education completed.
+TABLE: Field | Type | Req | Notes
+TABLE: Rank | N | Y | Orders levels from lowest to highest for analysis
+P: A4.8 Nationality
+P: Purpose: nationalities of patients.
+TABLE: Field | Type | Req | Notes
+TABLE: Country | L:Location | Y | 
+TABLE: ISO country code | T | Y | Two or three letter code
+P: A4.9 Ethnic Group / Tribe
+P: Purpose: ethnic or tribal group for demographics. Optional on registration where sensitive.
+TABLE: Field | Type | Req | Notes
+TABLE: Parent group | L:Ethnic Group | N | Allows clan under tribe
+TABLE: Region | L:Location | N | Area of origin
+P: A4.10 Languages
+P: Purpose: languages spoken by patients and available for messages and prints.
+TABLE: Field | Type | Req | Notes
+TABLE: ISO language code | T | Y | 
+TABLE: Available for SMS and prints | YN | Y | Only these appear in template languages
+P: A4.11 Location Hierarchy
+P: Purpose: the address structure: Country, State or Region, County or District, Payam or Town, Boma or Village. One table with a parent link, so levels can be configured.
+TABLE: Field | Type | Req | Notes
+TABLE: Level | S | Y | Country, State, County, Payam, Boma, Village
+TABLE: Parent location | L:Location | C | Required for every level except Country
+TABLE: MoH or DHIS2 code | T | N | Needed for national reporting
+TABLE: Postal code | T | N | 
+TABLE: Latitude, Longitude | DEC | N | For mapping and outreach planning
+P: Rules: import the full hierarchy from the national gazetteer; patients select by cascading dropdowns; a location with patients cannot be deleted.
+P: A4.12 Relationship Types
+P: Purpose: relationship between a patient and a contact: Spouse, Parent, Child, Sibling, Guardian, Friend.
+TABLE: Field | Type | Req | Notes
+TABLE: Inverse relationship | L:Relationship | N | Parent is the inverse of Child
+TABLE: Can be next of kin | YN | Y | 
+TABLE: Can be guarantor | YN | Y | 
+P: A4.13 ID Types
+P: Purpose: identity documents accepted at registration: National ID, Passport, Refugee ID, Driver's licence, Birth certificate, Staff ID.
+TABLE: Field | Type | Req | Notes
+TABLE: Format pattern | T | N | Validation pattern for the number
+TABLE: Example | T | N | Shown as a hint
+TABLE: Has expiry date | YN | Y | 
+TABLE: Must be unique | YN | Y | Prevents the same ID on two patients
+TABLE: Accepted for insurance | YN | N | 
+P: A4.14 Patient Categories
+P: Purpose: the group a patient belongs to for pricing and policy: General, Staff, Staff dependant, VIP, Charity, Insured, Corporate.
+TABLE: Field | Type | Req | Notes
+TABLE: Default price list | L:Price List | Y | Decides what the patient pays
+TABLE: Default payer type | S | Y | Self-pay, Insurance, Corporate, Charity
+TABLE: Default discount % | DEC | N | 
+TABLE: Requires sponsor | YN | Y | Forces a payer link at registration
+TABLE: Requires approval | YN | N | For example charity needs approval
+TABLE: Colour tag | T | N | Shown on the patient banner
+P: A4.15 Referral Sources
+P: Purpose: how the patient came to the hospital.
+TABLE: Field | Type | Req | Notes
+TABLE: Source type | S | Y | Self, Facility, Doctor, NGO, Community health worker, Police, Other
+TABLE: Requires referral document | YN | N | 
+P: A4.16 Referring Facilities / Doctors
+P: Purpose: external facilities and doctors who refer patients to the hospital or receive referrals from it.
+TABLE: Field | Type | Req | Notes
+TABLE: Type | S | Y | Facility or Doctor
+TABLE: Facility level | S | C | Required for facilities
+TABLE: Location | L:Location | N | 
+TABLE: Phone, Email, Contact person | T | N | 
+TABLE: MoH facility code | T | N | 
+TABLE: Specialty | L:Specialty | N | For doctors
+TABLE: Parent facility | L:Referring Facility | N | Doctor's facility
+P: A5. Clinical Masters
+P: A5.1 Visit Types
+P: Purpose: reasons for a visit: New, Follow-up, Emergency, Referral, Antenatal, Immunisation.
+TABLE: Field | Type | Req | Notes
+TABLE: Visit class | S | Y | OPD, IPD, Emergency. The reserved link to inpatient
+TABLE: Counts as new attendance | YN | Y | Drives new versus revisit statistics
+TABLE: Default consultation service | L:Service | N | Sets the fee
+TABLE: Follow-up window (days) | N | N | Visits inside the window are free or reduced
+TABLE: Requires triage | YN | Y | 
+TABLE: Requires appointment | YN | Y | 
+P: A5.2 Appointment Types
+P: Purpose: kinds of appointment: Consultation, Review, Procedure, Vaccination, Teleconsultation.
+TABLE: Field | Type | Req | Notes
+TABLE: Default duration (minutes) | N | Y | 
+TABLE: Default service | L:Service | N | 
+TABLE: Patient instructions | LT | N | Sent with the reminder
+TABLE: Available online | YN | N | 
+P: A5.3 Appointment Statuses
+P: Purpose: lifecycle labels: Booked, Confirmed, Checked-in, Completed, Cancelled, No-show, Rescheduled.
+TABLE: Field | Type | Req | Notes
+TABLE: Colour | T | Y | Used on the calendar
+TABLE: Is final | YN | Y | Final statuses allow no further change
+TABLE: Allowed next statuses | ML:Appointment Status | Y | Controls the workflow
+P: A5.4 Chief Complaints / Symptoms
+P: Purpose: coded list of presenting complaints for fast selection at triage and consultation.
+TABLE: Field | Type | Req | Notes
+TABLE: Body system | S | N | Respiratory, Cardiovascular, Digestive, and so on
+TABLE: Synonyms and local names | LT | N | Improves search
+TABLE: Symptom code | T | N | ICD symptom chapter or SNOMED code
+TABLE: Age group | S | N | All, Child, Adult
+TABLE: Red flag | YN | Y | Raises a triage alert
+P: A5.5 Diagnosis Catalogue (ICD)
+P: Purpose: the master list of diagnoses, loaded from ICD-10 or ICD-11.
+TABLE: Field | Type | Req | Notes
+TABLE: ICD code | T | Y | Unique
+TABLE: ICD version | S | Y | ICD-10 or ICD-11
+TABLE: Diagnosis name, Short name | T | Y | 
+TABLE: Chapter and block | T | N | Used for grouped reports
+TABLE: Reporting group | T | N | Disease group used in the morbidity report
+TABLE: Notifiable disease | YN | Y | Triggers a surveillance alert
+TABLE: Reporting frequency | S | C | Immediate or weekly, required if notifiable
+TABLE: Sex restriction, Age restriction | S | N | Prevents impossible combinations
+TABLE: Chronic condition | YN | N | Adds to the chronic list
+TABLE: Allowed as primary diagnosis | YN | Y | 
+TABLE: Local alias | T | N | Common local names
+TABLE: DHIS2 mapping | T | N | 
+P: A5.6 Procedure Catalogue
+P: Purpose: procedures performed in outpatient and later inpatient settings.
+TABLE: Field | Type | Req | Notes
+TABLE: Coding system | S | Y | ICD-10-PCS, CPT, Local
+TABLE: Category | S | Y | Minor surgery, Dressing, Injection, Endoscopy, and so on
+TABLE: Linked service | L:Service | Y | Price
+TABLE: Estimated duration (minutes) | N | N | 
+TABLE: Requires consent | YN | Y | 
+TABLE: Requires specialist | YN | N | 
+TABLE: Used in | S | Y | OPD, IPD, Both
+P: A5.7 Allergy Types and Allergens
+P: Purpose: substances a patient can be allergic to.
+TABLE: Field | Type | Req | Notes
+TABLE: Allergy type | S | Y | Drug, Food, Environmental, Latex, Other
+TABLE: Linked generic drug | L:Generic Name | C | Required for drug allergens, powers prescribing alerts
+TABLE: Linked drug class | L:Drug Class | N | Alerts for cross-reactivity
+TABLE: Common reactions | LT | N | 
+P: A5.8 Reaction Severity
+P: Purpose: Mild, Moderate, Severe, Life-threatening.
+TABLE: Field | Type | Req | Notes
+TABLE: Rank | N | Y | 
+TABLE: Colour | T | Y | 
+TABLE: Alert behaviour | S | Y | Warning or Hard stop at prescribing
+P: A5.9 Vital Sign Types
+P: Purpose: measurements captured at triage: blood pressure, temperature, pulse, SpO2, respiratory rate, weight, height, BMI, MUAC, pain score, blood glucose.
+TABLE: Field | Type | Req | Notes
+TABLE: Unit | T | Y | 
+TABLE: Data type | S | Y | Number, Option, Text
+TABLE: Plausible minimum, maximum | DEC | Y | Entries outside are rejected as typing errors
+TABLE: Normal low, Normal high | DEC | N | Can vary by age group
+TABLE: Alert thresholds | T | N | For example SpO2 below 92
+TABLE: Decimal places | N | N | 
+TABLE: Calculated | YN | Y | True for BMI
+TABLE: Formula | T | C | Required if calculated
+TABLE: Mandatory at triage | YN | Y | 
+TABLE: Applicable age group | S | N | Head circumference only for young children
+P: A5.10 Clinical Templates
+P: Purpose: structured forms for consultation notes and specialty forms (SOAP, antenatal, paediatric, eye).
+TABLE: Field | Type | Req | Notes
+TABLE: Template type | S | Y | SOAP, Specialty form, Antenatal, Paediatric, Chronic care
+TABLE: Clinic or specialty | L | N | 
+TABLE: Sections | T | Y | Ordered list of section headings
+TABLE: Section fields | T | Y | For each field: label, input type, options, required, default
+TABLE: Applies to visit types, age, sex | ML | N | 
+TABLE: Version | N | Y | 
+TABLE: Status | S | Y | Draft or Published
+P: A5.11 Clinical Order Sets / Protocols
+P: Purpose: bundles of orders that a doctor can add in one click for a common condition.
+TABLE: Field | Type | Req | Notes
+TABLE: Linked diagnosis | L:Diagnosis | N | 
+TABLE: Specialty | L:Specialty | N | 
+TABLE: Lab tests, Imaging | ML | N | 
+TABLE: Medications | T | N | Drug, dose, route, frequency, duration for each
+TABLE: Procedures | ML:Procedure | N | 
+TABLE: Instructions | LT | N | Patient advice
+TABLE: Applicable age and sex | S | N | 
+TABLE: Owner, Approved by | L:Staff | Y | 
+TABLE: Review date | D | N | 
+P: A5.12 Medical History Categories
+P: Purpose: sections of the patient history: Past medical, Surgical, Family, Social, Obstetric, Medication, Immunisation.
+TABLE: Field | Type | Req | Notes
+TABLE: Entry type | S | Y | Coded diagnosis or Free text
+TABLE: Applies to gender | S | N | Obstetric only for female patients
+P: A5.13 Immunisation / Vaccine Catalogue and Schedules
+P: Purpose: vaccines and the age at which each dose is due.
+TABLE: Field | Type | Req | Notes
+TABLE: Target disease | T | Y | 
+TABLE: Dosage form, Route, Site | T | Y | 
+TABLE: Number of doses | N | Y | 
+TABLE: Schedule | T | Y | One row per dose: dose number, due age, minimum interval, maximum age
+TABLE: Programme | S | N | EPI, Campaign, Private
+TABLE: Linked stock item | L:Item | N | Deducts stock when given
+TABLE: Contraindications | LT | N | 
+TABLE: Reporting code | T | N | 
+P: A5.14 Referral Reasons
+P: Purpose: why a patient is referred in or out.
+TABLE: Field | Type | Req | Notes
+TABLE: Category | S | Y | Specialist care, Investigation, Admission, Higher level of care
+TABLE: Direction | S | Y | In, Out, Both
+P: A5.15 Discharge / Visit Outcome Types
+P: Purpose: how an outpatient visit ends.
+TABLE: Field | Type | Req | Notes
+TABLE: Outcome class | S | Y | Treated and discharged, Referred, Admitted, Left without being seen, Died, Follow-up
+TABLE: Triggers action | S | N | Create admission, Create referral, Book follow-up
+TABLE: National reporting code | T | N | 
+P: A5.16 Death Causes
+P: Purpose: causes of death for certificates and mortality statistics. May reuse diagnosis catalogue entries.
+TABLE: Field | Type | Req | Notes
+TABLE: ICD code | T | Y | 
+TABLE: Category | S | Y | Disease, Injury, Maternal, Neonatal
+TABLE: ICD chapter | T | N | 
+P: A5.17 Medical Certificate Templates
+P: Purpose: wording and fields for sick notes, fitness certificates and medical reports.
+TABLE: Field | Type | Req | Notes
+TABLE: Certificate type | S | Y | Sick leave, Fitness, Medical report
+TABLE: Body text | LT | Y | Placeholders for patient, dates, diagnosis
+TABLE: Fields asked at issue | ML | Y | Days off, from date, to date, show diagnosis
+TABLE: Signatory role | L:Role | Y | 
+TABLE: Print template | L:Print Template | Y | 
+P: A5.18 Consent Form Templates
+P: Purpose: consent wording for treatment, procedures, tests and photography.
+TABLE: Field | Type | Req | Notes
+TABLE: Consent type | S | Y | General treatment, Procedure, Surgery, HIV test, Photography, Research
+TABLE: Text | LT | Y | One version per language
+TABLE: Requires witness | YN | Y | 
+TABLE: Guardian signature if minor | YN | Y | 
+TABLE: Signature capture | S | Y | Paper scan, Signature pad, Typed
+TABLE: Validity (days) | N | N | 
+TABLE: Version | N | Y | 
+P: A6. Laboratory Masters
+P: A6.1 Lab Test Catalogue
+P: Purpose: every test the laboratory can perform or send out. Orders, prices, worklists and results all start here.
+TABLE: Field | Type | Req | Notes
+TABLE: Test category | L:Test Category | Y | Section such as Haematology
+TABLE: Short name | T | N | Used on compact worklists
+TABLE: Linked service | L:Service | Y | Price and billing
+TABLE: Result type | S | Y | Numeric, Text, Option list, Panel, Culture
+TABLE: Parameters | ML:Test Parameter | C | Required unless the test has a single result
+TABLE: Specimen type | L:Specimen Type | Y | 
+TABLE: Container | L:Container | Y | 
+TABLE: Volume required (ml) | DEC | N | 
+TABLE: Method | T | N | Methodology printed on the report
+TABLE: Target turnaround (hours) | N | Y | Used for delay alerts
+TABLE: Priorities available | ML | Y | Routine, Urgent, STAT
+TABLE: Fasting required | YN | N | 
+TABLE: Patient preparation | LT | N | Shown to the doctor and patient
+TABLE: Sex and age restriction | S | N | 
+TABLE: Performed | S | Y | In-house or External
+TABLE: Default analyzer | L:Analyzer | N | 
+TABLE: Default external lab | L:External Lab | C | Required when external
+TABLE: Requires consent | YN | N | For example HIV
+TABLE: Standard code | T | N | LOINC
+TABLE: Labels to print | N | N | 
+P: A6.2 Test Categories / Sections
+P: Purpose: groups tests by lab section: Haematology, Biochemistry, Microbiology, Serology, Urinalysis, Parasitology.
+TABLE: Field | Type | Req | Notes
+TABLE: Department | L:Department | Y | 
+TABLE: Report heading | T | Y | Heading printed on the report
+TABLE: Section head | L:Staff | N | 
+P: A6.3 Test Panels / Profiles
+P: Purpose: groups of tests ordered together: liver function, renal function, lipid profile, full blood count.
+TABLE: Field | Type | Req | Notes
+TABLE: Included tests | ML:Lab Test | Y | Ordered list
+TABLE: Pricing method | S | Y | Sum of tests or Fixed panel price
+TABLE: Linked service | L:Service | C | Required when fixed price
+TABLE: Report layout | S | N | Combined or separate sections
+P: A6.4 Test Parameters and Result Fields
+P: Purpose: the individual result fields of a test, such as haemoglobin and white cell count within a full blood count.
+TABLE: Field | Type | Req | Notes
+TABLE: Parent test | L:Lab Test | Y | 
+TABLE: Data type | S | Y | Number, Text, Option, Formula
+TABLE: Unit | L:Unit | C | Required for numeric
+TABLE: Decimal places | N | N | 
+TABLE: Options | T | C | For example Positive, Negative, Trace
+TABLE: Formula | T | C | For calculated values
+TABLE: Analyzer code | T | N | 
+TABLE: Mandatory | YN | Y | 
+TABLE: Allowed range | T | N | Impossible value check
+TABLE: Show on report | YN | Y | 
+P: A6.5 Reference Ranges
+P: Purpose: normal ranges that vary by age, sex and condition. Results are flagged automatically against these.
+TABLE: Field | Type | Req | Notes
+TABLE: Parameter | L:Test Parameter | Y | 
+TABLE: Sex | S | Y | Male, Female, Any
+TABLE: Age from, Age to, Age unit | N / S | Y | Days, months or years
+TABLE: Pregnancy | S | N | Pregnant, Not pregnant, Any
+TABLE: Normal low, Normal high | DEC | C | For numeric results
+TABLE: Critical low, Critical high | DEC | N | Triggers critical alerts
+TABLE: Text range | T | C | For qualitative results
+TABLE: Interpretation note | LT | N | 
+TABLE: Effective date | D | Y | 
+P: A6.6 Units of Measurement
+P: Purpose: units used for results: g/dL, mmol/L, x10^9/L, mg/L, IU/L.
+TABLE: Field | Type | Req | Notes
+TABLE: Symbol | T | Y | 
+TABLE: Unit type | S | N | Mass, Concentration, Count, and so on
+TABLE: Conversion factor | DEC | N | To a base unit
+TABLE: Standard code | T | N | UCUM
+P: A6.7 Specimen / Sample Types
+P: Purpose: types of sample: whole blood, serum, plasma, urine, stool, sputum, CSF, swab.
+TABLE: Field | Type | Req | Notes
+TABLE: Collection site | T | N | 
+TABLE: Storage temperature | T | N | 
+TABLE: Stability (hours) | N | N | Time before the sample is no longer acceptable
+TABLE: Label prefix | T | N | 
+P: A6.8 Specimen Containers / Tube Types
+P: Purpose: tubes and containers with colour and additive.
+TABLE: Field | Type | Req | Notes
+TABLE: Cap colour | T | Y | 
+TABLE: Additive | S | Y | None, EDTA, Heparin, Fluoride, Citrate, Gel
+TABLE: Capacity (ml) | DEC | N | 
+TABLE: Specimen types | ML:Specimen Type | Y | 
+TABLE: Label size | S | N | 
+P: A6.9 Collection Methods
+P: Purpose: how a sample is taken: venepuncture, finger prick, midstream urine, swab, aspiration.
+TABLE: Field | Type | Req | Notes
+TABLE: Instructions | LT | N | 
+TABLE: Required skill | S | N | Nurse, Technologist, Patient self-collect
+TABLE: Patient preparation | LT | N | 
+P: A6.10 Lab Analyzers / Equipment
+P: Purpose: laboratory machines and their connection settings.
+TABLE: Field | Type | Req | Notes
+TABLE: Model, Manufacturer, Serial number | T | Y | 
+TABLE: Lab section | L:Test Category | Y | 
+TABLE: Connection type | S | Y | Serial, TCP/IP, File drop, Manual
+TABLE: Protocol | S | C | HL7, ASTM
+TABLE: IP and port or COM port | T | C | Required for connected devices
+TABLE: Installation date | D | N | 
+TABLE: Maintenance schedule | T | N | 
+TABLE: Calibration due | D | N | Alert before due
+TABLE: Status | S | Y | Active, Down, Under maintenance
+P: A6.11 Analyzer Test Mappings
+P: Purpose: translate between the analyzer's test codes and the system's tests so results land in the right place.
+TABLE: Field | Type | Req | Notes
+TABLE: Analyzer | L:Analyzer | Y | 
+TABLE: Analyzer test code | T | Y | 
+TABLE: System parameter | L:Test Parameter | Y | 
+TABLE: Unit conversion | DEC | N | 
+TABLE: Value mapping | T | N | For example 1 means Positive
+TABLE: Auto-validate | YN | N | Results within range are approved automatically
+TABLE: Direction | S | Y | Send orders, Receive results, Both
+P: A6.12 Culture Media
+P: Purpose: media used in microbiology.
+TABLE: Field | Type | Req | Notes
+TABLE: Medium type | S | Y | Selective, Differential, Enriched, General
+TABLE: Used for specimens | ML:Specimen Type | N | 
+TABLE: Incubation temperature, atmosphere, duration | T | Y | 
+TABLE: Shelf life (days) | N | N | 
+P: A6.13 Organisms Catalogue
+P: Purpose: bacteria, fungi and parasites that can be reported.
+TABLE: Field | Type | Req | Notes
+TABLE: Organism group | S | Y | Bacteria, Fungus, Parasite, Virus
+TABLE: Gram stain | S | N | Positive, Negative, Not applicable
+TABLE: Morphology | T | N | 
+TABLE: Typical specimen sources | ML:Specimen Type | N | 
+TABLE: Reportable disease | YN | N | 
+P: A6.14 Antibiotics Catalogue and Sensitivity Panels
+P: Purpose: antibiotics tested and the standard panels used for each organism group.
+TABLE: Field | Type | Req | Notes
+TABLE: Antibiotic class | T | Y | 
+TABLE: Disk content (mcg) | DEC | N | 
+TABLE: Breakpoints | T | N | Sensitive, Intermediate, Resistant zone sizes per organism group
+TABLE: Breakpoint standard | S | N | CLSI or EUCAST and year
+TABLE: Panels | T | Y | Named sets of antibiotics for each organism group and specimen
+P: A6.15 Result Interpretation Templates
+P: Purpose: standard comment text attached to results.
+TABLE: Field | Type | Req | Notes
+TABLE: Linked test or parameter | L | Y | 
+TABLE: Condition | T | Y | For example value below 7
+TABLE: Interpretation text | LT | Y | 
+TABLE: Language | L:Language | Y | 
+P: A6.16 Rejection Reasons
+P: Purpose: reasons a sample is rejected: haemolysed, clotted, insufficient, wrong tube, unlabelled, delayed.
+TABLE: Field | Type | Req | Notes
+TABLE: Applies to specimen types | ML:Specimen Type | N | 
+TABLE: Requires recollection | YN | Y | 
+TABLE: Notify clinician | YN | Y | 
+P: A6.17 Critical Value Definitions
+P: Purpose: results that need urgent communication.
+TABLE: Field | Type | Req | Notes
+TABLE: Parameter | L:Test Parameter | Y | 
+TABLE: Sex and age group | S | N | 
+TABLE: Critical low, Critical high | DEC | Y | 
+TABLE: Notify | L:Role | Y | Who receives the call or alert
+TABLE: Notification method | S | Y | Phone call, In-system alert, SMS
+TABLE: Acknowledge within (minutes) | N | Y | Escalates if missed
+TABLE: Read-back required | YN | N | 
+P: A6.18 External / Referral Labs
+P: Purpose: outside laboratories that perform tests the hospital cannot.
+TABLE: Field | Type | Req | Notes
+TABLE: Contact person, Phone, Email, Address | T | Y | 
+TABLE: Tests sent | ML:Lab Test | N | 
+TABLE: Turnaround (days) | N | N | 
+TABLE: Transport method | T | N | 
+TABLE: Cost per test | DEC | N | Used to reconcile the supplier bill
+TABLE: Accreditation | T | N | 
+TABLE: Contract valid until | D | N | 
+P: A7. Radiology / Imaging Masters
+P: A7.1 Imaging Modalities
+P: Purpose: kinds of imaging: X-ray, ultrasound, CT, MRI, ECG, echocardiogram, mammography.
+TABLE: Field | Type | Req | Notes
+TABLE: Modality code | T | Y | DICOM code such as CR, US, CT, MR
+TABLE: Department | L:Department | Y | 
+TABLE: Radiation protection required | YN | Y | Triggers pregnancy screening
+TABLE: Typical room | L:Room | N | 
+P: A7.2 Imaging Test / Procedure Catalogue
+P: Purpose: each study that can be ordered.
+TABLE: Field | Type | Req | Notes
+TABLE: Modality | L:Modality | Y | 
+TABLE: Body part | L:Body Part | Y | 
+TABLE: Linked service | L:Service | Y | Price
+TABLE: Uses contrast | YN | Y | 
+TABLE: Preparation | LT | N | Fasting, full bladder, and so on
+TABLE: Estimated duration | N | N | Minutes
+TABLE: Standard views | T | N | 
+TABLE: Default report template | L:Report Template | N | 
+TABLE: Pregnancy warning | YN | N | 
+TABLE: Target turnaround (hours) | N | N | 
+P: A7.3 Body Parts / Regions
+P: Purpose: anatomical regions for orders and reports.
+TABLE: Field | Type | Req | Notes
+TABLE: Region group | S | Y | Head, Neck, Chest, Abdomen, Spine, Upper limb, Lower limb
+TABLE: Laterality | S | Y | Not applicable, Left or right, Both
+P: A7.4 Report Templates
+P: Purpose: structured report layouts so radiologists type less.
+TABLE: Field | Type | Req | Notes
+TABLE: Modality or study | L | Y | 
+TABLE: Sections | T | Y | Clinical information, Technique, Findings, Impression
+TABLE: Default normal text | LT | N | Pre-filled normal report
+TABLE: Language | L:Language | Y | 
+TABLE: Owner | L:Staff | N | 
+P: A7.5 Contrast Agents
+P: Purpose: contrast media with safety rules.
+TABLE: Field | Type | Req | Notes
+TABLE: Agent type | S | Y | Iodinated, Gadolinium, Oral barium
+TABLE: Strength | T | Y | 
+TABLE: Linked stock item | L:Item | Y | Deducts stock
+TABLE: Allergy alert | YN | Y | 
+TABLE: Kidney function check required | YN | Y | 
+P: A7.6 Imaging Equipment
+P: Purpose: imaging machines and their connection details.
+TABLE: Field | Type | Req | Notes
+TABLE: Modality | L:Modality | Y | 
+TABLE: Model, Serial number | T | Y | 
+TABLE: Room | L:Room | N | 
+TABLE: AE title and IP address | T | N | For PACS connection
+TABLE: Installation date | D | N | 
+TABLE: Maintenance schedule | T | N | 
+TABLE: Status | S | Y | Active, Down, Under maintenance
+P: A8. Pharmacy and Inventory Masters
+P: A8.1 Item Categories
+P: Purpose: top-level grouping of everything held in stores: Drug, Consumable, Surgical, Reagent, General.
+TABLE: Field | Type | Req | Notes
+TABLE: Item nature | S | Y | Stockable item or Non-stock
+TABLE: Default store | L:Store | N | 
+TABLE: Requires batch and expiry | YN | Y | On for drugs and reagents
+TABLE: Controlled category | YN | N | 
+TABLE: Default expense account | L:Account | N | 
+P: A8.2 Item Sub-categories
+P: Purpose: second-level grouping such as Antibiotics under Drug or Gloves under Consumable.
+TABLE: Field | Type | Req | Notes
+TABLE: Parent category | L:Item Category | Y | 
+P: A8.3 Drug / Medicine Catalogue
+P: Purpose: every medicine the hospital prescribes or stocks, as a product with brand and generic information.
+TABLE: Field | Type | Req | Notes
+TABLE: Item category and sub-category | L | Y | 
+TABLE: Brand name | T | Y | 
+TABLE: Generic name | L:Generic Name | Y | Needed for alerts and substitution
+TABLE: Strength | L:Strength | Y | 
+TABLE: Dosage form | L:Dosage Form | Y | 
+TABLE: Default route | L:Route | N | 
+TABLE: Drug class | L:Drug Class | N | 
+TABLE: Manufacturer | L:Manufacturer | N | 
+TABLE: Stocking UOM, Dispensing UOM | L:UOM | Y | For example box and tablet
+TABLE: Conversion | N | Y | Dispensing units per stocking unit
+TABLE: Formulary status | S | Y | Formulary, Non-formulary, Restricted
+TABLE: Controlled class | L:Controlled Flag | N | 
+TABLE: Prescription status | S | Y | Prescription only or Over the counter
+TABLE: Storage condition | L:Storage Condition | N | 
+TABLE: Reorder level | N | N | Default; store-specific values override
+TABLE: Cost price, Selling price | DEC | N | Selling price comes from the price list
+TABLE: Tax code | L:Tax Code | N | 
+TABLE: Barcode | T | N | 
+TABLE: Allow substitution | YN | Y | 
+TABLE: Pregnancy category | S | N | 
+TABLE: Maximum daily dose | DEC | N | Used for dose checking
+TABLE: Paediatric use | S | N | Approved, Caution, Not recommended
+P: A8.4 Generic Names
+P: Purpose: active ingredient names, the basis for allergy and interaction checks.
+TABLE: Field | Type | Req | Notes
+TABLE: ATC code | T | N | 
+TABLE: Drug class | L:Drug Class | N | 
+TABLE: Pregnancy category | S | N | 
+TABLE: Lactation advice | LT | N | 
+TABLE: Renal or liver adjustment note | LT | N | 
+P: A8.5 Drug Classes / Therapeutic Groups
+P: Purpose: classes such as Antibiotics, Analgesics, Antimalarials, Antihypertensives.
+TABLE: Field | Type | Req | Notes
+TABLE: Parent class | L:Drug Class | N | 
+TABLE: ATC level and code | T | N | 
+P: A8.6 Dosage Forms
+P: Purpose: Tablet, Capsule, Syrup, Injection, Cream, Drops, Suppository, Inhaler.
+TABLE: Field | Type | Req | Notes
+TABLE: Dispensing unit | T | Y | Tablet, ml, tube, vial
+TABLE: Allowed routes | ML:Route | Y | 
+TABLE: Divisible | YN | Y | Whether half units can be prescribed
+P: A8.7 Routes of Administration
+P: Purpose: Oral, IV, IM, SC, Topical, Rectal, Inhaled, Ophthalmic, Otic, Sublingual.
+TABLE: Field | Type | Req | Notes
+TABLE: Abbreviation | T | Y | Printed on labels
+TABLE: Applicable forms | ML:Dosage Form | N | 
+P: A8.8 Strengths
+P: Purpose: standard strengths such as 500 mg or 250 mg per 5 ml.
+TABLE: Field | Type | Req | Notes
+TABLE: Numeric value | DEC | Y | Used for dose calculation
+TABLE: Unit | T | Y | 
+TABLE: Display text | T | Y | 
+P: A8.9 Frequencies
+P: Purpose: dosing frequencies: OD, BD, TDS, QID, PRN, STAT, every 8 hours.
+TABLE: Field | Type | Req | Notes
+TABLE: Times per day | DEC | Y | Used to compute quantity
+TABLE: Interval (hours) | N | N | 
+TABLE: Default administration times | T | N | Later used for the medication chart
+TABLE: Patient wording | T | Y | Plain language and local language
+P: A8.10 Dosage Instructions / Sig Templates
+P: Purpose: ready-made instruction text for labels.
+TABLE: Field | Type | Req | Notes
+TABLE: Template text | LT | Y | For example Take {dose} {frequency} {food}
+TABLE: Relation to food | S | N | Before, With, After, Any
+TABLE: Auxiliary labels | ML:T | N | Shake well, Avoid alcohol, Finish the course
+TABLE: Language | L:Language | Y | 
+P: A8.11 Durations
+P: Purpose: standard courses: 3 days, 5 days, 1 week, 1 month, until finished.
+TABLE: Field | Type | Req | Notes
+TABLE: Number of days | N | Y | Used to compute total quantity
+P: A8.12 Units of Measure and Conversions
+P: Purpose: units and how they convert, for example 1 box = 10 strips = 100 tablets.
+TABLE: Field | Type | Req | Notes
+TABLE: Symbol | T | Y | 
+TABLE: UOM type | S | Y | Count, Volume, Weight, Pack
+TABLE: From UOM, To UOM | L:UOM | C | For conversion rows
+TABLE: Factor | DEC | C | 
+TABLE: Item specific | L:Item | N | Override for one item
+P: A8.13 Manufacturers
+P: Purpose: producers of items.
+TABLE: Field | Type | Req | Notes
+TABLE: Country | L | N | 
+TABLE: Contact, Website | T | N | 
+TABLE: Licence number | T | N | 
+P: A8.14 Suppliers / Vendors
+P: Purpose: companies the hospital buys from.
+TABLE: Field | Type | Req | Notes
+TABLE: Vendor category | L:Vendor Category | Y | 
+TABLE: Contact person, Phone, Email, Address | T | Y | 
+TABLE: Tax ID | T | N | 
+TABLE: Payment terms (days) | N | Y | 
+TABLE: Credit limit | DEC | N | 
+TABLE: Currency | L:Currency | Y | 
+TABLE: Bank details | T | N | 
+TABLE: Lead time (days) | N | N | 
+TABLE: Items supplied | ML:Item | N | 
+TABLE: Licence valid until | D | N | 
+TABLE: Rating | S | N | 
+TABLE: Status | S | Y | Active, On hold, Blacklisted
+P: A8.15 Drug Interactions Master
+P: Purpose: pairs of drugs or classes that interact. Powers prescribing alerts.
+TABLE: Field | Type | Req | Notes
+TABLE: Drug or class A | L | Y | 
+TABLE: Drug or class B | L | Y | 
+TABLE: Severity | S | Y | Minor, Moderate, Major, Contraindicated
+TABLE: Effect | LT | Y | What happens
+TABLE: Management advice | LT | N | 
+TABLE: Alert type | S | Y | Warning or Hard stop
+TABLE: Source | T | N | Reference used
+P: A8.16 Contraindications Master
+P: Purpose: conditions in which a drug should not be used.
+TABLE: Field | Type | Req | Notes
+TABLE: Generic or class | L | Y | 
+TABLE: Condition type | S | Y | Diagnosis, Pregnancy, Age, Kidney failure, Allergy
+TABLE: Condition detail | T | Y | 
+TABLE: Strength | S | Y | Absolute or Relative
+TABLE: Message | LT | Y | Shown to prescriber
+TABLE: Override allowed | YN | Y | With a reason
+P: A8.17 Formulary / Essential Medicines List
+P: Purpose: which drugs belong to the national or hospital essential list.
+TABLE: Field | Type | Req | Notes
+TABLE: Drug | L:Generic Name | Y | 
+TABLE: List name | S | Y | National EML, Hospital formulary
+TABLE: Level of care | S | N | 
+TABLE: Restriction | S | N | Specialist only, Approval needed
+TABLE: Effective date | D | Y | 
+P: A8.18 Controlled / Restricted Drug Flags
+P: Purpose: schedules and handling rules for controlled drugs.
+TABLE: Field | Type | Req | Notes
+TABLE: Schedule or class | T | Y | 
+TABLE: Requires special register | YN | Y | 
+TABLE: Double signature at dispensing | YN | Y | 
+TABLE: Maximum quantity per prescription | N | N | 
+TABLE: Reporting requirement | T | N | 
+P: A8.19 Storage Conditions
+P: Purpose: room temperature, refrigerated, frozen, protect from light.
+TABLE: Field | Type | Req | Notes
+TABLE: Temperature range | T | Y | 
+TABLE: Humidity limit | T | N | 
+TABLE: Alert on breach | YN | N | 
+P: A8.20 Reorder Levels and Min/Max Stock
+P: Purpose: stock thresholds per item and store, driving reorder alerts.
+TABLE: Field | Type | Req | Notes
+TABLE: Item | L:Item | Y | 
+TABLE: Store | L:Store | Y | 
+TABLE: Minimum, Maximum | N | Y | 
+TABLE: Reorder level | N | Y | Alert triggers at or below this level
+TABLE: Reorder quantity | N | N | 
+TABLE: Safety stock | N | N | 
+TABLE: Average monthly consumption | A | N | Calculated from history
+P: A8.21 Stock Locations / Bins
+P: Purpose: shelves and bins inside a store.
+TABLE: Field | Type | Req | Notes
+TABLE: Store | L:Store | Y | 
+TABLE: Capacity | N | N | 
+TABLE: Cold chain | YN | N | 
+P: A8.22 Adjustment Reasons
+P: Purpose: reasons stock is corrected: damaged, expired, lost, count correction, donation received.
+TABLE: Field | Type | Req | Notes
+TABLE: Direction | S | Y | Increase or Decrease
+TABLE: Requires approval | YN | Y | 
+TABLE: Requires attachment | YN | N | 
+TABLE: Expense account | L:Account | N | 
+P: A8.23 Return Reasons
+P: Purpose: reasons for returns.
+TABLE: Field | Type | Req | Notes
+TABLE: Return type | S | Y | From patient, To supplier, From department
+TABLE: Restockable | YN | Y | 
+TABLE: Requires approval | YN | Y | 
+P: A8.24 Item Pricing / Price Lists
+P: Purpose: selling prices for stocked items by price list.
+TABLE: Field | Type | Req | Notes
+TABLE: Item | L:Item | Y | 
+TABLE: Price list | L:Price List | Y | 
+TABLE: Cost price | DEC | N | 
+TABLE: Mark-up percent | DEC | N | Calculates the price from cost
+TABLE: Selling price | DEC | Y | 
+TABLE: UOM | L:UOM | Y | 
+TABLE: Effective from, to | D | Y | 
+TABLE: Currency | L:Currency | Y | 
+TABLE: Tax inclusive | YN | Y | 
+TABLE: Rounding rule | S | N | 
+P: A8.25 Tax Codes for Items
+P: Purpose: tax treatment of items.
+TABLE: Field | Type | Req | Notes
+TABLE: Rate percent | DEC | Y | 
+TABLE: Tax type | S | Y | VAT, Excise, Exempt
+TABLE: Inclusive or exclusive | S | Y | 
+TABLE: Account | L:Account | N | 
+TABLE: Effective date | D | Y | 
+P: A8.26 Medical Equipment / Asset Register
+P: Purpose: equipment owned by the hospital, tracked for maintenance.
+TABLE: Field | Type | Req | Notes
+TABLE: Asset tag | A | Y | 
+TABLE: Asset category | L:Fixed Asset Category | Y | 
+TABLE: Model, Serial number | T | N | 
+TABLE: Supplier | L:Supplier | N | 
+TABLE: Purchase date, Purchase cost | D / DEC | N | 
+TABLE: Warranty expiry | D | N | 
+TABLE: Location, Custodian | L | Y | 
+TABLE: Maintenance frequency | S | N | 
+TABLE: Next service date | D | N | Alert before due
+TABLE: Status | S | Y | In use, Under repair, Retired
+TABLE: Disposal date | D | N | 
+P: A9. Billing and Finance Masters
+P: A9.1 Service Catalogue
+P: Purpose: every billable service: consultations, procedures, tests, imaging, registration, dressings, bed days.
+TABLE: Field | Type | Req | Notes
+TABLE: Service category | L:Service Category | Y | 
+TABLE: Department | L:Department | Y | 
+TABLE: Service type | S | Y | Consultation, Procedure, Lab, Imaging, Nursing, Registration, Bed, Package
+TABLE: Billable | YN | Y | 
+TABLE: Price source | S | Y | Fixed price or Price list
+TABLE: Default price | DEC | C | Required if fixed
+TABLE: Tax code | L:Tax Code | N | 
+TABLE: Revenue account | L:Account | N | 
+TABLE: Requires an order | YN | Y | Cannot be billed unless ordered by a clinician
+TABLE: Used in | S | Y | OPD, IPD, Both
+TABLE: Allow discount, Allow price override | YN | Y | 
+TABLE: Linked clinical item | L | N | Test, procedure or drug
+TABLE: Cost center | L:Cost Center | N | 
+TABLE: Effective from, to | D | N | 
+P: A9.2 Service Categories / Departments
+P: Purpose: grouping used for billing screens and revenue reports.
+TABLE: Field | Type | Req | Notes
+TABLE: Parent category | L:Service Category | N | 
+TABLE: Department | L:Department | N | 
+TABLE: Revenue account | L:Account | N | 
+TABLE: Report group | T | N | 
+P: A9.3 Price Lists
+P: Purpose: sets of prices for different customers: General, Insured, Staff, Corporate.
+TABLE: Field | Type | Req | Notes
+TABLE: Currency | L:Currency | Y | 
+TABLE: Applicable categories or payers | ML | Y | 
+TABLE: Parent price list | L:Price List | N | Inherit prices and override only the differences
+TABLE: Is default | YN | Y | 
+TABLE: Effective from, to | D | Y | 
+TABLE: Lines | T | Y | Service or item, price, effective date
+P: A9.4 Tariffs by Patient Category
+P: Purpose: pricing rules that apply to a patient category.
+TABLE: Field | Type | Req | Notes
+TABLE: Patient category | L:Patient Category | Y | 
+TABLE: Service or category | L | Y | 
+TABLE: Price list | L:Price List | Y | 
+TABLE: Discount percent | DEC | N | 
+TABLE: Co-pay percent | DEC | N | 
+TABLE: Free of charge | YN | N | 
+TABLE: Coverage limit | DEC | N | 
+TABLE: Effective from, to | D | Y | 
+P: A9.5 Consultation Fee Schedules
+P: Purpose: consultation fees by doctor or specialty and visit type.
+TABLE: Field | Type | Req | Notes
+TABLE: Doctor or specialty | L | Y | 
+TABLE: Visit type | L:Visit Type | Y | 
+TABLE: Patient category | L:Patient Category | N | 
+TABLE: Fee | DEC | Y | 
+TABLE: Follow-up free days | N | N | 
+TABLE: Emergency surcharge | DEC | N | 
+TABLE: Effective from, to | D | Y | 
+P: A9.6 Payment Methods
+P: Purpose: ways a patient or payer can pay.
+TABLE: Field | Type | Req | Notes
+TABLE: Method type | S | Y | Cash, Mobile money, Card, Bank transfer, Insurance, Credit
+TABLE: Requires reference number | YN | Y | For example mobile money transaction ID
+TABLE: Settles to | S | Y | Cash drawer or Bank account
+TABLE: Allows change | YN | Y | 
+TABLE: Currency restriction | L:Currency | N | 
+TABLE: Transaction fee percent | DEC | N | 
+TABLE: Allowed for refunds | YN | Y | 
+P: A9.7 Currencies and Exchange Rates
+P: Purpose: currencies accepted and their rates against the base currency.
+TABLE: Field | Type | Req | Notes
+TABLE: ISO code, Symbol | T | Y | 
+TABLE: Decimal places | N | Y | 
+TABLE: Is base currency | YN | Y | Only one
+TABLE: Rate to base | DEC | Y | 
+TABLE: Rate effective date | D | Y | History is kept
+TABLE: Rounding rule | S | N | 
+P: A9.8 Tax / VAT Settings
+P: Purpose: tax registration and rules at hospital level.
+TABLE: Field | Type | Req | Notes
+TABLE: Tax name | T | Y | 
+TABLE: Rate percent | DEC | Y | 
+TABLE: Applies to | S | Y | Services, Items, Both
+TABLE: Registration number | T | N | 
+TABLE: Inclusive or exclusive | S | Y | 
+TABLE: Exempt categories | ML:Service Category | N | 
+P: A9.9 Discount Types and Policies
+P: Purpose: allowed discounts and who may grant them.
+TABLE: Field | Type | Req | Notes
+TABLE: Discount kind | S | Y | Percent or Fixed amount
+TABLE: Value | DEC | Y | 
+TABLE: Maximum allowed | DEC | Y | 
+TABLE: Applies to | ML:Service Category | N | 
+TABLE: Approval needed above | DEC | N | 
+TABLE: Eligible patient categories | ML | N | 
+TABLE: Valid from, to | D | N | 
+TABLE: Reason required | YN | Y | 
+TABLE: Approver role | L:Role | C | Required when approval is needed
+P: A9.10 Waiver / Exemption Reasons
+P: Purpose: reasons a charge is waived: indigent, staff, charity, government programme, emergency, free-service programme.
+TABLE: Field | Type | Req | Notes
+TABLE: Waiver scope | S | Y | Full or Partial
+TABLE: Eligibility criteria | LT | N | 
+TABLE: Documents required | ML:Document Type | N | 
+TABLE: Approver role | L:Role | Y | 
+TABLE: Funding source | T | N | 
+TABLE: Annual cap | DEC | N | 
+P: A9.11 Cashier Counters / Billing Points
+P: Purpose: cash points where payments are taken.
+TABLE: Field | Type | Req | Notes
+TABLE: Location | T | Y | 
+TABLE: Assigned users | ML:User | Y | 
+TABLE: Allowed payment methods | ML:Payment Method | Y | 
+TABLE: Cash drawer limit | DEC | N | Alert to bank excess cash
+TABLE: Default opening float | DEC | N | 
+TABLE: Receipt printer | T | N | 
+P: A9.12 Bank Accounts
+P: Purpose: bank accounts of the hospital.
+TABLE: Field | Type | Req | Notes
+TABLE: Bank, Branch | T | Y | 
+TABLE: Account number | T | Y | Masked on screen
+TABLE: Currency | L:Currency | Y | 
+TABLE: Account type | S | Y | Current, Savings
+TABLE: Linked ledger account | L:Account | Y | 
+TABLE: Used for | S | Y | Collections, Payments, Both
+TABLE: Opening balance | DEC | N | 
+P: A9.13 Chart of Accounts
+P: Purpose: the ledger accounts used in accounting.
+TABLE: Field | Type | Req | Notes
+TABLE: Account type | S | Y | Asset, Liability, Equity, Revenue, Expense
+TABLE: Parent account | L:Account | N | 
+TABLE: Normal balance | S | Y | Debit or Credit
+TABLE: Control account | YN | Y | Posted by sub-ledgers only
+TABLE: Allows posting | YN | Y | Summary accounts do not
+TABLE: Cost center required | YN | N | 
+TABLE: Currency | L:Currency | N | 
+P: A9.14 Fiscal Years / Periods
+P: Purpose: accounting years and monthly periods.
+TABLE: Field | Type | Req | Notes
+TABLE: Start date, End date | D | Y | 
+TABLE: Periods | T | Y | Generated monthly
+TABLE: Status | S | Y | Open, Closed, Locked
+TABLE: Closed by, Closed on | A | N | 
+P: A9.15 Expense Categories
+P: Purpose: types of operating expense.
+TABLE: Field | Type | Req | Notes
+TABLE: Ledger account | L:Account | Y | 
+TABLE: Monthly budget | DEC | N | 
+TABLE: Requires approval | YN | Y | 
+TABLE: Approval limit | DEC | N | 
+TABLE: Parent category | L:Expense Category | N | 
+P: A9.16 Refund Reasons
+P: Purpose: reasons a refund is given.
+TABLE: Field | Type | Req | Notes
+TABLE: Requires approval | YN | Y | 
+TABLE: Time limit (days) | N | N | 
+TABLE: Refund method allowed | ML:Payment Method | Y | 
+TABLE: Documents required | ML:Document Type | N | 
+P: A9.17 Insurance Companies / Payers
+P: Purpose: insurers, schemes and sponsors that pay on behalf of patients.
+TABLE: Field | Type | Req | Notes
+TABLE: Payer type | S | Y | Private insurer, Government scheme, NGO sponsor, Corporate
+TABLE: Contact person, Phone, Email, Address | T | Y | 
+TABLE: Contract number | T | N | 
+TABLE: Contract start, end | D | Y | 
+TABLE: Credit period (days) | N | Y | 
+TABLE: Credit limit | DEC | N | 
+TABLE: Billing frequency | S | Y | Per visit, Weekly, Monthly
+TABLE: Claim format | S | N | 
+TABLE: Submission method | S | N | Portal, Email, Paper
+TABLE: Pre-authorization required | YN | Y | 
+TABLE: Currency | L:Currency | Y | 
+TABLE: Tax ID | T | N | 
+TABLE: Status | S | Y | Active, Suspended
+P: A9.18 Insurance Plans / Packages
+P: Purpose: each plan offered by a payer.
+TABLE: Field | Type | Req | Notes
+TABLE: Payer | L:Payer | Y | 
+TABLE: Coverage type | S | Y | OPD, IPD, Both
+TABLE: Annual limit per member | DEC | N | 
+TABLE: Per-visit limit | DEC | N | 
+TABLE: Co-pay percent | DEC | N | 
+TABLE: Deductible | DEC | N | 
+TABLE: Waiting period (days) | N | N | 
+TABLE: Exclusions | LT | N | 
+TABLE: Price list | L:Price List | Y | 
+TABLE: Valid from, to | D | Y | 
+P: A9.19 Corporate / Sponsor Accounts
+P: Purpose: accounts for employers and sponsors who pay for groups of patients.
+TABLE: Field | Type | Req | Notes
+TABLE: Organisation name | T | Y | 
+TABLE: Account number | A | Y | 
+TABLE: Contact person, Billing contact | T | Y | 
+TABLE: Credit limit, Credit terms | DEC / N | Y | 
+TABLE: Members | ML:Patient | N | 
+TABLE: Authorised services | ML:Service Category | N | 
+TABLE: Statement frequency | S | Y | 
+TABLE: Deposit held | DEC | N | 
+TABLE: Status | S | Y | 
+P: A9.20 Coverage Rules and Co-pay Settings
+P: Purpose: detail rules for what each plan pays.
+TABLE: Field | Type | Req | Notes
+TABLE: Plan | L:Plan | Y | 
+TABLE: Service or category | L | Y | 
+TABLE: Covered | YN | Y | 
+TABLE: Co-pay type, Co-pay value | S / DEC | C | Percent or fixed
+TABLE: Maximum per visit, per year | DEC | N | 
+TABLE: Needs pre-authorization | YN | N | 
+TABLE: Needs referral | YN | N | 
+TABLE: Quantity limits | N | N | 
+TABLE: Age or sex limits | T | N | 
+P: A9.21 Package / Bundle Definitions
+P: Purpose: a set of services sold at one price.
+TABLE: Field | Type | Req | Notes
+TABLE: Included services and items | T | Y | Service, quantity
+TABLE: Package price | DEC | Y | 
+TABLE: Validity | T | N | Days or visits
+TABLE: Eligible categories | ML:Patient Category | N | 
+TABLE: Over-use handling | S | Y | Bill extras separately or Block
+TABLE: Revenue split | T | N | Share per department
+TABLE: Status | S | Y | 
+P: A10. General Admin Masters
+P: A10.1 Document Types
+P: Purpose: categories for uploaded and generated documents.
+TABLE: Field | Type | Req | Notes
+TABLE: Category | S | Y | Identity, Clinical, Financial, Consent, Other
+TABLE: Allowed file types | T | Y | PDF, JPG, PNG
+TABLE: Maximum size (MB) | N | Y | 
+TABLE: Retention (years) | N | N | 
+TABLE: Visible to roles | ML:Role | Y | 
+P: A10.2 Queue / Token Configurations
+P: Purpose: rules for how tokens are numbered and prioritised.
+TABLE: Field | Type | Req | Notes
+TABLE: Service point | L:Service Point | Y | 
+TABLE: Token prefix | T | Y | 
+TABLE: Reset | S | Y | Daily
+TABLE: Priority rules | ML | N | Emergency, Elderly, Disabled, Pregnant
+TABLE: Wait alert (minutes) | N | N | 
+TABLE: Announce by voice | YN | N | 
+TABLE: Language | L:Language | Y | 
+P: A10.3 Counter / Service Point Definitions
+P: Purpose: each place a patient is served.
+TABLE: Field | Type | Req | Notes
+TABLE: Service point type | S | Y | Reception, Triage, Consultation, Lab, Pharmacy, Cashier
+TABLE: Room | L:Room | N | 
+TABLE: Staff | ML:User | N | 
+TABLE: Display screen | T | N | 
+P: A10.4 SMS / Email Gateway Settings
+P: Purpose: connection details for message sending.
+TABLE: Field | Type | Req | Notes
+TABLE: Provider | T | Y | 
+TABLE: Gateway URL | T | Y | 
+TABLE: Credentials | T | Y | Stored encrypted
+TABLE: Sender ID | T | N | 
+TABLE: Test mode | YN | Y | 
+TABLE: Daily limit | N | N | 
+TABLE: Retry count | N | Y | 
+TABLE: Cost per message | DEC | N | 
+TABLE: Mail server, port, user | T | C | For email
+P: A10.5 Complaint / Feedback Categories
+P: Purpose: classes of feedback.
+TABLE: Field | Type | Req | Notes
+TABLE: Department | L:Department | N | 
+TABLE: Response time (hours) | N | Y | 
+TABLE: Escalation role | L:Role | Y | 
+TABLE: Default priority | S | Y | 
+P: A10.6 Report Categories
+P: Purpose: menu groups for reports.
+TABLE: Field | Type | Req | Notes
+TABLE: Module | T | Y | 
+TABLE: Roles allowed | ML:Role | Y | 
+P: A10.7 Vendor Categories
+P: Purpose: classes of supplier.
+TABLE: Field | Type | Req | Notes
+TABLE: Approval required | YN | Y | Before supplier is used
+TABLE: Default payment terms | N | N | 
+P: A10.8 Fixed Asset Categories
+P: Purpose: groups of assets with depreciation rules.
+TABLE: Field | Type | Req | Notes
+TABLE: Depreciation method | S | Y | Straight line, Reducing balance
+TABLE: Useful life (years) | N | Y | 
+TABLE: Salvage percent | DEC | N | 
+TABLE: Asset, depreciation, accumulated accounts | L:Account | N | 
+TABLE: Maintenance required | YN | Y | 
+P: A10.9 Maintenance Types
+P: Purpose: kinds of maintenance work.
+TABLE: Field | Type | Req | Notes
+TABLE: Default frequency | S | N | 
+TABLE: Requires downtime | YN | Y | 
+TABLE: Applies to categories | ML:Fixed Asset Category | N | 
+TABLE: Checklist | LT | N | 
+P: Part B: Outpatient Core Module Pages
+P: B1. Patient Registration / MPI
+P: B1.1 New Patient Registration
+P: Purpose: create the permanent patient record with a unique medical record number (MRN).
+TABLE: Field | Type | Req | Notes
+TABLE: MRN | A | Y | Generated from the number sequence, never edited
+TABLE: Registration date and time | A | Y | 
+TABLE: Title | L:Title | N | 
+TABLE: First, Middle, Last name | T | Y | Middle optional; trimmed and case-normalised
+TABLE: Gender | L:Gender | Y | 
+TABLE: Date of birth | D | C | Required unless age is estimated
+TABLE: Estimated age | N | C | Years, months; flags the date as estimated
+TABLE: Phone (primary, alternative) | T | Y | Primary required; format validated
+TABLE: Email | T | N | 
+TABLE: ID type and number | L / T | N | Validated against the ID type pattern; blocks duplicate IDs
+TABLE: Nationality, Ethnic group, Religion | L | N | 
+TABLE: Marital status, Occupation, Education | L | N | 
+TABLE: Preferred language | L:Language | N | Used for SMS and prints
+TABLE: Address | L:Location | Y | Cascading selection plus landmark text
+TABLE: Blood group | L:Blood Group | N | 
+TABLE: Patient category | L:Patient Category | Y | Decides pricing
+TABLE: Referral source | L:Referral Source | N | 
+TABLE: Next of kin | T | Y | Name, relationship, phone
+TABLE: Photo | F | N | Camera or upload
+TABLE: Registration fee | A | N | Charge created automatically
+P: Rules: duplicate check runs before saving; an unidentified emergency patient can be registered with a temporary identity and merged later; the minimum data set is configurable.
+P: B1.2 Patient Search / Master Patient Index
+P: Purpose: find any patient quickly and safely.
+TABLE: Field | Type | Req | Notes
+TABLE: Search text | T | Y | MRN, name (fuzzy), phone, ID number, barcode
+TABLE: Date of birth, Gender, Category | D / L | N | Filters to narrow results
+TABLE: Result columns | A | N | MRN, name, age, sex, phone, last visit, category, alerts
+P: Actions from a result: open profile, create visit, book appointment, print card.
+P: B1.3 Patient Profile / Demographics
+P: Purpose: the single view of a patient's identity and standing.
+TABLE: Field | Type | Req | Notes
+TABLE: Patient banner | A | Y | Name, age, sex, MRN, category, allergy and alert icons
+TABLE: Demographics, contacts, address | T | Y | Same fields as registration, editable with permission
+TABLE: Alerts and flags | ML | N | Allergy, infectious risk, VIP, outstanding balance
+TABLE: Visit and bill summary | A | Y | Recent visits, open invoices
+TABLE: Change history | A | Y | Every edit with old and new values
+TABLE: Merged-from records | A | N | Shows records merged into this one
+P: B1.4 Duplicate Detection and Merge
+P: Purpose: find and combine records of the same person.
+TABLE: Field | Type | Req | Notes
+TABLE: Match score | A | Y | Based on name, date of birth, phone, ID, address
+TABLE: Primary record | L:Patient | Y | The record that survives
+TABLE: Duplicate record | L:Patient | Y | The record absorbed
+TABLE: Field choices | T | Y | For each field, which value to keep
+TABLE: Merge reason | T | Y | 
+TABLE: Status | S | Y | Pending review, Merged, Not a duplicate
+TABLE: Merged by, Merged on | A | Y | 
+TABLE: Undo | YN | N | A merge can be reversed, restoring both records
+P: B1.5 Next of Kin / Guarantor
+P: Purpose: people to contact and people responsible for payment.
+TABLE: Field | Type | Req | Notes
+TABLE: Name | T | Y | 
+TABLE: Relationship | L:Relationship | Y | 
+TABLE: Phone, Alternative phone | T | Y | 
+TABLE: Address | T | N | 
+TABLE: ID number | T | N | 
+TABLE: Role | S | Y | Next of kin, Guarantor, Emergency contact
+TABLE: Financial guarantor | YN | Y | 
+TABLE: May receive information | YN | Y | Patient consent to share
+TABLE: Employer | T | N | For guarantors
+P: B1.6 Patient ID Card / Barcode Printing
+P: Purpose: issue and reprint the patient card.
+TABLE: Field | Type | Req | Notes
+TABLE: Patient | L:Patient | Y | 
+TABLE: Card number | A | Y | 
+TABLE: Barcode type | S | Y | Code 128 or QR
+TABLE: Issue reason | S | Y | First issue, Replacement, Update
+TABLE: Replacement fee | A | N | Posts a charge
+TABLE: Printed by, Print count | A | Y | 
+P: B1.7 Patient Photo and Document Upload
+P: Purpose: attach identity documents, referral letters and scans to a patient.
+TABLE: Field | Type | Req | Notes
+TABLE: Document type | L:Document Type | Y | 
+TABLE: File | F | Y | Type and size checked
+TABLE: Title, Description | T | N | 
+TABLE: Document date | D | N | 
+TABLE: Source | S | Y | Upload, Scanner, Camera
+TABLE: Visibility | ML:Role | Y | 
+TABLE: Linked visit | L:Visit | N | 
+TABLE: Expiry date | D | N | 
+P: B1.8 Insurance / Sponsor Linking
+P: Purpose: attach a payer to a patient so bills are routed correctly.
+TABLE: Field | Type | Req | Notes
+TABLE: Payer, Plan | L | Y | 
+TABLE: Member number | T | Y | 
+TABLE: Policy holder | S | Y | Self or Dependant
+TABLE: Relationship to holder | L:Relationship | C | If dependant
+TABLE: Valid from, to | D | Y | Expired cover is flagged at check-in
+TABLE: Employer | T | N | 
+TABLE: Authorisation or letter number | T | N | 
+TABLE: Card copy | F | N | 
+TABLE: Verified, Verified by | YN / A | N | 
+TABLE: Priority | S | Y | Primary or Secondary
+P: B1.9 Patient Category Change History
+P: Purpose: controlled change of category, with a trail.
+TABLE: Field | Type | Req | Notes
+TABLE: Old category, New category | L | Y | 
+TABLE: Effective date | D | Y | Existing bills are not re-priced
+TABLE: Reason | T | Y | 
+TABLE: Approved by | L:User | C | Required when the new category carries a discount
+TABLE: Supporting document | F | N | 
+TABLE: Changed by, Changed on | A | Y | 
+P: B2. Appointments and Scheduling
+P: B2.1 Appointment Booking (staff side)
+P: Purpose: reserve a slot for a patient with a doctor or clinic.
+TABLE: Field | Type | Req | Notes
+TABLE: Patient | L:Patient | Y | Can register a new patient in place
+TABLE: Clinic, Doctor | L | Y | Doctor optional where the clinic has a pool
+TABLE: Date and slot | D / TM | Y | Only open slots are shown
+TABLE: Appointment type | L:Appointment Type | Y | 
+TABLE: Reason | T | N | 
+TABLE: Priority | S | N | Normal or Urgent
+TABLE: Contact phone | T | Y | 
+TABLE: Booking channel | S | Y | Reception, Phone, Portal
+TABLE: Reminder preference | S | N | SMS, Call, None
+TABLE: Deposit or fee | DEC | N | Where policy requires
+TABLE: Status | S | Y | Starts at Booked
+TABLE: Booked by | A | Y | 
+P: B2.2 Doctor Calendar / Slots Management
+P: Purpose: view and control availability.
+TABLE: Field | Type | Req | Notes
+TABLE: Doctor, Clinic | L | Y | 
+TABLE: View | S | Y | Day, Week, Month
+TABLE: Slot status | S | Y | Open, Booked, Blocked
+TABLE: Block reason | T | C | Required when blocking
+TABLE: Overbooking limit | N | N | 
+TABLE: Ad hoc session | T | N | Date, time, length
+TABLE: Leave overlay | A | N | Shows approved leave and holidays
+P: B2.3 Appointment List and Reschedule / Cancel
+P: Purpose: manage existing appointments.
+TABLE: Field | Type | Req | Notes
+TABLE: Filters | T | N | Date, doctor, clinic, status, patient
+TABLE: List columns | A | Y | Time, patient, doctor, type, status, phone
+TABLE: New date and slot | D / TM | C | For reschedule
+TABLE: Reason | T | Y | Required for reschedule and cancel
+TABLE: Cancelled by | S | C | Patient or Hospital
+TABLE: Notify patient | YN | Y | Sends SMS
+TABLE: Deposit refund | YN | N | Triggers a refund request
+P: B2.4 Walk-in Registration
+P: Purpose: register and queue patients who arrive without an appointment.
+TABLE: Field | Type | Req | Notes
+TABLE: Patient | L:Patient | Y | Search or register new
+TABLE: Clinic | L:Clinic | Y | 
+TABLE: Doctor | L:Staff | N | 
+TABLE: Visit type | L:Visit Type | Y | 
+TABLE: Priority | S | N | Flag for urgent cases
+TABLE: Reason | T | N | 
+TABLE: Token | A | Y | Generated on save
+TABLE: Fee | A | N | Consultation charge created
+P: Rules: saving creates the visit and queue entry in one step.
+P: B2.5 Appointment Reminders (SMS)
+P: Purpose: automated messages before appointments.
+TABLE: Field | Type | Req | Notes
+TABLE: Template | L:Notification Template | Y | 
+TABLE: Send offset | T | Y | For example 24 hours and 2 hours before
+TABLE: Channel | S | Y | 
+TABLE: Recipient phone | A | Y | From the appointment
+TABLE: Delivery status | S | Y | Queued, Sent, Delivered, Failed
+TABLE: Retry count | A | N | 
+TABLE: Cost | DEC | N | 
+TABLE: Opt-out | YN | N | Patients can decline messages
+P: B2.6 No-show Tracking
+P: Purpose: record and follow up missed appointments.
+TABLE: Field | Type | Req | Notes
+TABLE: Appointment | L:Appointment | Y | 
+TABLE: Marked by, Marked at | A | Y | Automatic after a grace period
+TABLE: Reason | T | N | If the patient explains
+TABLE: Follow-up action | S | N | Call, Rebook, None
+TABLE: No-show count | A | N | Per patient
+TABLE: Deposit forfeited | YN | N | 
+P: B2.7 Online / Patient Portal Booking (later)
+P: Purpose: patients book themselves.
+TABLE: Field | Type | Req | Notes
+TABLE: Patient verification | T | Y | MRN or phone with one-time code
+TABLE: Clinic, Doctor, Date, Slot | L | Y | 
+TABLE: Reason | T | N | 
+TABLE: Contact phone | T | Y | 
+TABLE: Confirmation code | A | Y | 
+TABLE: Payment | DEC | N | Where required
+TABLE: Approval needed | YN | N | Staff confirm before it is final
+P: B3. Queue and Visit Management
+P: B3.1 Visit Creation / Check-in
+P: Purpose: open a visit and put the patient in the flow.
+TABLE: Field | Type | Req | Notes
+TABLE: Visit number | A | Y | 
+TABLE: Patient | L:Patient | Y | 
+TABLE: Visit type | L:Visit Type | Y | Includes class OPD, IPD, Emergency
+TABLE: Clinic, Doctor | L | Y | 
+TABLE: Appointment | L:Appointment | N | Links if booked
+TABLE: Patient category and payer for this visit | L | Y | Defaults from the patient, can differ per visit
+TABLE: Check-in time | A | Y | 
+TABLE: Triage priority | S | N | 
+TABLE: Referral details | T | N | 
+TABLE: Reason for visit | T | N | 
+TABLE: Visit status | S | Y | Waiting, In triage, With doctor, Completed, Cancelled
+TABLE: Insurance verified | YN | C | Required for insured patients
+P: B3.2 Token / Queue Management
+P: Purpose: control the order in which patients are served.
+TABLE: Field | Type | Req | Notes
+TABLE: Token number | A | Y | Prefix and number
+TABLE: Queue | L:Queue | Y | 
+TABLE: Patient, Visit | L | Y | 
+TABLE: Priority | S | Y | Normal, Priority, Emergency
+TABLE: Issued, Called, Served times | DT | Y | Used for waiting time statistics
+TABLE: Counter | L:Service Point | N | 
+TABLE: Status | S | Y | Waiting, Called, Serving, Skipped, Completed
+TABLE: Skip count | A | N | 
+TABLE: Transfer to queue | L:Queue | N | 
+P: B3.3 Queue Display Screen
+P: Purpose: wall screen that shows who is being called.
+TABLE: Field | Type | Req | Notes
+TABLE: Queues shown | ML:Queue | Y | 
+TABLE: Now serving and next tokens | A | Y | Token and counter only, no patient names
+TABLE: Language | L:Language | Y | 
+TABLE: Announcement sound | YN | N | 
+TABLE: Scrolling message | T | N | 
+TABLE: Refresh interval (seconds) | N | Y | 
+P: B3.4 Triage Queue
+P: Purpose: worklist for nurses doing triage.
+TABLE: Field | Type | Req | Notes
+TABLE: Token, Patient | A | Y | 
+TABLE: Age, Sex | A | Y | 
+TABLE: Reason for visit | T | N | 
+TABLE: Waiting time | A | Y | Colour coded
+TABLE: Priority | S | Y | 
+TABLE: Alerts | A | N | Infection risk, red-flag complaint
+TABLE: Action | S | Y | Start triage
+P: B3.5 Visit History
+P: Purpose: list of previous visits for a patient.
+TABLE: Field | Type | Req | Notes
+TABLE: Visit number, Date | A | Y | 
+TABLE: Facility, Clinic, Doctor | A | Y | 
+TABLE: Visit type | A | Y | 
+TABLE: Diagnosis summary | A | N | 
+TABLE: Outcome | L:Visit Outcome | N | 
+TABLE: Bill total, Balance | A | N | 
+TABLE: Status | A | Y | 
+P: B3.6 Referral In / Out
+P: Purpose: record patients sent to or received from other facilities.
+TABLE: Field | Type | Req | Notes
+TABLE: Referral number | A | Y | 
+TABLE: Direction | S | Y | In or Out
+TABLE: Patient, Visit | L | Y | 
+TABLE: Referring or receiving facility or doctor | L:Referring Facility | Y | 
+TABLE: Specialty | L:Specialty | N | 
+TABLE: Reason | L:Referral Reason | Y | 
+TABLE: Urgency | S | Y | Routine, Urgent, Emergency
+TABLE: Clinical summary | LT | Y | 
+TABLE: Investigations and treatment so far | LT | N | 
+TABLE: Attachments | F | N | 
+TABLE: Date | D | Y | 
+TABLE: Transport | T | N | 
+TABLE: Feedback or counter-referral | LT | N | 
+TABLE: Status | S | Y | Sent, Received, Accepted, Completed, Rejected
+P: B4. Triage / Nursing Station (OPD)
+P: B4.1 Vitals Capture
+P: Purpose: record the first clinical measurements.
+TABLE: Field | Type | Req | Notes
+TABLE: Visit | L:Visit | Y | 
+TABLE: Taken at, Taken by | A | Y | 
+TABLE: Blood pressure | N | Y | Systolic and diastolic
+TABLE: Pulse | N | Y | 
+TABLE: Temperature and site | DEC / S | Y | 
+TABLE: Respiratory rate | N | N | 
+TABLE: Oxygen saturation, on oxygen | N / YN | N | 
+TABLE: Weight, Height or length | DEC | Y | 
+TABLE: BMI | A | N | Calculated
+TABLE: Head circumference | DEC | C | Children under five
+TABLE: MUAC | DEC | C | Children under five
+TABLE: Blood glucose | DEC | N | 
+TABLE: Pain score | N | N | 0 to 10
+TABLE: Pregnancy status and LMP | S / D | C | Women of childbearing age
+TABLE: Notes | T | N | 
+P: Rules: values outside plausible ranges are rejected; abnormal values are flagged and shown to the doctor.
+P: B4.2 Triage Priority Assessment
+P: Purpose: decide who must be seen first.
+TABLE: Field | Type | Req | Notes
+TABLE: Triage scale | S | Y | Red, Orange, Yellow, Green or a 1 to 5 scale
+TABLE: Chief complaint | L:Complaint | Y | 
+TABLE: Danger signs | ML | N | Checklist
+TABLE: Mode of arrival | S | N | Walking, Carried, Ambulance
+TABLE: Level of consciousness | S | N | Alert, Voice, Pain, Unresponsive
+TABLE: Isolation required | YN | N | 
+TABLE: Assigned by | A | Y | 
+TABLE: Reassessment time | DT | N | 
+TABLE: Override reason | T | C | Required if priority is changed later
+P: B4.3 Nursing Notes
+P: Purpose: nurses' observations and actions.
+TABLE: Field | Type | Req | Notes
+TABLE: Date and time | DT | Y | 
+TABLE: Note type | S | Y | Assessment, Intervention, Observation, Education, Handover
+TABLE: Note text | LT | Y | 
+TABLE: Author | A | Y | 
+TABLE: Co-signed by | L:User | N | 
+TABLE: Amended | YN | Y | Notes are never deleted, only amended
+P: B4.4 Injection / Dressing / Procedure Room Records
+P: Purpose: record procedures performed by nurses.
+TABLE: Field | Type | Req | Notes
+TABLE: Procedure | L:Procedure | Y | 
+TABLE: Ordered by | L:Staff | Y | 
+TABLE: Performed by, Time | A | Y | 
+TABLE: Site | T | N | 
+TABLE: Drug or item used | L:Item | N | Deducted from the room stock with batch
+TABLE: Dose and route | T | C | For injections
+TABLE: Outcome or complication | LT | N | 
+TABLE: Consumables | ML:Item | N | 
+TABLE: Next due | D | N | For series of injections
+TABLE: Consent recorded | YN | C | Where the procedure requires it
+TABLE: Charge posted | A | Y | 
+P: B4.5 Nursing Task List
+P: Purpose: tasks assigned to nurses from doctors' orders.
+TABLE: Field | Type | Req | Notes
+TABLE: Task | T | Y | 
+TABLE: Patient | A | Y | 
+TABLE: Source order | L | N | 
+TABLE: Due time | DT | Y | 
+TABLE: Priority | S | Y | 
+TABLE: Assigned nurse | L:Staff | N | 
+TABLE: Status | S | Y | Pending, Done, Cancelled
+TABLE: Completed time, Outcome note | DT / T | C | Required when done
+P: B5. Doctor Consultation (Clinical EMR)
+P: B5.1 Doctor Worklist
+P: Purpose: the doctor's list of patients waiting or in progress.
+TABLE: Field | Type | Req | Notes
+TABLE: Token, Patient | A | Y | 
+TABLE: Age, Sex | A | Y | 
+TABLE: Waiting time | A | Y | 
+TABLE: Triage priority | A | Y | Colour coded
+TABLE: Vitals flags | A | N | Abnormal vitals highlighted
+TABLE: Results ready | A | N | Indicates returned lab or imaging results
+TABLE: Status | S | Y | Waiting, In consultation, On hold, Completed
+TABLE: Actions | S | Y | Call, Start consultation, Hold, Transfer
+P: B5.2 Consultation Page
+P: Purpose: the main clinical screen. Everything the doctor records for the visit lives here as sections of one encounter.
+TABLE: Field | Type | Req | Notes
+TABLE: Encounter | A | Y | Created when consultation starts
+TABLE: Presenting complaints | L:Complaint | Y | Coded, with duration, onset and severity
+TABLE: History of present illness | LT | N | 
+TABLE: Review of systems | T | N | 
+TABLE: Past history | A | N | Pulled from patient history, editable
+TABLE: Current medications and allergies | A | N | Shown, with a link to update
+TABLE: Examination | LT | N | General and by system, from a template if chosen
+TABLE: Diagnosis | L:Diagnosis | Y | Provisional or final, see B5.4
+TABLE: Orders | A | N | Lab, imaging, procedures, see B5.7 to B5.9
+TABLE: Prescription | A | N | See B5.6
+TABLE: Advice to patient | LT | N | Printed on the prescription
+TABLE: Follow-up | A | N | See B5.12
+TABLE: Visit outcome | L:Visit Outcome | Y | Required to complete the consultation
+TABLE: Status | S | Y | Draft, Completed
+P: Rules: auto-save every few seconds; the previous visit summary is one click away; completion locks the note and further changes need an addendum.
+P: B5.3 Clinical Notes / SOAP
+P: Purpose: structured clinical notes.
+TABLE: Field | Type | Req | Notes
+TABLE: Template | L:Clinical Template | N | 
+TABLE: Subjective | LT | N | 
+TABLE: Objective | LT | N | 
+TABLE: Assessment | LT | N | 
+TABLE: Plan | LT | N | 
+TABLE: Note type | S | Y | Consultation, Review, Procedure, Addendum
+TABLE: Author, Time | A | Y | 
+TABLE: Status | S | Y | Draft, Final, Amended
+TABLE: Addendum | LT | N | Added after finalisation, keeps the original
+P: B5.4 Diagnosis Entry
+P: Purpose: record diagnoses with coding.
+TABLE: Field | Type | Req | Notes
+TABLE: Diagnosis | L:Diagnosis | Y | Search by name, synonym or ICD code
+TABLE: Type | S | Y | Provisional, Confirmed, Differential
+TABLE: Rank | S | Y | Primary or Secondary; one primary per encounter
+TABLE: Onset date | D | N | 
+TABLE: Laterality | S | N | 
+TABLE: Certainty | S | N | 
+TABLE: Notes | T | N | 
+TABLE: Chronic | YN | N | Adds to the chronic condition list
+P: Rules: a notifiable diagnosis opens a surveillance case form and alerts the surveillance officer.
+P: B5.5 Allergy and Chronic Condition List
+P: Purpose: long-lived facts about the patient shown on every visit.
+TABLE: Field | Type | Req | Notes
+TABLE: Allergen | L:Allergen | Y | 
+TABLE: Reactions | ML | N | 
+TABLE: Severity | L:Reaction Severity | Y | 
+TABLE: Onset date | D | N | 
+TABLE: Status | S | Y | Active, Resolved
+TABLE: Source | S | Y | Patient report or Confirmed
+TABLE: Condition (chronic list) | L:Diagnosis | Y | Hypertension, Diabetes, Asthma, HIV, TB, Epilepsy
+TABLE: Since | D | N | 
+TABLE: Controlled | S | N | Controlled, Not controlled, Unknown
+TABLE: Last review | D | N | 
+TABLE: Care programme | S | N | Enrolment in a programme
+P: B5.6 Prescription Entry
+P: Purpose: electronic prescribing with safety checks.
+TABLE: Field | Type | Req | Notes
+TABLE: Drug | L:Drug | Y | Search by brand or generic name
+TABLE: Dose and unit | DEC / T | Y | 
+TABLE: Route | L:Route | Y | Defaults from the drug
+TABLE: Frequency | L:Frequency | Y | 
+TABLE: Duration | L:Duration | Y | 
+TABLE: Quantity | A | Y | Calculated, editable
+TABLE: Instructions | LT | N | Sig template text
+TABLE: Indication | L:Diagnosis | N | 
+TABLE: As needed reason | T | C | Required for PRN
+TABLE: Allow substitution | YN | Y | 
+TABLE: Priority | S | N | Normal or Urgent
+TABLE: Safety alerts | A | Y | Allergy, interaction, duplicate therapy, dose range, pregnancy, contraindication
+TABLE: Override reason | T | C | Required to continue after a major alert
+TABLE: Prescriber | A | Y | 
+TABLE: Status | S | Y | Ordered, Dispensed, Partially dispensed, Cancelled
+P: B5.7 Lab Order Entry
+P: Purpose: request laboratory tests.
+TABLE: Field | Type | Req | Notes
+TABLE: Test or panel | L:Lab Test | Y | 
+TABLE: Priority | S | Y | Routine, Urgent, STAT
+TABLE: Clinical information | T | N | 
+TABLE: Collect | S | Y | Now or Later
+TABLE: Fasting | YN | N | 
+TABLE: Linked diagnosis | L:Diagnosis | N | 
+TABLE: Repeat schedule | T | N | 
+TABLE: Ordered by, Time | A | Y | 
+TABLE: Cancel reason | T | C | Required to cancel
+TABLE: Status | S | Y | Ordered, Collected, Received, Resulted, Released, Cancelled
+P: B5.8 Radiology Order Entry
+P: Purpose: request imaging.
+TABLE: Field | Type | Req | Notes
+TABLE: Study | L:Imaging Study | Y | 
+TABLE: Body part and side | L / S | Y | 
+TABLE: Priority | S | Y | 
+TABLE: Clinical history | T | Y | 
+TABLE: Question for radiologist | T | N | 
+TABLE: Pregnancy status | S | C | Required for ionising studies
+TABLE: Contrast allergy and kidney function | YN / T | C | Required if contrast is used
+TABLE: Mobility | S | N | Walking, Wheelchair, Stretcher
+TABLE: Status | S | Y | 
+P: B5.9 Procedure Order Entry
+P: Purpose: request procedures such as dressing, suturing, incision and drainage.
+TABLE: Field | Type | Req | Notes
+TABLE: Procedure | L:Procedure | Y | 
+TABLE: Site and side | T | N | 
+TABLE: Priority | S | Y | 
+TABLE: Indication | L:Diagnosis | N | 
+TABLE: Anaesthesia | S | N | None, Local, Sedation
+TABLE: Consent obtained | YN | C | Required where the procedure needs it
+TABLE: Room | L:Room | N | 
+TABLE: Scheduled date | D | N | 
+TABLE: Status | S | Y | 
+P: B5.10 Referral Letters
+P: Purpose: letters that go with referrals out. Uses the referral record in B3.6.
+TABLE: Field | Type | Req | Notes
+TABLE: Refer to | L:Referring Facility | Y | 
+TABLE: Specialty | L:Specialty | N | 
+TABLE: Urgency | S | Y | 
+TABLE: Reason | L:Referral Reason | Y | 
+TABLE: Summary of findings | LT | Y | Pre-filled from the encounter
+TABLE: Current medications, allergies | A | N | 
+TABLE: Specific request | LT | N | 
+TABLE: Doctor name and registration number | A | Y | 
+TABLE: Print and attach | A | Y | 
+P: B5.11 Medical Certificates / Sick Notes
+P: Purpose: certificates issued by a doctor.
+TABLE: Field | Type | Req | Notes
+TABLE: Certificate number | A | Y | 
+TABLE: Type | L:Certificate Template | Y | 
+TABLE: Show diagnosis | YN | Y | Defaults to off for privacy
+TABLE: Period from, to, days | D / N | Y | 
+TABLE: Fit for light duty | YN | N | 
+TABLE: Remarks | T | N | 
+TABLE: Issued by | A | Y | 
+TABLE: Verification code | A | Y | QR code for authenticity
+P: B5.12 Follow-up Scheduling
+P: Purpose: book the return visit from the consultation.
+TABLE: Field | Type | Req | Notes
+TABLE: Follow-up in | N | Y | Days, weeks or months, or a specific date
+TABLE: Clinic, Doctor | L | Y | 
+TABLE: Reason | T | N | 
+TABLE: Instructions | T | N | For example bring results
+TABLE: Create appointment | YN | Y | 
+TABLE: Send reminder | YN | N | 
+TABLE: Within free window | A | N | Shows if the fee will be waived
+P: B5.13 Patient Timeline / Longitudinal Record
+P: Purpose: chronological view of the patient's history.
+TABLE: Field | Type | Req | Notes
+TABLE: Event type | S | Y | Visit, Diagnosis, Lab result, Imaging, Prescription, Vaccination, Procedure, Referral, Document
+TABLE: Date | DT | Y | 
+TABLE: Facility, Author | A | Y | 
+TABLE: Summary | A | Y | 
+TABLE: Filters | S | N | By type, date range, specialty
+P: Actions: open the source record; print a patient summary.
+P: B5.14 Growth Charts, Antenatal and Chronic Care Flowsheets (later phase)
+P: Purpose: tracking over time for children, pregnancy and long-term conditions.
+TABLE: Field | Type | Req | Notes
+TABLE: Growth: weight, length or height, head circumference | DEC | Y | Plotted on WHO charts with z-scores
+TABLE: Antenatal: gravida, para, LMP, EDD | N / D | Y | EDD calculated from LMP
+TABLE: Antenatal visit: gestation, fundal height, foetal heart rate, BP, urine, haemoglobin | N | Y | One row per visit
+TABLE: Antenatal tests: HIV, syphilis, malaria, blood group | S | N | 
+TABLE: Chronic: BP or glucose series, HbA1c, adherence, complications screening | DEC / S | Y | Trends and control status
+TABLE: Next review date | D | N | 
+P: B5.15 Vaccination Records
+P: Purpose: vaccines given and due.
+TABLE: Field | Type | Req | Notes
+TABLE: Vaccine | L:Vaccine | Y | 
+TABLE: Dose number | N | Y | 
+TABLE: Date given | D | Y | 
+TABLE: Site | S | N | 
+TABLE: Batch number and expiry | T / D | Y | From stock; blocks expired batches
+TABLE: Given by | A | Y | 
+TABLE: Next due date | A | N | From the schedule
+TABLE: Adverse reaction | LT | N | 
+TABLE: Source | S | Y | Given here or Historical record
+TABLE: Stock deduction | A | Y | 
+P: Actions: print the vaccination card; list overdue children.
+P: B6. Laboratory (LIS)
+P: B6.1 Lab Order Worklist
+P: Purpose: all pending lab orders for the lab to act on.
+TABLE: Field | Type | Req | Notes
+TABLE: Order number | A | Y | 
+TABLE: Patient, Age, Sex | A | Y | 
+TABLE: Tests | A | Y | 
+TABLE: Priority | S | Y | STAT orders float to the top
+TABLE: Ordered by, Location | A | Y | 
+TABLE: Order time | A | Y | 
+TABLE: Payment status | S | Y | Paid, Credit, Insured, Unpaid; unpaid can block collection by policy
+TABLE: Status | S | Y | Ordered, Collected, Received, In progress, Resulted, Validated, Released
+TABLE: Filters | T | N | Section, priority, date, status
+P: B6.2 Sample Collection / Phlebotomy
+P: Purpose: record that a sample was taken, from the right patient.
+TABLE: Field | Type | Req | Notes
+TABLE: Order | L:Lab Order | Y | 
+TABLE: Specimen type, Container | L | Y | Suggested from the test
+TABLE: Collected at, Collected by | A | Y | 
+TABLE: Collection site | T | N | 
+TABLE: Fasting verified | YN | C | Required for fasting tests
+TABLE: Volume | DEC | N | 
+TABLE: Patient identity checked | YN | Y | Two identifiers confirmed
+TABLE: Barcode label | A | Y | Printed on save
+TABLE: Unsuccessful attempt reason | T | C | If the sample could not be taken
+P: B6.3 Sample Receiving / Accessioning
+P: Purpose: log arrival of a sample in the lab and give it a lab number.
+TABLE: Field | Type | Req | Notes
+TABLE: Lab sample number | A | Y | 
+TABLE: Received at, Received by | A | Y | 
+TABLE: Source | S | Y | In-house or Outside facility
+TABLE: Condition check | S | Y | Volume, labelling, integrity, temperature
+TABLE: Storage location | T | N | 
+TABLE: Assigned section | L:Test Category | Y | 
+TABLE: Decision | S | Y | Accept or Reject
+P: B6.4 Sample Rejection
+P: Purpose: record and communicate rejected samples.
+TABLE: Field | Type | Req | Notes
+TABLE: Sample | L:Sample | Y | 
+TABLE: Reason | L:Rejection Reason | Y | 
+TABLE: Rejected by, Time | A | Y | 
+TABLE: Comment | T | N | 
+TABLE: Recollection requested | YN | Y | 
+TABLE: Clinician notified, time and by | A | C | Required where policy says notify
+TABLE: Replacement sample | L:Sample | N | 
+P: B6.5 Result Entry
+P: Purpose: type or receive results.
+TABLE: Field | Type | Req | Notes
+TABLE: Sample, Test | L | Y | 
+TABLE: Parameter rows | A | Y | One row per result parameter
+TABLE: Value | T / DEC | Y | Numeric, option or text depending on the parameter
+TABLE: Unit | A | Y | From the parameter
+TABLE: Flag | A | Y | Low, High, Critical, Abnormal, Normal; calculated from the reference range for the patient's age and sex
+TABLE: Reference range | A | Y | 
+TABLE: Previous value | A | N | Shown for comparison
+TABLE: Method | T | N | 
+TABLE: Comment | LT | N | 
+TABLE: Entered by, Time | A | Y | 
+TABLE: Source | S | Y | Manual or Analyzer
+TABLE: Status | S | Y | Pending, Entered
+P: B6.6 Result Validation / Approval
+P: Purpose: a second check before results are released.
+TABLE: Field | Type | Req | Notes
+TABLE: Result set | L | Y | 
+TABLE: Action | S | Y | Approve, Repeat, Reject, Amend
+TABLE: Validated by, Time | A | Y | Can be required to differ from the entry user
+TABLE: Repeat reason | T | C | Required for repeat
+TABLE: Auto-validated | A | N | Shows results approved by rule
+TABLE: Pathologist sign-off | YN | N | For specified tests
+TABLE: Comment | T | N | 
+P: B6.7 Result Printing / Release
+P: Purpose: make results available to the doctor and patient.
+TABLE: Field | Type | Req | Notes
+TABLE: Report number | A | Y | 
+TABLE: Tests | A | Y | 
+TABLE: Release status | S | Y | Preliminary, Final, Amended, Corrected
+TABLE: Released by, Time | A | Y | 
+TABLE: Release conditions | A | Y | Validated and payment policy met
+TABLE: Collected by | S | N | Patient or Representative with ID
+TABLE: Print count | A | Y | 
+TABLE: Notify clinician | YN | Y | Result appears on the doctor's worklist
+P: B6.8 Critical Value Alerts
+P: Purpose: make sure dangerous results reach a clinician quickly.
+TABLE: Field | Type | Req | Notes
+TABLE: Result | L | Y | 
+TABLE: Parameter, Value | A | Y | 
+TABLE: Threshold crossed | A | Y | 
+TABLE: Detected at | A | Y | 
+TABLE: Person notified | L:Staff | Y | 
+TABLE: Method | S | Y | Phone, In-system, SMS
+TABLE: Notified at | DT | Y | 
+TABLE: Acknowledged by, at | A | Y | 
+TABLE: Read-back done | YN | C | Where required
+TABLE: Overdue | A | Y | Escalates when not acknowledged in time
+P: B6.9 Lab QC Records
+P: Purpose: quality control runs for each analyzer and test.
+TABLE: Field | Type | Req | Notes
+TABLE: Analyzer, Test | L | Y | 
+TABLE: Control material | T | Y | Name, lot, expiry, level
+TABLE: Run date and time | DT | Y | 
+TABLE: Measured value | DEC | Y | 
+TABLE: Target mean, Standard deviation | DEC | Y | 
+TABLE: Z-score | A | Y | Calculated
+TABLE: Rule status | S | Y | Pass, Warning, Fail by Westgard rules
+TABLE: Corrective action | LT | C | Required on failure
+TABLE: Operator, Reviewed by | A | Y | 
+P: Display: Levey-Jennings chart per test.
+P: B6.10 Analyzer Interface Logs
+P: Purpose: technical record of messages exchanged with analyzers. Read-only.
+TABLE: Field | Type | Req | Notes
+TABLE: Time | DT | Y | 
+TABLE: Analyzer | L:Analyzer | Y | 
+TABLE: Direction | S | Y | Orders out, Results in
+TABLE: Message ID, Sample ID | T | Y | 
+TABLE: Raw message | LT | Y | 
+TABLE: Parsed result | LT | N | 
+TABLE: Status | S | Y | Success, Error, Unmapped
+TABLE: Error text | T | N | 
+TABLE: Action | S | N | Reprocess
+P: B6.11 Referral Lab Tracking
+P: Purpose: follow samples sent to outside labs.
+TABLE: Field | Type | Req | Notes
+TABLE: Sample, Test | L | Y | 
+TABLE: External lab | L:External Lab | Y | 
+TABLE: Sent date, Sent by | A | Y | 
+TABLE: Courier or tracking | T | N | 
+TABLE: Expected return | D | Y | 
+TABLE: Result received | F / T | N | File or typed values
+TABLE: Received date | D | N | 
+TABLE: Cost charged | DEC | N | 
+TABLE: Status | S | Y | Sent, Received, Overdue
+P: B6.12 Lab Stock / Reagent Consumption
+P: Purpose: relate reagent use to testing.
+TABLE: Field | Type | Req | Notes
+TABLE: Reagent item | L:Item | Y | 
+TABLE: Test or analyzer | L | N | 
+TABLE: Lot number | T | Y | 
+TABLE: Quantity consumed | DEC | Y | Automatic by test recipe or manual
+TABLE: Opening and closing | DEC | Y | 
+TABLE: Wastage | DEC | N | QC, calibration and spoilage
+TABLE: Date, Staff | A | Y | 
+TABLE: Variance | A | N | Compared with expected use
+P: B7. Radiology / Imaging
+P: B7.1 Imaging Order Worklist
+P: Purpose: all pending imaging orders.
+TABLE: Field | Type | Req | Notes
+TABLE: Order number | A | Y | 
+TABLE: Patient, Age, Sex | A | Y | 
+TABLE: Study, Modality | A | Y | 
+TABLE: Priority | S | Y | 
+TABLE: Ordered by, Date | A | Y | 
+TABLE: Payment status | S | Y | 
+TABLE: Pregnancy check | S | C | Required for ionising studies
+TABLE: Status | S | Y | Ordered, Scheduled, In progress, Performed, Reported, Verified
+P: B7.2 Scheduling and Performing Study
+P: Purpose: book and record the examination.
+TABLE: Field | Type | Req | Notes
+TABLE: Scheduled date and time | DT | Y | 
+TABLE: Room, Equipment | L | Y | 
+TABLE: Radiographer | L:Staff | Y | 
+TABLE: Preparation confirmed | YN | C | Where preparation applies
+TABLE: Pregnancy screening | S | C | 
+TABLE: Contrast agent, dose, batch | L / DEC / T | C | When contrast is used; stock deducted
+TABLE: Allergy check | YN | C | 
+TABLE: Exposure details | T | N | 
+TABLE: Views taken | T | N | 
+TABLE: Start and end time | DT | Y | 
+TABLE: Repeat count and reason | N / T | N | 
+TABLE: Consumables | ML:Item | N | 
+TABLE: Complications | LT | N | 
+TABLE: Accession number | A | Y | 
+P: B7.3 Report Entry and Approval
+P: Purpose: radiologist's report and sign-off.
+TABLE: Field | Type | Req | Notes
+TABLE: Template | L:Report Template | N | 
+TABLE: Clinical information | A | Y | From the order
+TABLE: Technique | LT | N | 
+TABLE: Findings | LT | Y | 
+TABLE: Impression | LT | Y | 
+TABLE: Recommendations | LT | N | 
+TABLE: Comparison with previous | T | N | 
+TABLE: Radiologist, Reported time | A | Y | 
+TABLE: Critical finding | YN | N | Triggers notification
+TABLE: Verified by | A | C | Where double reading is required
+TABLE: Status | S | Y | Draft, Preliminary, Final, Addendum
+P: B7.4 Image Upload / PACS Link
+P: Purpose: attach or link the images.
+TABLE: Field | Type | Req | Notes
+TABLE: Accession number | A | Y | 
+TABLE: Study UID | T | C | For PACS
+TABLE: Files | F | C | JPEG, PDF or DICOM
+TABLE: Viewer link | T | N | 
+TABLE: Image count | N | N | 
+TABLE: Uploaded by, Time | A | Y | 
+TABLE: Anonymised | YN | N | 
+P: B7.5 Report Printing
+P: Purpose: print or release the final report.
+TABLE: Field | Type | Req | Notes
+TABLE: Report number | A | Y | 
+TABLE: Template | L:Print Template | Y | 
+TABLE: Include images | YN | N | 
+TABLE: Signed by | A | Y | 
+TABLE: Released to | S | Y | Patient, Doctor
+TABLE: Print count | A | Y | 
+P: B8. Pharmacy (Dispensing)
+P: B8.1 Prescription Queue
+P: Purpose: prescriptions waiting for the pharmacy.
+TABLE: Field | Type | Req | Notes
+TABLE: Prescription number | A | Y | 
+TABLE: Patient | A | Y | 
+TABLE: Prescriber, Date | A | Y | 
+TABLE: Items | A | Y | 
+TABLE: Priority | S | Y | 
+TABLE: Payment status | S | Y | 
+TABLE: Coverage status | S | N | Insurance or sponsor approval
+TABLE: Status | S | Y | Pending, Partially dispensed, Dispensed, Cancelled, Expired
+TABLE: Waiting time | A | Y | 
+P: B8.2 Dispensing / Issue to Patient
+P: Purpose: fill a prescription with stock from the correct batch.
+TABLE: Field | Type | Req | Notes
+TABLE: Prescription item | A | Y | 
+TABLE: Prescribed quantity | A | Y | 
+TABLE: Dispensed quantity | DEC | Y | 
+TABLE: Batch and expiry | A | Y | First-expiry-first-out suggested
+TABLE: Unit price, Discount, Line total | DEC | Y | 
+TABLE: Substitution | L:Drug | N | Original and substitute recorded
+TABLE: Label text | A | Y | Sig and auxiliary labels, printed
+TABLE: Counselling given | YN | N | 
+TABLE: Dispensed by | A | Y | 
+TABLE: Checked by | L:Staff | C | Second pharmacist for controlled or high-risk drugs
+TABLE: Payment link | A | Y | 
+P: Rules: the safety checks are repeated at dispensing; stock is deducted and the charge posted in a single transaction.
+P: B8.3 Counter Sales (walk-in / OTC)
+P: Purpose: sell to customers who have no prescription.
+TABLE: Field | Type | Req | Notes
+TABLE: Customer | T | N | Name or linked patient
+TABLE: Items | L:Item | Y | Search or barcode
+TABLE: Quantity, Batch | A | Y | 
+TABLE: Price, Discount, Total | DEC | Y | 
+TABLE: Payment method | L:Payment Method | Y | 
+TABLE: Prescription check | A | Y | Blocks prescription-only items without one
+TABLE: Receipt number | A | Y | 
+TABLE: Pharmacist | A | Y | 
+TABLE: Controlled drug entry | A | C | Register entry created for controlled drugs
+P: B8.4 Substitution and Partial Issue
+P: Purpose: handle shortages and changes.
+TABLE: Field | Type | Req | Notes
+TABLE: Original item | A | Y | 
+TABLE: Reason | S | Y | Out of stock, Patient request, Formulary
+TABLE: Substitute item | L:Drug | C | 
+TABLE: Prescriber approval | YN | C | Required for non-generic equivalents
+TABLE: Quantity issued | DEC | Y | 
+TABLE: Balance owed | A | Y | 
+TABLE: Balance handling | S | Y | Owed, Cancelled, Buy outside
+TABLE: Patient informed | YN | Y | 
+P: B8.5 Return from Patient
+P: Purpose: take back medicines.
+TABLE: Field | Type | Req | Notes
+TABLE: Original dispense | L | Y | 
+TABLE: Item, Quantity returned | A / DEC | Y | 
+TABLE: Reason | L:Return Reason | Y | 
+TABLE: Condition | S | Y | Sealed, Opened
+TABLE: Decision | S | Y | Restock, Quarantine, Destroy
+TABLE: Refund amount | DEC | C | Where policy allows
+TABLE: Approved by | L:User | C | 
+P: B8.6 Pharmacy Stock View
+P: Purpose: current stock at a glance.
+TABLE: Field | Type | Req | Notes
+TABLE: Item, Store | A | Y | 
+TABLE: Batch, Expiry | A | Y | 
+TABLE: On hand, Reserved, Available | A | Y | 
+TABLE: Reorder level | A | N | 
+TABLE: Flags | A | N | Low stock, Out of stock, Near expiry
+TABLE: Value at cost | A | N | 
+TABLE: Last movement | A | N | 
+P: B8.7 Drug Expiry Alerts
+P: Purpose: prevent wastage and unsafe use.
+TABLE: Field | Type | Req | Notes
+TABLE: Item, Batch | A | Y | 
+TABLE: Expiry date, Days left | A | Y | 
+TABLE: Quantity, Value at risk | A | Y | 
+TABLE: Alert level | S | Y | 90, 60, 30 days, Expired
+TABLE: Suggested action | S | Y | Use first, Transfer, Return to supplier, Destroy
+TABLE: Action taken, by, date | T / A | N | 
+TABLE: Destruction record | T | C | Witnesses and method when destroyed
+P: B8.8 Medication Counselling Notes
+P: Purpose: record the advice given to the patient.
+TABLE: Field | Type | Req | Notes
+TABLE: Patient, Prescription | A | Y | 
+TABLE: Items counselled | ML | Y | 
+TABLE: Topics | ML | Y | Dose, Timing, Side effects, Adherence, Storage
+TABLE: Language used | L:Language | N | 
+TABLE: Patient understanding | S | N | Good, Partial, Poor
+TABLE: Concerns raised | LT | N | 
+TABLE: Pharmacist, Time | A | Y | 
+TABLE: Follow-up needed | YN | N | 
+P: B9. Billing and Cashier
+P: B9.1 Bill / Invoice Creation
+P: Purpose: collect all charges for a visit into an invoice. Most lines arrive automatically from orders and services.
+TABLE: Field | Type | Req | Notes
+TABLE: Invoice number | A | Y | 
+TABLE: Patient, Visit | A | Y | 
+TABLE: Bill date | A | Y | 
+TABLE: Bill type | S | Y | Cash, Credit, Insurance
+TABLE: Payer and plan | L | C | Required for credit or insurance
+TABLE: Line: service or item | L | Y | 
+TABLE: Line: quantity, unit price | N / DEC | Y | Price resolved from the price list, category and date
+TABLE: Line: discount, tax | DEC | N | 
+TABLE: Line: ordered by, department | A | Y | 
+TABLE: Subtotal, Discount, Tax, Total | A | Y | 
+TABLE: Paid, Balance | A | Y | 
+TABLE: Status | S | Y | Draft, Open, Partly paid, Paid, Cancelled, Written off
+TABLE: Remarks | T | N | 
+P: Rules: lines coming from a clinical order cannot be removed by the cashier; a manual line needs a reason; a posted invoice is changed only through credit note or void.
+P: B9.2 Registration and Consultation Billing
+P: Purpose: charges raised at the start of the visit.
+TABLE: Field | Type | Req | Notes
+TABLE: Patient category | A | Y | 
+TABLE: Visit type | A | Y | 
+TABLE: Consultation fee | A | Y | Resolved from the fee schedule
+TABLE: Registration fee | A | C | Only on first registration or card issue
+TABLE: Follow-up waiver | A | Y | Waived if within the free window for the same doctor
+TABLE: Override and reason | DEC / T | N | Needs permission
+TABLE: Receipt | A | N | Printed after payment
+P: B9.3 Payment Collection / Receipts
+P: Purpose: receive money and issue a receipt.
+TABLE: Field | Type | Req | Notes
+TABLE: Receipt number | A | Y | 
+TABLE: Invoices paid | ML | Y | Payment can be spread across invoices
+TABLE: Date and time | A | Y | 
+TABLE: Amount due | A | Y | 
+TABLE: Payment lines | T | Y | Method, amount, reference; split payments allowed
+TABLE: Reference number | T | C | Mobile money or card slip
+TABLE: Currency, Rate | L / DEC | Y | 
+TABLE: Change due | A | N | 
+TABLE: Payer name | T | N | If someone else pays
+TABLE: Cashier, Counter | A | Y | 
+TABLE: Status | S | Y | Valid, Voided
+TABLE: Void reason | T | C | Requires approval
+P: B9.4 Insurance Claim Preparation
+P: Purpose: collect the data needed for a claim at the time of billing.
+TABLE: Field | Type | Req | Notes
+TABLE: Invoice | L | Y | 
+TABLE: Payer, Plan, Member number | A | Y | 
+TABLE: Authorisation number | T | C | If pre-authorisation was needed
+TABLE: Diagnosis codes | A | Y | From the encounter
+TABLE: Services and drugs billed | A | Y | 
+TABLE: Covered amount, Patient co-pay | A | Y | Split by coverage rules
+TABLE: Supporting documents | F | N | 
+TABLE: Patient signed | YN | Y | 
+TABLE: Claim status | S | Y | Prepared
+P: B9.5 Credit / Sponsor Billing
+P: Purpose: bills charged to a sponsor or account.
+TABLE: Field | Type | Req | Notes
+TABLE: Sponsor account | L | Y | 
+TABLE: Patient | A | Y | 
+TABLE: Authorised services | A | Y | 
+TABLE: Credit limit, Available credit | A | Y | Blocks when exceeded
+TABLE: Amount to sponsor | A | Y | 
+TABLE: Guarantee letter | F | N | 
+TABLE: Approved by | L:User | C | 
+TABLE: Statement period | A | Y | 
+TABLE: Ageing | A | Y | 
+P: B9.6 Discount and Waiver Approval
+P: Purpose: controlled approval of reductions.
+TABLE: Field | Type | Req | Notes
+TABLE: Invoice, Patient | A | Y | 
+TABLE: Request type | S | Y | Discount or Waiver
+TABLE: Amount or percent | DEC | Y | 
+TABLE: Reason | L:Waiver Reason | Y | 
+TABLE: Supporting document | F | N | 
+TABLE: Requested by | A | Y | 
+TABLE: Approver | L:User | Y | 
+TABLE: Decision | S | Y | Approved, Rejected, Partial
+TABLE: Decision time, Comment | A / T | Y | 
+P: Rules: amounts within the cashier's limit are applied immediately and still logged.
+P: B9.7 Refunds
+P: Purpose: return money with approval.
+TABLE: Field | Type | Req | Notes
+TABLE: Refund number | A | Y | 
+TABLE: Receipt or invoice | L | Y | 
+TABLE: Items refunded | ML | Y | 
+TABLE: Amount | DEC | Y | Cannot exceed the amount paid
+TABLE: Reason | L:Refund Reason | Y | 
+TABLE: Method | L:Payment Method | Y | 
+TABLE: Requested by, Approved by | A | Y | 
+TABLE: Paid by, Time | A | Y | 
+TABLE: Status | S | Y | Requested, Approved, Paid, Rejected
+TABLE: Reversal action | S | Y | Cancel order, Restock item, None
+P: B9.8 Cashier Shift Opening / Closing and Reconciliation
+P: Purpose: control cash at each counter.
+TABLE: Field | Type | Req | Notes
+TABLE: Counter, Cashier | A | Y | 
+TABLE: Opening time | A | Y | 
+TABLE: Opening float | DEC | Y | By denomination
+TABLE: Expected by method | A | Y | Cash, Mobile, Card, calculated by the system
+TABLE: Counted cash | DEC | Y | By denomination at close
+TABLE: Variance | A | Y | 
+TABLE: Variance reason | T | C | Required if not zero
+TABLE: Handed to | L:User | Y | Supervisor
+TABLE: Closing time | A | Y | 
+TABLE: Bank deposit slip | F | N | 
+TABLE: Approved by | L:User | Y | 
+P: B9.9 Daily Collection Report
+P: Purpose: report on money received.
+TABLE: Field | Type | Req | Notes
+TABLE: Date range | D | Y | 
+TABLE: Facility, Cashier, Counter | L | N | 
+TABLE: Payment method, Service category | L | N | 
+TABLE: Totals | A | Y | Gross, Discounts, Refunds, Net
+TABLE: Cash and non-cash split | A | Y | 
+TABLE: Bank reconciliation | A | N | Compared with deposits
+TABLE: Export | S | N | PDF, Excel
+P: B9.10 Outstanding / Debtors List
+P: Purpose: who owes the hospital and how long they have owed.
+TABLE: Field | Type | Req | Notes
+TABLE: Debtor | A | Y | Patient, Sponsor or Insurer
+TABLE: Invoice, Date | A | Y | 
+TABLE: Original, Paid, Balance | A | Y | 
+TABLE: Ageing bucket | A | Y | 0-30, 31-60, 61-90, over 90 days
+TABLE: Last payment | A | N | 
+TABLE: Follow-up note | T | N | 
+TABLE: Promise-to-pay date | D | N | 
+TABLE: Write-off request | YN | N | Approval required
+P: B9.11 Deposit / Advance Management
+P: Purpose: money received before service and applied later.
+TABLE: Field | Type | Req | Notes
+TABLE: Deposit number | A | Y | 
+TABLE: Patient | A | Y | 
+TABLE: Amount, Method, Date | DEC / L / D | Y | 
+TABLE: Purpose | S | Y | OPD package, Procedure, Inpatient
+TABLE: Applied amount, Balance | A | Y | 
+TABLE: Refund | DEC | N | 
+TABLE: Cashier | A | Y | 
+TABLE: Status | S | Y | Active, Exhausted, Refunded
+P: B10. Inventory and Stores
+P: B10.1 Purchase Requisition
+P: Purpose: request items to be bought.
+TABLE: Field | Type | Req | Notes
+TABLE: Requisition number | A | Y | 
+TABLE: Requesting store or department | L | Y | 
+TABLE: Requested date, Required by | D | Y | 
+TABLE: Lines | T | Y | Item, current stock, min and max, quantity, UOM, reason
+TABLE: Priority | S | Y | 
+TABLE: Estimated cost | A | N | 
+TABLE: Status | S | Y | Draft, Submitted, Approved, Rejected, Converted
+TABLE: Approvers | A | Y | 
+TABLE: Remarks | T | N | 
+P: B10.2 Purchase Order
+P: Purpose: order from a supplier.
+TABLE: Field | Type | Req | Notes
+TABLE: PO number | A | Y | 
+TABLE: Supplier | L:Supplier | Y | 
+TABLE: Date, Delivery date, Delivery store | D / L | Y | 
+TABLE: Payment terms | A | Y | Defaults from supplier
+TABLE: Currency | L | Y | 
+TABLE: Lines | T | Y | Item, quantity, UOM, unit cost, discount, tax, total
+TABLE: Source requisition | L | N | 
+TABLE: Total | A | Y | 
+TABLE: Terms and conditions | LT | N | 
+TABLE: Approved by | A | Y | 
+TABLE: Status | S | Y | Draft, Approved, Sent, Partly received, Closed, Cancelled
+P: B10.3 Goods Received Note (GRN)
+P: Purpose: record receipt of goods into stock.
+TABLE: Field | Type | Req | Notes
+TABLE: GRN number | A | Y | 
+TABLE: Purchase order | L | C | Free receipts allowed with permission
+TABLE: Supplier | A | Y | 
+TABLE: Delivery note, Supplier invoice | T | Y | 
+TABLE: Received date, by | A | Y | 
+TABLE: Lines: ordered, received, rejected, reason | N / T | Y | 
+TABLE: Lines: batch, manufacture date, expiry | T / D | Y | Expiry required for expiring items
+TABLE: Lines: unit cost | DEC | Y | 
+TABLE: Selling price update | DEC | N | Updates price list where cost changes
+TABLE: Store | L:Store | Y | 
+TABLE: Condition check | T | N | Temperature, packaging
+TABLE: Attachments | F | N | 
+TABLE: Status | S | Y | Draft, Posted
+P: Rules: posting creates stock movements and a payable.
+P: B10.4 Supplier Invoice and Payments
+P: Purpose: match, approve and pay supplier invoices.
+TABLE: Field | Type | Req | Notes
+TABLE: Invoice number, date, due date | T / D | Y | 
+TABLE: Supplier | A | Y | 
+TABLE: GRN match | L | Y | Three-way match: order, receipt, invoice
+TABLE: Amount, Tax | DEC | Y | 
+TABLE: Payment: date, method, reference, amount | D / L / T / DEC | Y | 
+TABLE: Bank account | L | Y | 
+TABLE: Balance | A | Y | 
+TABLE: Approved by | A | Y | 
+TABLE: Status | S | Y | 
+P: B10.5 Stock Ledger / Stock Card
+P: Purpose: history of every movement of an item. Read-only.
+TABLE: Field | Type | Req | Notes
+TABLE: Item, Store, Batch | A | Y | 
+TABLE: Date | A | Y | 
+TABLE: Transaction type | S | Y | GRN, Issue, Transfer, Adjustment, Return, Dispense
+TABLE: Document number | A | Y | 
+TABLE: In, Out | A | Y | 
+TABLE: Balance | A | Y | Running
+TABLE: Unit cost, Value | A | Y | 
+TABLE: User | A | Y | 
+P: B10.6 Batch and Expiry Tracking
+P: Purpose: control of batches.
+TABLE: Field | Type | Req | Notes
+TABLE: Item, Batch number | A | Y | 
+TABLE: Manufacture date, Expiry date | D | Y | 
+TABLE: Supplier, GRN | A | Y | 
+TABLE: Received, On hand by store | A | Y | 
+TABLE: Status | S | Y | Active, Near expiry, Expired, Quarantined, Recalled
+TABLE: Recall flag and action | YN / T | N | Blocks issue
+P: B10.7 Stock Transfer
+P: Purpose: move stock between stores.
+TABLE: Field | Type | Req | Notes
+TABLE: Transfer number | A | Y | 
+TABLE: From store, To store | L:Store | Y | 
+TABLE: Date | D | Y | 
+TABLE: Lines: item, batch, quantity | A / DEC | Y | 
+TABLE: Requested by, Issued by, Received by | A | Y | 
+TABLE: Received quantity | DEC | C | Differences are logged
+TABLE: Status | S | Y | Requested, In transit, Received, Partly received, Cancelled
+TABLE: Discrepancy note | T | C | If sent and received differ
+P: B10.8 Department Indents / Issues
+P: Purpose: departments request items from stores.
+TABLE: Field | Type | Req | Notes
+TABLE: Indent number | A | Y | 
+TABLE: Requesting department | L | Y | 
+TABLE: Lines: item, requested, approved, issued | N | Y | 
+TABLE: Issuing store | L:Store | Y | 
+TABLE: Issue date, Issued by, Received by | A | Y | 
+TABLE: Consumption area | T | N | 
+TABLE: Status | S | Y | 
+TABLE: Value | A | Y | At cost
+P: B10.9 Stock Adjustment
+P: Purpose: correct stock with a reason.
+TABLE: Field | Type | Req | Notes
+TABLE: Adjustment number | A | Y | 
+TABLE: Store, Date | A | Y | 
+TABLE: Lines: item, batch, system quantity, adjusted quantity | N | Y | 
+TABLE: Difference, Value impact | A | Y | 
+TABLE: Reason | L:Adjustment Reason | Y | 
+TABLE: Approval | L:User | C | 
+TABLE: Attachment | F | N | 
+TABLE: Posted by | A | Y | 
+P: B10.10 Stock Take / Physical Count
+P: Purpose: compare physical stock with the system.
+TABLE: Field | Type | Req | Notes
+TABLE: Stock take number | A | Y | 
+TABLE: Store | L:Store | Y | 
+TABLE: Date, Type | D / S | Y | Full or Cycle count
+TABLE: Freeze movements | YN | Y | 
+TABLE: Count sheet | T | Y | Item, batch, system quantity, count 1, recount
+TABLE: Variance, Variance percent | A | Y | 
+TABLE: Counters, Supervisor | L:Staff | Y | 
+TABLE: Adjustments approved | YN | Y | Creates a stock adjustment
+TABLE: Status | S | Y | 
+P: B10.11 Returns to Supplier
+P: Purpose: send goods back.
+TABLE: Field | Type | Req | Notes
+TABLE: Return number | A | Y | 
+TABLE: Supplier, Original GRN | L | Y | 
+TABLE: Lines: item, batch, quantity | A | Y | 
+TABLE: Reason | S | Y | Expired, Damaged, Wrong item, Recall
+TABLE: Credit note number and amount | T / DEC | N | 
+TABLE: Dispatch date | D | Y | 
+TABLE: Status | S | Y | 
+P: B10.12 Reorder Alerts
+P: Purpose: show what needs to be ordered.
+TABLE: Field | Type | Req | Notes
+TABLE: Item, Store | A | Y | 
+TABLE: On hand, Reorder level, Min, Max | A | Y | 
+TABLE: On order | A | Y | 
+TABLE: Suggested quantity | A | Y | 
+TABLE: Average consumption, Days of stock left | A | Y | 
+TABLE: Action | S | N | Create requisition
+P: B10.13 Consumption Reports
+P: Purpose: analyse usage.
+TABLE: Field | Type | Req | Notes
+TABLE: Filters | T | Y | Period, store, department, category
+TABLE: Opening, Received, Issued, Dispensed, Adjusted, Closing | A | Y | 
+TABLE: Average monthly consumption | A | Y | 
+TABLE: Stock-out days | A | N | 
+TABLE: Value | A | Y | 
+TABLE: Period comparison | A | N | 
+TABLE: Export | S | N | 
+P: B11. Insurance / Claims
+P: B11.1 Pre-authorization Requests
+P: Purpose: get approval from the payer before costly services.
+TABLE: Field | Type | Req | Notes
+TABLE: Request number | A | Y | 
+TABLE: Patient, Payer, Plan, Member number | A | Y | 
+TABLE: Services requested | T | Y | Service, quantity, estimated cost
+TABLE: Diagnosis | L:Diagnosis | Y | 
+TABLE: Clinical justification | LT | Y | 
+TABLE: Attachments | F | N | 
+TABLE: Requested by, Date | A | Y | 
+TABLE: Payer reference | T | N | 
+TABLE: Status | S | Y | Pending, Approved, Partly approved, Rejected, Expired
+TABLE: Approved amount, Valid until | DEC / D | C | 
+P: B11.2 Claim Generation and Submission
+P: Purpose: build and send claims.
+TABLE: Field | Type | Req | Notes
+TABLE: Claim number, Batch number | A | Y | 
+TABLE: Payer, Period | L / D | Y | 
+TABLE: Invoices included | ML | Y | 
+TABLE: Claim lines | A | Y | Service, diagnosis, quantity, price, covered amount
+TABLE: Total claimed | A | Y | 
+TABLE: Attachments | F | N | 
+TABLE: Submission date, method | D / S | Y | 
+TABLE: Submitted by | A | Y | 
+TABLE: Status | S | Y | Prepared, Submitted
+P: B11.3 Claim Status Tracking
+P: Purpose: follow each claim.
+TABLE: Field | Type | Req | Notes
+TABLE: Claim | L | Y | 
+TABLE: Status | S | Y | Submitted, In review, Approved, Partly paid, Rejected, Paid
+TABLE: Status history | A | Y | 
+TABLE: Payer reference | T | N | 
+TABLE: Queries | LT | N | 
+TABLE: Days outstanding | A | Y | 
+TABLE: Next action | T | N | 
+P: B11.4 Remittance / Payment Posting
+P: Purpose: record payment from the payer and match it to claims.
+TABLE: Field | Type | Req | Notes
+TABLE: Remittance advice number | T | Y | 
+TABLE: Payer, Payment date, Method | L / D | Y | 
+TABLE: Amount received | DEC | Y | 
+TABLE: Claims settled | T | Y | Claim, approved amount, paid amount, deduction, reason
+TABLE: Bank account | L | Y | 
+TABLE: Unallocated amount | A | Y | 
+TABLE: Posted by | A | Y | 
+P: B11.5 Rejection and Resubmission Handling
+P: Purpose: correct and resend rejected claims.
+TABLE: Field | Type | Req | Notes
+TABLE: Claim | L | Y | 
+TABLE: Rejection code and reason | T | Y | 
+TABLE: Rejected amount | DEC | Y | 
+TABLE: Correction needed | LT | Y | 
+TABLE: Corrected by, Resubmission date | A | Y | 
+TABLE: Attempt number | A | Y | 
+TABLE: Appeal letter | F | N | 
+TABLE: Outcome | S | Y | 
+TABLE: Write-off request | YN | N | 
+P: B12. Accounting (Basic)
+P: B12.1 Journal Entries
+P: Purpose: record accounting transactions. Many entries are created automatically from billing, stock and payments.
+TABLE: Field | Type | Req | Notes
+TABLE: Journal number | A | Y | 
+TABLE: Date, Period | A | Y | Period must be open
+TABLE: Type | S | Y | Manual or Automatic
+TABLE: Lines | T | Y | Account, debit, credit, cost center, narration
+TABLE: Totals balanced | A | Y | Debits must equal credits
+TABLE: Attachment | F | N | 
+TABLE: Posted by, Approved by | A | Y | 
+TABLE: Status | S | Y | Draft, Posted, Reversed
+TABLE: Reversal link | L | N | 
+P: B12.2 Receivables / Payables
+P: Purpose: amounts owed to and by the hospital.
+TABLE: Field | Type | Req | Notes
+TABLE: Party | A | Y | Debtor or supplier
+TABLE: Document number, Date, Due date | A | Y | 
+TABLE: Amount, Paid, Balance | A | Y | 
+TABLE: Ageing bucket | A | Y | 
+TABLE: Status | S | Y | 
+TABLE: Control reconciliation | A | N | Ledger agrees with sub-ledger
+P: B12.3 Supplier Payments
+P: Purpose: pay suppliers.
+TABLE: Field | Type | Req | Notes
+TABLE: Payment voucher number | A | Y | 
+TABLE: Supplier, Invoices paid | L | Y | 
+TABLE: Amount | DEC | Y | 
+TABLE: Method, Bank account, Reference | L / T | Y | 
+TABLE: Date | D | Y | 
+TABLE: Withholding tax | DEC | N | 
+TABLE: Approved by | A | Y | 
+TABLE: Status | S | Y | 
+P: B12.4 Expense Entry
+P: Purpose: record operating expenses.
+TABLE: Field | Type | Req | Notes
+TABLE: Expense number | A | Y | 
+TABLE: Date, Category | D / L | Y | 
+TABLE: Payee, Description | T | Y | 
+TABLE: Amount, Tax | DEC | Y | 
+TABLE: Payment method and account | L | Y | 
+TABLE: Cost center | L | N | 
+TABLE: Receipt | F | N | 
+TABLE: Approved by | A | Y | 
+TABLE: Status | S | Y | 
+P: B12.5 Trial Balance and Financial Statements
+P: Purpose: financial reports.
+TABLE: Field | Type | Req | Notes
+TABLE: Period, Facility | L / D | Y | 
+TABLE: Cost center filter | L | N | 
+TABLE: Report | S | Y | Trial balance, Income statement, Balance sheet, Cash flow
+TABLE: Lines | A | Y | Account, opening, debit, credit, closing
+TABLE: Comparison | S | N | Previous period or budget
+TABLE: Export | S | N | 
+P: B13. HR and Payroll (optional, later)
+P: B13.1 Attendance
+P: Purpose: record presence.
+TABLE: Field | Type | Req | Notes
+TABLE: Staff, Date | A | Y | 
+TABLE: Check-in, Check-out | TM | Y | 
+TABLE: Method | S | Y | Biometric, Card, Manual
+TABLE: Shift | L:Shift | Y | 
+TABLE: Late minutes, Overtime | A | N | 
+TABLE: Status | S | Y | Present, Absent, Leave, Off
+TABLE: Manual correction reason | T | C | Requires approval
+P: B13.2 Leave Management
+P: Purpose: leave requests and approvals.
+TABLE: Field | Type | Req | Notes
+TABLE: Request number | A | Y | 
+TABLE: Staff | A | Y | 
+TABLE: Leave type | L:Leave Type | Y | 
+TABLE: From, To | D | Y | 
+TABLE: Days | A | Y | Excludes holidays
+TABLE: Reason | T | N | 
+TABLE: Attachment | F | C | Where the type needs it
+TABLE: Balance before and after | A | Y | 
+TABLE: Reliever | L:Staff | N | 
+TABLE: Approvers | A | Y | 
+TABLE: Status | S | Y | 
+P: B13.3 Duty Roster
+P: Purpose: plan who works where.
+TABLE: Field | Type | Req | Notes
+TABLE: Roster period | D | Y | 
+TABLE: Department or clinic | L | Y | 
+TABLE: Staff, Date, Shift | L / D | Y | 
+TABLE: Role | T | N | 
+TABLE: On call | YN | N | 
+TABLE: Swap request | T | N | 
+TABLE: Published | YN | Y | 
+TABLE: Conflicts | A | N | Leave overlap, insufficient rest
+P: B13.4 Payroll
+P: Purpose: salary calculation.
+TABLE: Field | Type | Req | Notes
+TABLE: Period | D | Y | 
+TABLE: Staff | A | Y | 
+TABLE: Basic salary | DEC | Y | 
+TABLE: Allowances, Overtime | DEC | N | 
+TABLE: Deductions | DEC | N | Tax, pension
+TABLE: Loans and advances | DEC | N | 
+TABLE: Absence deductions | A | N | 
+TABLE: Net pay | A | Y | 
+TABLE: Payment method and bank details | T | Y | 
+TABLE: Payslip | A | Y | 
+TABLE: Status | S | Y | Draft, Approved, Paid
+TABLE: Journal posting | A | Y | 
+P: B14. Reporting and Analytics
+P: Each report page has a filter area, a results table, charts where useful, and export to Excel, CSV and PDF. Report access is controlled by role.
+P: B14.1 Daily OPD Statistics
+P: Purpose: attendance counts for daily management.
+P: Filters: date range, facility, clinic, doctor.
+P: Measures: total attendance, new versus revisit, by age group and sex, by clinic and doctor, referrals in and out, outcomes, hourly arrival pattern.
+P: B14.2 Morbidity Report
+P: Purpose: diagnoses seen, by age and sex.
+P: Filters: period, facility, age group, sex.
+P: Measures: ICD code, diagnosis, new and revisit cases by age and sex, deaths, total, percentage of attendance, top ten diagnoses.
+P: B14.3 Demographic Reports
+P: Purpose: who the patients are.
+P: Filters: period, facility.
+P: Measures: age and sex pyramid, residence by location level, patient category, nationality, new registrations.
+P: B14.4 Doctor Performance
+P: Purpose: consultation workload and quality indicators.
+P: Filters: period, doctor, clinic.
+P: Measures: consultations, average consultation time, new versus follow-up, orders per patient, prescriptions per patient, revenue generated, waiting time.
+P: B14.5 Revenue Reports
+P: Purpose: income analysis.
+P: Filters: period, service category, department, cashier, payer, payment method.
+P: Measures: gross revenue, discounts, waivers, refunds, net revenue, collected, outstanding.
+P: B14.6 Lab Workload and Turnaround Time
+P: Purpose: laboratory performance.
+P: Filters: period, section, test, priority.
+P: Measures: tests per day and section, turnaround from order to collection, receipt, validation and release, percentage within target, rejection rate, critical alerts, positivity rate, repeat rate.
+P: B14.7 Pharmacy Consumption and Stock Valuation
+P: Purpose: drug use and stock value.
+P: Filters: period, store, drug class, prescriber.
+P: Measures: consumption by drug, class and store, items per prescription, stock value, stock-out days, top 20 drugs, antibiotic usage, prescriber comparison.
+P: B14.8 Expiry and Near-Expiry Report
+P: Purpose: stop losses from expiry.
+P: Filters: store, category, window of 30, 60, 90 or 180 days.
+P: Measures: item, batch, quantity, value, days left, already expired still in stock, wastage history.
+P: B14.9 Notifiable Disease / Surveillance Reports
+P: Purpose: disease surveillance.
+P: Filters: period, disease, location.
+P: Measures: suspected and confirmed cases, age and sex, residence, onset date, laboratory confirmation, outcome, weekly summary, immediate alerts.
+P: B14.10 Ministry of Health / DHIS2 Export
+P: Purpose: send national reports.
+TABLE: Field | Type | Req | Notes
+TABLE: Data set | S | Y | Chosen from configured national forms
+TABLE: Reporting period | D | Y | 
+TABLE: Mapping | T | Y | System measure to data element, facility to organisation unit
+TABLE: Preview | A | Y | Values shown for checking
+TABLE: Export method | S | Y | CSV, JSON, API push
+TABLE: Submission log | A | Y | Who sent, when, result
+P: B14.11 Management Dashboard
+P: Purpose: a single view of operations.
+P: Widgets: attendance today, waiting time, revenue today and this month, collections against target, top diagnoses, stock alerts, pending lab results, outstanding debt.
+P: Features: role-based widgets, date selectors, drill-down to detail.
+P: B14.12 Audit Reports
+P: Purpose: oversight of risky actions.
+P: Filters: period, user, module.
+P: Measures: user activity, who viewed a patient record, deletions and voids, discounts and waivers, refunds, price changes, stock adjustments, after-hours access, failed logins, emergency-access use.
+P: B15. Patient-Facing and Communication (later)
+P: B15.1 Patient Portal
+P: Purpose: let patients see their own information and book services.
+TABLE: Field | Type | Req | Notes
+TABLE: Login | T | Y | Phone or MRN with one-time code
+TABLE: Profile | T | N | View, with changes sent for staff approval
+TABLE: Appointments | A | Y | Book, change, cancel
+TABLE: Results | A | N | Only released results
+TABLE: Prescriptions | A | N | 
+TABLE: Invoices and payments | A | N | 
+TABLE: Vaccination record | A | N | 
+TABLE: Messages | T | N | 
+TABLE: Consent to online access | YN | Y | 
+TABLE: Language | L:Language | Y | 
+P: B15.2 SMS / WhatsApp Reminders
+P: Purpose: campaigns and automatic messages.
+TABLE: Field | Type | Req | Notes
+TABLE: Message type | S | Y | Appointment, Follow-up due, Vaccination due, Result ready, Notice
+TABLE: Template | L:Notification Template | Y | 
+TABLE: Audience filter | T | Y | For example appointments tomorrow
+TABLE: Schedule | DT | Y | 
+TABLE: Channel | S | Y | 
+TABLE: Opt-out list | A | Y | Respected automatically
+TABLE: Delivery log | A | Y | Status per message
+TABLE: Cost | A | N | 
+P: B15.3 Feedback and Complaints Management
+P: Purpose: capture and resolve patient feedback.
+TABLE: Field | Type | Req | Notes
+TABLE: Date | A | Y | 
+TABLE: Source | S | Y | Kiosk, Form, SMS, Portal, Anonymous
+TABLE: Patient | L | N | 
+TABLE: Category | L | Y | 
+TABLE: Department | L | N | 
+TABLE: Rating | N | N | 1 to 5
+TABLE: Comment | LT | Y | 
+TABLE: Priority | S | Y | 
+TABLE: Assigned to | L:User | N | 
+TABLE: Due by | A | Y | From category response time
+TABLE: Status | S | Y | New, Investigating, Resolved, Closed
+TABLE: Resolution | LT | C | Required to close
+TABLE: Response to patient | LT | N | 
+P: B16. Admin Utilities
+P: B16.1 Data Import / Export
+P: Purpose: move data in and out safely.
+TABLE: Field | Type | Req | Notes
+TABLE: Entity | S | Y | Patients, Drugs, Price list, Staff, Locations, and so on
+TABLE: Template | F | N | Downloadable file layout
+TABLE: File | F | Y | 
+TABLE: Column mapping | T | Y | 
+TABLE: Validation preview | A | Y | Errors per row
+TABLE: Mode | S | Y | Add only, Update, Add or update
+TABLE: Result log | A | Y | 
+TABLE: Rollback | YN | N | Available for a limited time
+TABLE: Export filters, format | T / S | C | For exports
+P: B16.2 Backup and Restore
+P: Purpose: protect and recover data.
+TABLE: Field | Type | Req | Notes
+TABLE: Schedule | S | Y | Frequency and time
+TABLE: Type | S | Y | Full or Incremental
+TABLE: Target | S | Y | Local, External drive, Remote
+TABLE: Retention | N | Y | Days kept
+TABLE: Encryption | YN | Y | 
+TABLE: Last backup status | A | Y | 
+TABLE: Backup list | A | Y | Date, size, checksum
+TABLE: Restore wizard | S | Y | Choose backup, target and confirm
+TABLE: Test restore log | A | Y | 
+P: B16.3 Integration / API Settings
+P: Purpose: connect to other systems.
+TABLE: Field | Type | Req | Notes
+TABLE: Name | T | Y | 
+TABLE: Type | S | Y | Analyzer, PACS, Payment gateway, SMS, Email, DHIS2, FHIR
+TABLE: Endpoint | T | Y | 
+TABLE: Authentication and credentials | T | Y | Stored encrypted
+TABLE: Mapping profile | T | N | 
+TABLE: Timeout, Retries | N | Y | 
+TABLE: Enabled | YN | Y | 
+TABLE: Last sync, Status | A | Y | 
+TABLE: Allowed IP addresses | T | N | 
+TABLE: Test connection | S | N | 
+P: B16.4 System Logs
+P: Purpose: technical diagnostics. Read-only.
+TABLE: Field | Type | Req | Notes
+TABLE: Time | DT | Y | 
+TABLE: Level | S | Y | Info, Warning, Error
+TABLE: Module | T | Y | 
+TABLE: Message | LT | Y | 
+TABLE: Trace ID | T | N | 
+TABLE: User, Request | A | N | 
+TABLE: Retention days | N | Y | 
+P: B16.5 Dashboard Configuration
+P: Purpose: build and assign dashboards.
+TABLE: Field | Type | Req | Notes
+TABLE: Dashboard name | T | Y | 
+TABLE: Audience | ML:Role | Y | 
+TABLE: Widgets | T | Y | Type, data source, measure, filter, position, size, refresh interval
+TABLE: Default date range | S | Y | 
+TABLE: Enabled | YN | Y | 
+TABLE: Order | N | N | 

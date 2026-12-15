@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
+            \App\Http\Middleware\ResolveTenantContext::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
             \App\Http\Middleware\SessionTimeout::class,
             \App\Http\Middleware\RequirePasswordChange::class,

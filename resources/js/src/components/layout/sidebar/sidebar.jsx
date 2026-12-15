@@ -3,19 +3,35 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
     BarChart3,
+    BookUser,
+    Briefcase,
     CalendarDays,
+    ChevronDown,
+    Church,
     CreditCard,
+    Database,
+    Droplets,
     FileText,
+    Flag,
+    GraduationCap,
+    HeartHandshake,
     HeartPulse,
     HelpCircle,
+    Hospital,
+    IdCard,
     KeyRound,
+    Languages,
     LayoutDashboard,
+    Link2,
+    Megaphone,
     PanelLeftClose,
     PanelLeftOpen,
+    PersonStanding,
     Settings,
     ShieldCheck,
     UserCog,
     Users,
+    UsersRound,
 } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { appBase } from '@/src/lib/url';
@@ -29,6 +45,23 @@ const MAIN_MENU = [
     { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
     { label: 'Employees', href: 'employees', icon: UserCog, permission: 'A3.1.view' },
     { label: 'Activity', href: 'activity', icon: Activity },
+];
+
+const MASTER_MENU = [
+    { label: 'Gender', href: 'masters/genders', icon: PersonStanding, permission: 'A4.1.view' },
+    { label: 'Title', href: 'masters/titles', icon: BookUser, permission: 'A4.2.view' },
+    { label: 'Marital Status', href: 'masters/marital-status', icon: HeartHandshake, permission: 'A4.3.view' },
+    { label: 'Blood Group', href: 'masters/blood-groups', icon: Droplets, permission: 'A4.4.view' },
+    { label: 'Religion', href: 'masters/religion', icon: Church, permission: 'A4.5.view' },
+    { label: 'Occupation', href: 'masters/occupations', icon: Briefcase, permission: 'A4.6.view' },
+    { label: 'Education Level', href: 'masters/education-levels', icon: GraduationCap, permission: 'A4.7.view' },
+    { label: 'Nationality', href: 'masters/nationalities', icon: Flag, permission: 'A4.8.view' },
+    { label: 'Ethnic Group / Tribe', href: 'masters/ethnic-groups', icon: UsersRound, permission: 'A4.9.view' },
+    { label: 'Languages', href: 'masters/languages', icon: Languages, permission: 'A4.10.view' },
+    { label: 'Relationship Types', href: 'masters/relationship-types', icon: Link2, permission: 'A4.12.view' },
+    { label: 'ID Types', href: 'masters/id-types', icon: IdCard, permission: 'A4.13.view' },
+    { label: 'Referral Sources', href: 'masters/referral-sources', icon: Megaphone, permission: 'A4.15.view' },
+    { label: 'Referring Facilities / Doctors', href: 'masters/referring-facilities', icon: Hospital, permission: 'A4.16.view' },
 ];
 
 const OTHER_MENU = [
@@ -93,6 +126,92 @@ export function Sidebar({ className }) {
         );
     };
 
+    const NavDropdown = ({ label, icon: Icon, items }) => {
+        const visible = visibleItems(items);
+        const active = currentPath.startsWith('/masters');
+        const [open, setOpen] = useState(active);
+        if (!visible.length) return null;
+
+        if (collapsed) {
+            return (
+                <div>
+                    <div className="mx-2 mb-2 border-t border-white/10" />
+                    <ul className="space-y-1">
+                        <li>
+                            <Tooltip delayDuration={0}>
+                                <TooltipTrigger asChild>
+                                    <Link
+                                        href={`${base}/${visible[0].href}`}
+                                        className={cn(
+                                            'flex items-center justify-center rounded-xl px-0 py-2.5 text-sm font-medium transition-colors',
+                                            active
+                                                ? 'bg-[#17a085] text-white shadow-sm'
+                                                : 'text-white/70 hover:bg-white/10 hover:text-white'
+                                        )}
+                                    >
+                                        <Icon className="h-[18px] w-[18px] shrink-0" />
+                                    </Link>
+                                </TooltipTrigger>
+                                <TooltipContent side="right">{label}</TooltipContent>
+                            </Tooltip>
+                        </li>
+                    </ul>
+                </div>
+            );
+        }
+
+        return (
+            <div>
+                <ul className="space-y-1">
+                    <li>
+                        <button
+                            type="button"
+                            onClick={() => setOpen((v) => !v)}
+                            aria-expanded={open}
+                            className={cn(
+                                'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
+                                active
+                                    ? 'bg-white/10 text-white'
+                                    : 'text-white/70 hover:bg-white/10 hover:text-white'
+                            )}
+                        >
+                            <Icon className="h-[18px] w-[18px] shrink-0" />
+                            <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+                            <ChevronDown
+                                className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')}
+                            />
+                        </button>
+                        {open && (
+                            <ul className="mt-1 space-y-0.5">
+                                {visible.map((item) => {
+                                    const itemActive = currentPath.startsWith(`/${item.href}`);
+                                    return (
+                                        <li key={item.href}>
+                                            <Link
+                                                href={`${base}/${item.href}`}
+                                                className={cn(
+                                                    'flex items-center gap-2.5 truncate rounded-lg py-2 pl-9 pr-3 text-[13px] transition-colors',
+                                                    itemActive
+                                                        ? 'bg-[#17a085] font-medium text-white shadow-sm'
+                                                        : 'text-white/60 hover:bg-white/10 hover:text-white'
+                                                )}
+                                            >
+                                                {item.icon && (
+                                                    <item.icon className="h-[15px] w-[15px] shrink-0" />
+                                                )}
+                                                <span className="truncate">{item.label}</span>
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </li>
+                </ul>
+            </div>
+        );
+    };
+
     const NavSection = ({ label, items }) => {
         const visible = visibleItems(items);
         if (!visible.length) return null;
@@ -150,6 +269,7 @@ export function Sidebar({ className }) {
 
             <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
                 <NavSection label="Menu" items={MAIN_MENU} />
+                <NavDropdown label="Master" icon={Database} items={MASTER_MENU} />
                 <NavSection label="Other Menu" items={OTHER_MENU} />
             </nav>
 
