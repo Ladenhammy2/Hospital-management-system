@@ -1,0 +1,15 @@
+/**
+ * Global styles — plain CSS only (Tailwind @layer/@apply rules must
+ * live in resources/css/app.css where the @tailwind directives are).
+ * Keep app-wide rules here; component styles stay in components.
+ */
+
+@media print {
+    body * {
+        visibility: hidden;
+    }
+    .print\:block,
+    .print\:block * {
+        visibility: visible;
+    }
+}

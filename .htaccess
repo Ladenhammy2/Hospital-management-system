@@ -1,0 +1,13 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /clinic/
+
+    # Serve existing files/directories inside public/ directly
+    RewriteCond %{REQUEST_URI} ^/clinic/(.*)$
+    RewriteCond %{DOCUMENT_ROOT}/clinic/public/%1 -f [OR]
+    RewriteCond %{DOCUMENT_ROOT}/clinic/public/%1 -d
+    RewriteRule ^(.*)$ public/$1 [L]
+
+    # Everything else goes through Laravel's front controller
+    RewriteRule ^(.*)$ public/index.php [L]
+</IfModule>
