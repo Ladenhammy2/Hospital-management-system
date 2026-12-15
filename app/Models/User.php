@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
@@ -21,7 +22,7 @@ use Illuminate\Support\Collection;
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use BelongsToBranch, BelongsToCompany, HasFactory, Notifiable;
+    use BelongsToBranch, BelongsToCompany, HasFactory, Notifiable, SoftDeletes;
 
     public const STATUS_ACTIVE = 'active';
     public const STATUS_LOCKED = 'locked';
@@ -121,7 +122,7 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function roleSlugs(): array
     {
-        return $this->allRoles()->pluck('slug')->all();
+        return $this->allRoles()->map(fn (Role $r) => \Illuminate\Support\Str::slug($r->name))->all();
     }
 
     /** Highest approval limit granted for a page (null = none granted). */
@@ -147,6 +148,12 @@ class User extends Authenticatable implements MustVerifyEmail
     public function requiresMfa(): bool
     {
         return $this->allRoles()->contains(fn (Role $r) => $r->requires_mfa);
+    }
+
+    /** Holds the seeded all-powerful Administrator role (primary or additional). */
+    public function isAdministrator(): bool
+    {
+        return $this->allRoles()->contains(fn (Role $r) => $r->isAdministrator());
     }
 
     public function mfaEnabled(): bool

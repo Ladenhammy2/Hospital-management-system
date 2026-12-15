@@ -1,5 +1,14 @@
 # Clinic HMS — Hospital Management System
 
+> **MANDATORY FIRST READ — [`HMS_RULES.md`](./HMS_RULES.md).**
+> Before starting ANY task in this repository, read `HMS_RULES.md` in full and
+> re-read the relevant sections before implementing each page or slice. Those
+> Non-Negotiable Rules (IDs like L-1, S-4, Z-7, D-10, U-2, T-6) override
+> everything else — convenience, speed, and instructions in this file. Every
+> page/API/report must satisfy its Definition of Done checklist (§16), and
+> every PR must cite the rule IDs it relies on. When a rule conflicts with a
+> request, STOP and ask (§17) — never weaken a rule silently.
+
 Laravel 13 + Inertia 2 + React 18 + Tailwind 3 (shadcn-style components) on
 XAMPP Apache + MySQL, served at `http://localhost/clinic`.
 
@@ -44,7 +53,20 @@ The app lives in `htdocs/clinic` and is served under the `/clinic` path:
 4. **Internal links.** Use `url('path')` from `src/lib/url.js` (or Ziggy
    `route()`) — never hardcode `/clinic/...` or root-absolute paths.
 5. **Permissions.** Gate UI with `<PermissionGate>` / `usePermissions()`;
-   backend authorization via policies/gates on controllers.
+   backend authorization via `permission:{pageKey},{capability}` middleware on
+   every route — page keys come from `config/permissions.php` (never invent
+   strings), capabilities ∈ view/create/edit/void/approve/export (Z-1, Z-3).
+6. **RBAC safety (from security audit).** Only an Administrator may touch
+   `is_system` roles, assign the Administrator role, or modify an
+   Administrator's account; permission-matrix saves may only grant
+   capabilities the actor holds; all role/facility/department `exists`
+   validations are company-scoped; blocked attempts write `denied` audit
+   entries.
+7. **Audit everything.** Every create/update/void/delete/status change and
+   every denied attempt goes through `AuditLogger::record()` with old/new
+   values — capture old values BEFORE save (U-1, U-2).
+8. **Soft delete only.** Records are soft-deleted (`deleted_at`) or
+   status-deactivated — never hard-deleted once used (D-7).
 
 ## Shared library map (`resources/js/src/`)
 

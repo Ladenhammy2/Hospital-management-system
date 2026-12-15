@@ -30,6 +30,12 @@ class Role extends Model
         return $this->hasMany(RolePermission::class);
     }
 
+    /** The seeded all-powerful role — only its holders may manage it. */
+    public function isAdministrator(): bool
+    {
+        return $this->is_system && $this->name === 'Administrator';
+    }
+
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class);
