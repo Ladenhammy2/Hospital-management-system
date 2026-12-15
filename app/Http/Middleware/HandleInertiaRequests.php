@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Setting;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -43,14 +44,15 @@ class HandleInertiaRequests extends Middleware
                 'company' => TenantContext::company(),
                 'branch' => TenantContext::branch(),
             ],
-            'settings' => [
-                'currency' => config('clinic.currency'),
-                'currency_symbol' => config('clinic.currency_symbol'),
-                'decimal_precision' => config('clinic.decimal_precision'),
-                'timezone' => config('clinic.timezone'),
-                'date_format' => config('clinic.date_format'),
-                'datetime_format' => config('clinic.datetime_format'),
-                'time_format' => config('clinic.time_format'),
+            // Regional defaults: A1.6 settings rows override config/clinic.php.
+            'settings' => fn () => [
+                'currency' => Setting::get('general.currency', config('clinic.currency')),
+                'currency_symbol' => Setting::get('general.currency_symbol', config('clinic.currency_symbol')),
+                'decimal_precision' => (int) Setting::get('general.currency_decimals', config('clinic.decimal_precision')),
+                'timezone' => Setting::get('general.timezone', config('clinic.timezone')),
+                'date_format' => Setting::get('general.date_format', config('clinic.date_format')),
+                'datetime_format' => Setting::get('general.datetime_format', config('clinic.datetime_format')),
+                'time_format' => Setting::get('general.time_format', config('clinic.time_format')),
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

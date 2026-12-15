@@ -24,6 +24,13 @@ class AuditLogger
     protected const SCRUB_KEYS = 'password|secret|token|key|mfa|remember';
 
     /**
+     * Keys that merely LOOK like secrets — password-policy settings are
+     * configuration values, not credentials, and their diffs must be
+     * auditable (U-2). Checked before SCRUB_KEYS.
+     */
+    protected const SAFE_KEYS = 'password_min_length|password_history|password_expiry_days|password_require_|password_check_breached|lockout_minutes|max_failed_attempts';
+
+    /**
      * @param  array<string,mixed>  $old
      * @param  array<string,mixed>  $new
      */
@@ -114,7 +121,9 @@ class AuditLogger
         $clean = [];
 
         foreach ($values as $key => $value) {
-            if (preg_match('/'.static::SCRUB_KEYS.'/i', (string) $key)) {
+            if (preg_match('/'.static::SAFE_KEYS.'/i', (string) $key)) {
+                $clean[$key] = $value;
+            } elseif (preg_match('/'.static::SCRUB_KEYS.'/i', (string) $key)) {
                 $clean[$key] = '[redacted]';
             } elseif (is_array($value)) {
                 $clean[$key] = static::scrub($value);

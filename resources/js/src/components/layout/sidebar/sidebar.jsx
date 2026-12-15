@@ -37,6 +37,8 @@ const OTHER_MENU = [
     { label: 'Users', href: 'users', icon: ShieldCheck, permission: 'A1.1.view' },
     { label: 'Roles', href: 'roles', icon: KeyRound, permission: 'A1.2.view' },
     { label: 'Settings', href: 'settings', icon: Settings, permission: 'A1.6.view' },
+    { label: 'Login audit', href: 'login-audit', icon: Activity, permission: 'A1.5.view' },
+    { label: 'Audit trail', href: 'audit-trail', icon: FileText, permission: 'A1.7.view' },
     { label: 'Reports', href: 'reports', icon: FileText, permission: 'B14.1.view' },
 ];
 

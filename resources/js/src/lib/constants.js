@@ -15,6 +15,21 @@ export const SETTINGS = {
     datetimeFormat: import.meta.env.VITE_APP_DATETIME_FORMAT || 'd/m/Y H:i',
 };
 
+/**
+ * A1.6 — push the server-shared `settings` prop into SETTINGS so
+ * formatters reflect admin-saved regional defaults live. Mutates the
+ * object in place; all importers read it at call time.
+ */
+export function syncSharedSettings(shared) {
+    if (!shared) return;
+    if (shared.currency) SETTINGS.currency = shared.currency;
+    if (shared.currency_symbol) SETTINGS.currencySymbol = shared.currency_symbol;
+    if (shared.decimal_precision != null) SETTINGS.decimalPrecision = Number(shared.decimal_precision);
+    if (shared.timezone) SETTINGS.timezone = shared.timezone;
+    if (shared.date_format) SETTINGS.dateFormat = shared.date_format;
+    if (shared.datetime_format) SETTINGS.datetimeFormat = shared.datetime_format;
+}
+
 export const GENDER_OPTIONS = [
     { value: 'male', label: 'Male' },
     { value: 'female', label: 'Female' },

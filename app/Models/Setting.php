@@ -56,14 +56,31 @@ class Setting extends Model
             ]
         );
 
-        Cache::forget(static::cacheKey($key, $companyId));
+        // Bump the shared version — invalidates this key under EVERY
+        // company context, not just the writer's own cache key.
+        static::bumpVersion();
 
         return $row;
     }
 
     public static function forget(string $key, ?int $companyId = null): void
     {
-        Cache::forget(static::cacheKey($key, $companyId));
+        static::bumpVersion();
+    }
+
+    /**
+     * Readers cache under their own company context, so per-key forgets
+     * can't reach stale entries elsewhere. A shared version in the key
+     * makes every cached entry die on the next write.
+     */
+    protected static function version(): int
+    {
+        return (int) Cache::rememberForever('settings:version', fn () => 0);
+    }
+
+    protected static function bumpVersion(): void
+    {
+        Cache::put('settings:version', static::version() + 1);
     }
 
     protected static function cast(mixed $value, string $type): mixed
@@ -79,7 +96,7 @@ class Setting extends Model
 
     protected static function cacheKey(string $key, ?int $companyId): string
     {
-        return 'setting:'.($companyId ?? 0).':'.$key;
+        return 'setting:v'.static::version().':'.($companyId ?? 0).':'.$key;
     }
 
     protected static function tableExists(): bool

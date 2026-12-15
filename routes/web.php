@@ -44,6 +44,17 @@ Route::middleware('auth')->group(function () {
     // A1.3 — Permission matrix (registry page keys only).
     Route::get('/roles/{role}/permissions', [RoleController::class, 'permissions'])->middleware('permission:A1.3,view')->name('roles.permissions');
     Route::put('/roles/{role}/permissions', [RoleController::class, 'updatePermissions'])->middleware('permission:A1.3,edit')->name('roles.permissions.update');
+
+    // A1.6 — Password policy & system settings.
+    Route::get('/settings', [\App\Http\Controllers\SettingsController::class, 'edit'])->middleware('permission:A1.6,view')->name('settings.edit');
+    Route::put('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->middleware('permission:A1.6,edit')->name('settings.update');
+
+    // A1.5 — Login audit / session log (read-only).
+    Route::get('/login-audit', [\App\Http\Controllers\LoginAuditController::class, 'index'])->middleware('permission:A1.5,view')->name('login-audit.index');
+
+    // A1.7 — Audit trail (read-only + integrity check).
+    Route::get('/audit-trail', [\App\Http\Controllers\AuditTrailController::class, 'index'])->middleware('permission:A1.7,view')->name('audit-trail.index');
+    Route::post('/audit-trail/verify', [\App\Http\Controllers\AuditTrailController::class, 'verify'])->middleware('permission:A1.7,view')->name('audit-trail.verify');
 });
 
 require __DIR__.'/auth.php';

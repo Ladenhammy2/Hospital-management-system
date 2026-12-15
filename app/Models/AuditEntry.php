@@ -31,6 +31,11 @@ class AuditEntry extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     protected function casts(): array
     {
         return [
