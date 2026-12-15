@@ -38,6 +38,15 @@ return [
             'report' => false,
         ],
 
+        // Uploaded patient/staff documents — never served directly by the
+        // web server; access only through an authorised route.
+        'private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

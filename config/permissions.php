@@ -1,0 +1,210 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| Permission Page Registry (A1.3)
+|--------------------------------------------------------------------------
+| The system menu list used by the role-to-permission matrix. Page keys are
+| the specification IDs (A1.1…B16.5) plus 'APP' pseudo-pages. Each page
+| supports the capabilities: view, create, edit, void, approve, export.
+*/
+
+return [
+    'sections' => [
+        'APP' => ['label' => 'Application', 'pages' => [
+            'app.dashboard' => 'Dashboard',
+        ]],
+        'A1' => ['label' => 'System and Security', 'pages' => [
+            'A1.1' => 'Users', 'A1.2' => 'Roles', 'A1.3' => 'Permissions',
+            'A1.4' => 'User Groups / Teams', 'A1.5' => 'Login Audit / Session Log',
+            'A1.6' => 'Password Policy and System Settings', 'A1.7' => 'Audit Trail',
+            'A1.8' => 'Notification Templates', 'A1.9' => 'Number Sequence Settings',
+            'A1.10' => 'Print Templates', 'A1.11' => 'Hospital Profile',
+            'A1.12' => 'Branches / Facilities / Sites',
+        ]],
+        'A2' => ['label' => 'Organization Structure', 'pages' => [
+            'A2.1' => 'Departments', 'A2.2' => 'Sub-departments / Clinics',
+            'A2.3' => 'Units / Wards', 'A2.4' => 'Rooms / Consultation Rooms',
+            'A2.5' => 'Beds', 'A2.6' => 'Bed Categories / Ward Types',
+            'A2.7' => 'Cost Centers', 'A2.8' => 'Stores / Locations',
+        ]],
+        'A3' => ['label' => 'Staff and HR Masters', 'pages' => [
+            'A3.1' => 'Staff / Employees', 'A3.2' => 'Designations',
+            'A3.3' => 'Specialties and Sub-specialties', 'A3.4' => 'Doctor Profiles',
+            'A3.5' => 'Doctor Schedules / Shifts', 'A3.6' => 'Shift Definitions',
+            'A3.7' => 'Leave Types', 'A3.8' => 'Holidays Calendar',
+            'A3.9' => 'Qualification Types', 'A3.10' => 'Professional Councils / Registration Bodies',
+        ]],
+        'A4' => ['label' => 'Patient Demographics Masters', 'pages' => [
+            'A4.1' => 'Gender', 'A4.2' => 'Title', 'A4.3' => 'Marital Status',
+            'A4.4' => 'Blood Group', 'A4.5' => 'Religion', 'A4.6' => 'Occupation',
+            'A4.7' => 'Education Level', 'A4.8' => 'Nationality', 'A4.9' => 'Ethnic Group / Tribe',
+            'A4.10' => 'Languages', 'A4.11' => 'Location Hierarchy',
+            'A4.12' => 'Relationship Types', 'A4.13' => 'ID Types',
+            'A4.14' => 'Patient Categories', 'A4.15' => 'Referral Sources',
+            'A4.16' => 'Referring Facilities / Doctors',
+        ]],
+        'A5' => ['label' => 'Clinical Masters', 'pages' => [
+            'A5.1' => 'Visit Types', 'A5.2' => 'Appointment Types',
+            'A5.3' => 'Appointment Statuses', 'A5.4' => 'Chief Complaints / Symptoms',
+            'A5.5' => 'Diagnosis Catalogue (ICD)', 'A5.6' => 'Procedure Catalogue',
+            'A5.7' => 'Allergy Types and Allergens', 'A5.8' => 'Reaction Severity',
+            'A5.9' => 'Vital Sign Types', 'A5.10' => 'Clinical Templates',
+            'A5.11' => 'Clinical Order Sets / Protocols', 'A5.12' => 'Medical History Categories',
+            'A5.13' => 'Immunisation / Vaccine Catalogue', 'A5.14' => 'Referral Reasons',
+            'A5.15' => 'Discharge / Visit Outcome Types', 'A5.16' => 'Death Causes',
+            'A5.17' => 'Medical Certificate Templates', 'A5.18' => 'Consent Form Templates',
+        ]],
+        'A6' => ['label' => 'Laboratory Masters', 'pages' => [
+            'A6.1' => 'Lab Test Catalogue', 'A6.2' => 'Test Categories / Sections',
+            'A6.3' => 'Test Panels / Profiles', 'A6.4' => 'Test Parameters and Result Fields',
+            'A6.5' => 'Reference Ranges', 'A6.6' => 'Units of Measurement',
+            'A6.7' => 'Specimen / Sample Types', 'A6.8' => 'Specimen Containers / Tube Types',
+            'A6.9' => 'Collection Methods', 'A6.10' => 'Lab Analyzers / Equipment',
+            'A6.11' => 'Analyzer Test Mappings', 'A6.12' => 'Culture Media',
+            'A6.13' => 'Organisms Catalogue', 'A6.14' => 'Antibiotics Catalogue and Sensitivity Panels',
+            'A6.15' => 'Result Interpretation Templates', 'A6.16' => 'Rejection Reasons',
+            'A6.17' => 'Critical Value Definitions', 'A6.18' => 'External / Referral Labs',
+        ]],
+        'A7' => ['label' => 'Radiology / Imaging Masters', 'pages' => [
+            'A7.1' => 'Imaging Modalities', 'A7.2' => 'Imaging Test / Procedure Catalogue',
+            'A7.3' => 'Body Parts / Regions', 'A7.4' => 'Report Templates',
+            'A7.5' => 'Contrast Agents', 'A7.6' => 'Imaging Equipment',
+        ]],
+        'A8' => ['label' => 'Pharmacy and Inventory Masters', 'pages' => [
+            'A8.1' => 'Item Categories', 'A8.2' => 'Item Sub-categories',
+            'A8.3' => 'Drug / Medicine Catalogue', 'A8.4' => 'Generic Names',
+            'A8.5' => 'Drug Classes / Therapeutic Groups', 'A8.6' => 'Dosage Forms',
+            'A8.7' => 'Routes of Administration', 'A8.8' => 'Strengths',
+            'A8.9' => 'Frequencies', 'A8.10' => 'Dosage Instructions / Sig Templates',
+            'A8.11' => 'Durations', 'A8.12' => 'Units of Measure and Conversions',
+            'A8.13' => 'Manufacturers', 'A8.14' => 'Suppliers / Vendors',
+            'A8.15' => 'Drug Interactions Master', 'A8.16' => 'Contraindications Master',
+            'A8.17' => 'Formulary / Essential Medicines List', 'A8.18' => 'Controlled / Restricted Drug Flags',
+            'A8.19' => 'Storage Conditions', 'A8.20' => 'Reorder Levels and Min/Max Stock',
+            'A8.21' => 'Stock Locations / Bins', 'A8.22' => 'Adjustment Reasons',
+            'A8.23' => 'Return Reasons', 'A8.24' => 'Item Pricing / Price Lists',
+            'A8.25' => 'Tax Codes for Items', 'A8.26' => 'Medical Equipment / Asset Register',
+        ]],
+        'A9' => ['label' => 'Billing and Finance Masters', 'pages' => [
+            'A9.1' => 'Service Catalogue', 'A9.2' => 'Service Categories / Departments',
+            'A9.3' => 'Price Lists', 'A9.4' => 'Tariffs by Patient Category',
+            'A9.5' => 'Consultation Fee Schedules', 'A9.6' => 'Payment Methods',
+            'A9.7' => 'Currencies and Exchange Rates', 'A9.8' => 'Tax / VAT Settings',
+            'A9.9' => 'Discount Types and Policies', 'A9.10' => 'Waiver / Exemption Reasons',
+            'A9.11' => 'Cashier Counters / Billing Points', 'A9.12' => 'Bank Accounts',
+            'A9.13' => 'Chart of Accounts', 'A9.14' => 'Fiscal Years / Periods',
+            'A9.15' => 'Expense Categories', 'A9.16' => 'Refund Reasons',
+            'A9.17' => 'Insurance Companies / Payers', 'A9.18' => 'Insurance Plans / Packages',
+            'A9.19' => 'Corporate / Sponsor Accounts', 'A9.20' => 'Coverage Rules and Co-pay Settings',
+            'A9.21' => 'Package / Bundle Definitions',
+        ]],
+        'A10' => ['label' => 'General Admin Masters', 'pages' => [
+            'A10.1' => 'Document Types', 'A10.2' => 'Queue / Token Configurations',
+            'A10.3' => 'Counter / Service Point Definitions', 'A10.4' => 'SMS / Email Gateway Settings',
+            'A10.5' => 'Complaint / Feedback Categories', 'A10.6' => 'Report Categories',
+            'A10.7' => 'Vendor Categories', 'A10.8' => 'Fixed Asset Categories',
+            'A10.9' => 'Maintenance Types',
+        ]],
+        'B1' => ['label' => 'Patient Registration / MPI', 'pages' => [
+            'B1.1' => 'New Patient Registration', 'B1.2' => 'Patient Search / Master Patient Index',
+            'B1.3' => 'Patient Profile / Demographics', 'B1.4' => 'Duplicate Detection and Merge',
+            'B1.5' => 'Next of Kin / Guarantor', 'B1.6' => 'Patient ID Card / Barcode Printing',
+            'B1.7' => 'Patient Photo and Document Upload', 'B1.8' => 'Insurance / Sponsor Linking',
+            'B1.9' => 'Patient Category Change History',
+        ]],
+        'B2' => ['label' => 'Appointments and Scheduling', 'pages' => [
+            'B2.1' => 'Appointment Booking', 'B2.2' => 'Doctor Calendar / Slots Management',
+            'B2.3' => 'Appointment List and Reschedule / Cancel', 'B2.4' => 'Walk-in Registration',
+            'B2.5' => 'Appointment Reminders (SMS)', 'B2.6' => 'No-show Tracking',
+            'B2.7' => 'Online / Patient Portal Booking',
+        ]],
+        'B3' => ['label' => 'Queue and Visit Management', 'pages' => [
+            'B3.1' => 'Visit Creation / Check-in', 'B3.2' => 'Token / Queue Management',
+            'B3.3' => 'Queue Display Screen', 'B3.4' => 'Triage Queue',
+            'B3.5' => 'Visit History', 'B3.6' => 'Referral In / Out',
+        ]],
+        'B4' => ['label' => 'Triage / Nursing Station', 'pages' => [
+            'B4.1' => 'Vitals Capture', 'B4.2' => 'Triage Priority Assessment',
+            'B4.3' => 'Nursing Notes', 'B4.4' => 'Injection / Dressing / Procedure Room Records',
+            'B4.5' => 'Nursing Task List',
+        ]],
+        'B5' => ['label' => 'Doctor Consultation', 'pages' => [
+            'B5.1' => 'Doctor Worklist', 'B5.2' => 'Consultation Page',
+            'B5.3' => 'Clinical Notes / SOAP', 'B5.4' => 'Diagnosis Entry',
+            'B5.5' => 'Allergy and Chronic Condition List', 'B5.6' => 'Prescription Entry',
+            'B5.7' => 'Lab Order Entry', 'B5.8' => 'Radiology Order Entry',
+            'B5.9' => 'Procedure Order Entry', 'B5.10' => 'Referral Letters',
+            'B5.11' => 'Medical Certificates / Sick Notes', 'B5.12' => 'Follow-up Scheduling',
+            'B5.13' => 'Patient Timeline / Longitudinal Record', 'B5.14' => 'Growth / ANC / Chronic Flowsheets',
+            'B5.15' => 'Vaccination Records',
+        ]],
+        'B6' => ['label' => 'Laboratory (LIS)', 'pages' => [
+            'B6.1' => 'Lab Order Worklist', 'B6.2' => 'Sample Collection / Phlebotomy',
+            'B6.3' => 'Sample Receiving / Accessioning', 'B6.4' => 'Sample Rejection',
+            'B6.5' => 'Result Entry', 'B6.6' => 'Result Validation / Approval',
+            'B6.7' => 'Result Printing / Release', 'B6.8' => 'Critical Value Alerts',
+            'B6.9' => 'Lab QC Records', 'B6.10' => 'Analyzer Interface Logs',
+            'B6.11' => 'Referral Lab Tracking', 'B6.12' => 'Lab Stock / Reagent Consumption',
+        ]],
+        'B7' => ['label' => 'Radiology / Imaging', 'pages' => [
+            'B7.1' => 'Imaging Order Worklist', 'B7.2' => 'Scheduling and Performing Study',
+            'B7.3' => 'Report Entry and Approval', 'B7.4' => 'Image Upload / PACS Link',
+            'B7.5' => 'Report Printing',
+        ]],
+        'B8' => ['label' => 'Pharmacy (Dispensing)', 'pages' => [
+            'B8.1' => 'Prescription Queue', 'B8.2' => 'Dispensing / Issue to Patient',
+            'B8.3' => 'Counter Sales (walk-in / OTC)', 'B8.4' => 'Substitution and Partial Issue',
+            'B8.5' => 'Return from Patient', 'B8.6' => 'Pharmacy Stock View',
+            'B8.7' => 'Drug Expiry Alerts', 'B8.8' => 'Medication Counselling Notes',
+        ]],
+        'B9' => ['label' => 'Billing', 'pages' => [
+            'B9.1' => 'Bill / Invoice Creation', 'B9.2' => 'Registration and Consultation Billing',
+            'B9.3' => 'Payment Collection / Receipts', 'B9.4' => 'Insurance Claim Preparation',
+            'B9.5' => 'Credit / Sponsor Billing', 'B9.6' => 'Discount and Waiver Approval',
+            'B9.7' => 'Refunds', 'B9.8' => 'Cashier Shift Opening / Closing and Reconciliation',
+            'B9.9' => 'Daily Collection Report', 'B9.10' => 'Outstanding / Debtors List',
+            'B9.11' => 'Deposit / Advance Management',
+        ]],
+        'B10' => ['label' => 'Inventory', 'pages' => [
+            'B10.1' => 'Purchase Requisition', 'B10.2' => 'Purchase Order',
+            'B10.3' => 'Goods Received Note (GRN)', 'B10.4' => 'Supplier Invoice and Payments',
+            'B10.5' => 'Stock Ledger / Stock Card', 'B10.6' => 'Batch and Expiry Tracking',
+            'B10.7' => 'Stock Transfer', 'B10.8' => 'Department Indents / Issues',
+            'B10.9' => 'Stock Adjustment', 'B10.10' => 'Stock Take / Physical Count',
+            'B10.11' => 'Returns to Supplier', 'B10.12' => 'Reorder Alerts',
+            'B10.13' => 'Consumption Reports',
+        ]],
+        'B11' => ['label' => 'Insurance Claims', 'pages' => [
+            'B11.1' => 'Pre-authorization Requests', 'B11.2' => 'Claim Generation and Submission',
+            'B11.3' => 'Claim Status Tracking', 'B11.4' => 'Remittance / Payment Posting',
+            'B11.5' => 'Rejection and Resubmission Handling',
+        ]],
+        'B12' => ['label' => 'Finance', 'pages' => [
+            'B12.1' => 'Journal Entries', 'B12.2' => 'Receivables / Payables',
+            'B12.3' => 'Supplier Payments', 'B12.4' => 'Expense Entry',
+            'B12.5' => 'Trial Balance and Financial Statements',
+        ]],
+        'B13' => ['label' => 'Human Resources', 'pages' => [
+            'B13.1' => 'Attendance', 'B13.2' => 'Leave Management',
+            'B13.3' => 'Duty Roster', 'B13.4' => 'Payroll',
+        ]],
+        'B14' => ['label' => 'Reporting', 'pages' => [
+            'B14.1' => 'Daily OPD Statistics', 'B14.2' => 'Morbidity Report',
+            'B14.3' => 'Demographic Reports', 'B14.4' => 'Doctor Performance',
+            'B14.5' => 'Revenue Reports', 'B14.6' => 'Lab Workload and Turnaround Time',
+            'B14.7' => 'Pharmacy Consumption and Stock Valuation', 'B14.8' => 'Expiry and Near-Expiry Report',
+            'B14.9' => 'Notifiable Disease / Surveillance Reports', 'B14.10' => 'Ministry of Health / DHIS2 Export',
+            'B14.11' => 'Management Dashboard', 'B14.12' => 'Audit Reports',
+        ]],
+        'B15' => ['label' => 'Optional Modules', 'pages' => [
+            'B15.1' => 'Patient Portal', 'B15.2' => 'SMS / WhatsApp Reminders',
+            'B15.3' => 'Feedback and Complaints Management',
+        ]],
+        'B16' => ['label' => 'Administration Utilities', 'pages' => [
+            'B16.1' => 'Data Import / Export', 'B16.2' => 'Backup and Restore',
+            'B16.3' => 'Integration / API Settings', 'B16.4' => 'System Logs',
+            'B16.5' => 'Dashboard Configuration',
+        ]],
+    ],
+];

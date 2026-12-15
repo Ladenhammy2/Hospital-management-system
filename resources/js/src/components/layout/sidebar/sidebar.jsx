@@ -18,18 +18,18 @@ import { usePermissions } from '@/src/hooks/use-permissions';
 
 const MAIN_MENU = [
     { label: 'Dashboard', href: 'dashboard', icon: LayoutDashboard },
-    { label: 'Patients', href: 'patients', icon: Users, permission: 'patients.view' },
-    { label: 'Appointments', href: 'appointments', icon: CalendarDays, permission: 'appointments.view' },
-    { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'billing.view' },
-    { label: 'Employees', href: 'employees', icon: UserCog, permission: 'users.view' },
+    { label: 'Patients', href: 'patients', icon: Users, permission: 'B1.2.view' },
+    { label: 'Appointments', href: 'appointments', icon: CalendarDays, permission: 'B2.3.view' },
+    { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
+    { label: 'Employees', href: 'employees', icon: UserCog, permission: 'A3.1.view' },
     { label: 'Activity', href: 'activity', icon: Activity },
 ];
 
 const OTHER_MENU = [
-    { label: 'Statistics', href: 'statistics', icon: BarChart3, permission: 'reports.view' },
+    { label: 'Statistics', href: 'statistics', icon: BarChart3, permission: 'B14.11.view' },
     { label: 'Help & Center', href: 'help', icon: HelpCircle },
-    { label: 'Settings', href: 'settings', icon: Settings, permission: 'settings.view' },
-    { label: 'Reports', href: 'reports', icon: FileText, permission: 'reports.view' },
+    { label: 'Settings', href: 'settings', icon: Settings, permission: 'A1.6.view' },
+    { label: 'Reports', href: 'reports', icon: FileText, permission: 'B14.1.view' },
 ];
 
 /** Shared sidebar — dark teal shell with permission-filtered nav sections. */

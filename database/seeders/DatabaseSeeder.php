@@ -27,14 +27,18 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Main Branch', 'is_main' => true, 'is_active' => true]
         );
 
+        // Dev seed password comes from env — never hard-code a real one.
         User::updateOrCreate(
             ['email' => 'hamisimzamo309@gmail.com'],
             [
                 'name' => 'System Admin',
-                'password' => '12345678',
+                'username' => 'sysadmin',
+                'password' => env('ADMIN_SEED_PASSWORD', '12345678'),
                 'company_id' => $company->id,
                 'branch_id' => $branch->id,
             ]
         );
+
+        $this->call(SecuritySeeder::class);
     }
 }

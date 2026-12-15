@@ -33,7 +33,11 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                'user' => fn () => $request->user() ? [
+                    ...$request->user()->toArray(),
+                    'roles' => $request->user()->roleSlugs(),
+                    'permissions' => $request->user()->permissionSlugs(),
+                ] : null,
             ],
             'tenant' => [
                 'company' => TenantContext::company(),

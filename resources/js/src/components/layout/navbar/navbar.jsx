@@ -22,6 +22,7 @@ import {
 } from '@/src/components/ui/dropdowns';
 import { Input } from '@/src/components/ui/inputs';
 import { useNetworkStatus } from '@/src/hooks/use-network-status';
+import { usePermissions } from '@/src/hooks/use-permissions';
 import { initials } from '@/src/components/utilities';
 import { url } from '@/src/lib/url';
 import { useTheme } from '@/src/providers/theme-provider';
@@ -31,6 +32,7 @@ export function Navbar() {
     const { auth, tenant } = usePage().props;
     const { theme, setTheme } = useTheme();
     const { isOnline } = useNetworkStatus();
+    const { can } = usePermissions();
     const user = auth?.user;
 
     return (
@@ -50,14 +52,16 @@ export function Navbar() {
                     </Badge>
                 )}
 
-                <Button
-                    asChild
-                    className="h-10 rounded-full bg-[#0d6b58] px-4 font-semibold hover:bg-[#0a5848]"
-                >
-                    <Link href={url('patients/create')}>
-                        <Plus className="h-4 w-4" /> Add patient
-                    </Link>
-                </Button>
+                {can('B1.1.create') && (
+                    <Button
+                        asChild
+                        className="h-10 rounded-full bg-[#0d6b58] px-4 font-semibold hover:bg-[#0a5848]"
+                    >
+                        <Link href={url('patients/create')}>
+                            <Plus className="h-4 w-4" /> Add patient
+                        </Link>
+                    </Button>
+                )}
 
                 <button
                     className="relative flex h-10 w-10 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100"

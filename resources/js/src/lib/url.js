@@ -5,7 +5,9 @@
  * which comes from APP_URL — no hardcoding.
  */
 export function appBase() {
-    const raw = window.Ziggy?.url || window.location.origin;
+    // @routes injects `const Ziggy` (a lexical binding, not a window property).
+    const config = typeof Ziggy !== 'undefined' ? Ziggy : window.Ziggy;
+    const raw = config?.url || window.location.origin;
     return new URL(raw).pathname.replace(/\/$/, '');
 }
 
