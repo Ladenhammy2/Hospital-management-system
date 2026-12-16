@@ -8,7 +8,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
  * with click-to-book and event click handlers.
  * events: [{ id, title, start, end, color? }]
  */
-export function AppointmentCalendar({ events = [], onDateSelect, onEventClick, initialView = 'timeGridWeek' }) {
+export function AppointmentCalendar({ events = [], onDateSelect, onEventClick, onDatesSet, initialView = 'timeGridWeek' }) {
     return (
         <FullCalendar
             plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
@@ -27,6 +27,7 @@ export function AppointmentCalendar({ events = [], onDateSelect, onEventClick, i
             slotMaxTime="20:00:00"
             select={onDateSelect}
             eventClick={onEventClick}
+            datesSet={onDatesSet}
             nowIndicator
         />
     );

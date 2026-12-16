@@ -117,6 +117,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/masters/locations-options', [\App\Http\Controllers\LocationController::class, 'options'])
         ->middleware('permission:A4.11,view')->name('masters.locations.options');
 
+    // A3.9 — qualification types master under HRM (shared MasterController shape).
+    Route::get('/hr/qualification-types', [\App\Http\Controllers\QualificationTypeController::class, 'index'])->middleware('permission:A3.9,view')->name('hr.qualification-types');
+    Route::post('/hr/qualification-types', [\App\Http\Controllers\QualificationTypeController::class, 'store'])->middleware('permission:A3.9,create')->name('hr.qualification-types.store');
+    Route::put('/hr/qualification-types/{master}', [\App\Http\Controllers\QualificationTypeController::class, 'update'])->middleware('permission:A3.9,edit')->name('hr.qualification-types.update');
+    Route::patch('/hr/qualification-types/{master}/status', [\App\Http\Controllers\QualificationTypeController::class, 'status'])->middleware('permission:A3.9,edit')->name('hr.qualification-types.status');
+    Route::patch('/hr/qualification-types/{master}/restore', [\App\Http\Controllers\QualificationTypeController::class, 'restore'])->middleware('permission:A3.9,void')->name('hr.qualification-types.restore');
+    Route::delete('/hr/qualification-types/{master}', [\App\Http\Controllers\QualificationTypeController::class, 'destroy'])->middleware('permission:A3.9,void')->name('hr.qualification-types.destroy');
+    Route::get('/hr/qualification-types-export', [\App\Http\Controllers\QualificationTypeController::class, 'export'])->middleware('permission:A3.9,export')->name('hr.qualification-types.export');
+    Route::post('/hr/qualification-types-import', [\App\Http\Controllers\QualificationTypeController::class, 'import'])->middleware('permission:A3.9,create')->name('hr.qualification-types.import');
+
     // A3.5 — doctor schedules under Doctors (shared MasterController shape).
     Route::get('/doctors/schedules', [\App\Http\Controllers\DoctorScheduleController::class, 'index'])->middleware('permission:A3.5,view')->name('doctors.schedules');
     Route::post('/doctors/schedules', [\App\Http\Controllers\DoctorScheduleController::class, 'store'])->middleware('permission:A3.5,create')->name('doctors.schedules.store');
@@ -284,6 +294,52 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B1.3,void')->name('patients.restore');
     Route::delete('/patients/{patient}', [\App\Http\Controllers\PatientController::class, 'destroy'])
         ->middleware('permission:B1.3,void')->name('patients.destroy');
+
+    // B2 — appointments & scheduling (literal sub-paths before {appointment}).
+    // B2.3 — list + lifecycle actions.
+    Route::get('/appointments', [\App\Http\Controllers\AppointmentController::class, 'index'])
+        ->middleware('permission:B2.3,view')->name('appointments');
+    Route::get('/appointments/slots', [\App\Http\Controllers\AppointmentController::class, 'slots'])
+        ->middleware('permission:B2.3,view')->name('appointments.slots');
+    Route::patch('/appointments/{appointment}/check-in', [\App\Http\Controllers\AppointmentController::class, 'checkIn'])
+        ->middleware('permission:B2.3,edit')->name('appointments.check-in');
+    Route::patch('/appointments/{appointment}/start-consult', [\App\Http\Controllers\AppointmentController::class, 'startConsult'])
+        ->middleware('permission:B2.3,edit')->name('appointments.start-consult');
+    Route::patch('/appointments/{appointment}/complete', [\App\Http\Controllers\AppointmentController::class, 'complete'])
+        ->middleware('permission:B2.3,edit')->name('appointments.complete');
+    Route::patch('/appointments/{appointment}/reschedule', [\App\Http\Controllers\AppointmentController::class, 'reschedule'])
+        ->middleware('permission:B2.3,edit')->name('appointments.reschedule');
+    Route::patch('/appointments/{appointment}/cancel', [\App\Http\Controllers\AppointmentController::class, 'cancel'])
+        ->middleware('permission:B2.3,void')->name('appointments.cancel');
+    Route::patch('/appointments/{appointment}/no-show', [\App\Http\Controllers\AppointmentController::class, 'noShow'])
+        ->middleware('permission:B2.6,edit')->name('appointments.no-show');
+    // B2.1 — booking + its scoped patient search.
+    Route::get('/appointments/book', [\App\Http\Controllers\AppointmentBookingController::class, 'create'])
+        ->middleware('permission:B2.1,view')->name('appointments.book');
+    Route::get('/appointments/book/search', [\App\Http\Controllers\AppointmentBookingController::class, 'patientSearch'])
+        ->middleware('permission:B2.1,view')->name('appointments.book.search');
+    Route::post('/appointments/book', [\App\Http\Controllers\AppointmentBookingController::class, 'store'])
+        ->middleware('permission:B2.1,create')->name('appointments.book.store');
+    // B2.2 — doctor calendar / slots.
+    Route::get('/appointments/calendar', [\App\Http\Controllers\DoctorCalendarController::class, 'index'])
+        ->middleware('permission:B2.2,view')->name('appointments.calendar');
+    Route::get('/appointments/calendar/events', [\App\Http\Controllers\DoctorCalendarController::class, 'events'])
+        ->middleware('permission:B2.2,view')->name('appointments.calendar.events');
+    // B2.4 — walk-in registration (own gated search route, same action).
+    Route::get('/appointments/walk-in', [\App\Http\Controllers\WalkInController::class, 'create'])
+        ->middleware('permission:B2.4,view')->name('appointments.walk-in');
+    Route::get('/appointments/walk-in/search', [\App\Http\Controllers\AppointmentBookingController::class, 'patientSearch'])
+        ->middleware('permission:B2.4,view')->name('appointments.walk-in.search');
+    Route::post('/appointments/walk-in', [\App\Http\Controllers\WalkInController::class, 'store'])
+        ->middleware('permission:B2.4,create')->name('appointments.walk-in.store');
+    // B2.5 — SMS reminder queue.
+    Route::get('/appointments/reminders', [\App\Http\Controllers\AppointmentReminderController::class, 'index'])
+        ->middleware('permission:B2.5,view')->name('appointments.reminders');
+    Route::post('/appointments/reminders/generate', [\App\Http\Controllers\AppointmentReminderController::class, 'generate'])
+        ->middleware('permission:B2.5,create')->name('appointments.reminders.generate');
+    // B2.6 — no-show tracking.
+    Route::get('/appointments/no-shows', [\App\Http\Controllers\NoShowController::class, 'index'])
+        ->middleware('permission:B2.6,view')->name('appointments.no-shows');
 });
 
 require __DIR__.'/auth.php';

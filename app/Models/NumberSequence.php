@@ -15,6 +15,7 @@ class NumberSequence extends Model
      *  A1.9 Number Sequence Settings page configures them). */
     protected const TYPE_DEFAULTS = [
         'MRN' => ['prefix' => 'MRN-', 'pad_length' => 6],
+        'APT' => ['prefix' => 'APT-', 'pad_length' => 6],
     ];
 
     /**

@@ -194,11 +194,11 @@ class DoctorSchedule extends Model
             .($clinic ? " @ {$clinic}" : ''));
     }
 
-    /** In-use = appointment bookings referencing this block — they
-     *  join the count when B2.x lands (D-7). */
+    /** In-use = appointment bookings referencing this block (D-7). */
     public function usageCount(): int
     {
-        return 0;
+        return Appointment::withoutGlobalScopes()
+            ->where('doctor_schedule_id', $this->id)->count();
     }
 
     public function isInUse(): bool

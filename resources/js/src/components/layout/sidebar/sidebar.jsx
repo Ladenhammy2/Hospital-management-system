@@ -69,6 +69,7 @@ const MAIN_MENU = [
         { label: 'Shift Definitions', href: 'hr/shift-definitions', icon: Clock, permission: 'A3.6.view' },
         { label: 'Leave Types', href: 'hr/leave-types', icon: CalendarOff, permission: 'A3.7.view' },
         { label: 'Holidays Calendar', href: 'hr/holidays', icon: CalendarDays, permission: 'A3.8.view' },
+        { label: 'Qualification Types', href: 'hr/qualification-types', icon: GraduationCap, permission: 'A3.9.view' },
     ] },
     { label: 'Doctors', href: 'doctors', icon: Stethoscope, children: [
         { label: 'Specialties & Sub-specialties', href: 'doctors/specialties', icon: HeartPulse, permission: 'A3.3.view' },

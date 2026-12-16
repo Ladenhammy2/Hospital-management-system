@@ -100,13 +100,15 @@ class DoctorProfile extends Model
             : $base;
     }
 
-    /** In-use = schedules (A3.5) or appointment bookings pointing here
-     *  — bookings join the count when B2.x lands (D-7). Counted outside
-     *  the branch scope so a hidden schedule can't dangle. */
+    /** In-use = schedules (A3.5) or appointment bookings (B2.x)
+     *  pointing here (D-7). Counted outside the tenant scopes so a
+     *  hidden reference can't dangle. */
     public function usageCount(): int
     {
         return DoctorSchedule::withoutGlobalScopes()
-            ->where('doctor_profile_id', $this->id)->count();
+                ->where('doctor_profile_id', $this->id)->count()
+            + Appointment::withoutGlobalScopes()
+                ->where('doctor_profile_id', $this->id)->count();
     }
 
     public function isInUse(): bool
