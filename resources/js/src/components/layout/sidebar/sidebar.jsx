@@ -119,6 +119,7 @@ const MASTER_MENU = [
     { label: 'Patient Categories', href: 'masters/patient-categories', icon: Tag, permission: 'A4.14.view' },
     { label: 'Referral Sources', href: 'masters/referral-sources', icon: Megaphone, permission: 'A4.15.view' },
     { label: 'Referring Facilities / Doctors', href: 'masters/referring-facilities', icon: Hospital, permission: 'A4.16.view' },
+    { label: 'Vital Sign Types', href: 'masters/vital-sign-types', icon: HeartPulse, permission: 'A5.9.view' },
 ];
 
 const OTHER_MENU = [
