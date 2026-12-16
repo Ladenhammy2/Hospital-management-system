@@ -20,7 +20,10 @@ class UserUpdateRequest extends FormRequest
 
     public function rules(): array
     {
-        $user = $this->route('user');
+        // Route binding is explicit in the controller (S-5) — the param
+        // is the raw id here, not a resolved model.
+        $userParam = $this->route('user');
+        $userId = is_object($userParam) ? $userParam->id : (int) $userParam;
         $company = $this->user()?->company_id;
 
         // Scope lookups to the actor's tenant — a null company means a
@@ -36,8 +39,8 @@ class UserUpdateRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:100'],
-            'username' => ['required', 'string', 'alpha_dash', 'min:4', 'max:30', Rule::unique('users', 'username')->ignore($user?->id)],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:150', Rule::unique('users', 'email')->ignore($user?->id)],
+            'username' => ['required', 'string', 'alpha_dash', 'min:4', 'max:30', Rule::unique('users', 'username')->ignore($userId)],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:150', Rule::unique('users', 'email')->ignore($userId)],
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['nullable', 'confirmed', Password::defaults()],
             'primary_role_id' => ['required', $roleExists],

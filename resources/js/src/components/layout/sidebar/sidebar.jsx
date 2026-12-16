@@ -2,14 +2,23 @@ import { useEffect, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
+    Award,
     BarChart3,
+    BedDouble,
+    BedSingle,
     BookUser,
     Briefcase,
+    Calculator,
     CalendarDays,
+    CalendarOff,
     ChevronDown,
     Church,
+    Building2,
+    Clock,
+    Copy,
     CreditCard,
     Database,
+    DoorOpen,
     Droplets,
     FileText,
     Flag,
@@ -23,15 +32,21 @@ import {
     Languages,
     LayoutDashboard,
     Link2,
+    MapPin,
     Megaphone,
+    Network,
     PanelLeftClose,
     PanelLeftOpen,
     PersonStanding,
     Settings,
     ShieldCheck,
+    Stethoscope,
+    Tag,
     UserCog,
+    UserPlus,
     Users,
     UsersRound,
+    Warehouse,
 } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { appBase } from '@/src/lib/url';
@@ -40,14 +55,39 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/too
 
 const MAIN_MENU = [
     { label: 'Dashboard', href: 'dashboard', icon: LayoutDashboard },
-    { label: 'Patients', href: 'patients', icon: Users, permission: 'B1.2.view' },
+    { label: 'Patients', href: 'patients', icon: Users, children: [
+        { label: 'Patient List', href: 'patients', icon: Users, permission: 'B1.2.view' },
+        { label: 'New Patient', href: 'patients/new', icon: UserPlus, permission: 'B1.1.view' },
+        { label: 'Duplicates & Merge', href: 'patients/duplicates', icon: Copy, permission: 'B1.4.view' },
+        { label: 'Sponsors & Insurers', href: 'masters/sponsors', icon: Building2, permission: 'B1.8.view' },
+    ] },
     { label: 'Appointments', href: 'appointments', icon: CalendarDays, permission: 'B2.3.view' },
     { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
-    { label: 'Employees', href: 'employees', icon: UserCog, permission: 'A3.1.view' },
+    { label: 'HRM', href: 'hr', icon: Briefcase, children: [
+        { label: 'Staff / Employees', href: 'hr/staff', icon: Users, permission: 'A3.1.view' },
+        { label: 'Designations', href: 'hr/designations', icon: Award, permission: 'A3.2.view' },
+        { label: 'Shift Definitions', href: 'hr/shift-definitions', icon: Clock, permission: 'A3.6.view' },
+        { label: 'Leave Types', href: 'hr/leave-types', icon: CalendarOff, permission: 'A3.7.view' },
+        { label: 'Holidays Calendar', href: 'hr/holidays', icon: CalendarDays, permission: 'A3.8.view' },
+    ] },
+    { label: 'Doctors', href: 'doctors', icon: Stethoscope, children: [
+        { label: 'Specialties & Sub-specialties', href: 'doctors/specialties', icon: HeartPulse, permission: 'A3.3.view' },
+        { label: 'Doctor Profiles', href: 'doctors/profiles', icon: IdCard, permission: 'A3.4.view' },
+        { label: 'Schedules / Shifts', href: 'doctors/schedules', icon: CalendarDays, permission: 'A3.5.view' },
+        { label: 'Professional Councils', href: 'doctors/councils', icon: ShieldCheck, permission: 'A3.10.view' },
+    ] },
     { label: 'Activity', href: 'activity', icon: Activity },
 ];
 
 const MASTER_MENU = [
+    { label: 'Departments', href: 'masters/departments', icon: Network, permission: 'A2.1.view' },
+    { label: 'Clinics / Sub-depts', href: 'masters/clinics', icon: Stethoscope, permission: 'A2.2.view' },
+    { label: 'Wards / Units', href: 'masters/wards', icon: BedDouble, permission: 'A2.3.view' },
+    { label: 'Rooms', href: 'masters/rooms', icon: DoorOpen, permission: 'A2.4.view' },
+    { label: 'Beds', href: 'masters/beds', icon: BedSingle, permission: 'A2.5.view' },
+    { label: 'Bed Categories', href: 'masters/bed-categories', icon: Tag, permission: 'A2.6.view' },
+    { label: 'Cost Centers', href: 'masters/cost-centers', icon: Calculator, permission: 'A2.7.view' },
+    { label: 'Stores / Locations', href: 'masters/stores', icon: Warehouse, permission: 'A2.8.view' },
     { label: 'Gender', href: 'masters/genders', icon: PersonStanding, permission: 'A4.1.view' },
     { label: 'Title', href: 'masters/titles', icon: BookUser, permission: 'A4.2.view' },
     { label: 'Marital Status', href: 'masters/marital-status', icon: HeartHandshake, permission: 'A4.3.view' },
@@ -58,8 +98,10 @@ const MASTER_MENU = [
     { label: 'Nationality', href: 'masters/nationalities', icon: Flag, permission: 'A4.8.view' },
     { label: 'Ethnic Group / Tribe', href: 'masters/ethnic-groups', icon: UsersRound, permission: 'A4.9.view' },
     { label: 'Languages', href: 'masters/languages', icon: Languages, permission: 'A4.10.view' },
+    { label: 'Locations', href: 'masters/locations', icon: MapPin, permission: 'A4.11.view' },
     { label: 'Relationship Types', href: 'masters/relationship-types', icon: Link2, permission: 'A4.12.view' },
     { label: 'ID Types', href: 'masters/id-types', icon: IdCard, permission: 'A4.13.view' },
+    { label: 'Patient Categories', href: 'masters/patient-categories', icon: Tag, permission: 'A4.14.view' },
     { label: 'Referral Sources', href: 'masters/referral-sources', icon: Megaphone, permission: 'A4.15.view' },
     { label: 'Referring Facilities / Doctors', href: 'masters/referring-facilities', icon: Hospital, permission: 'A4.16.view' },
 ];
@@ -126,9 +168,9 @@ export function Sidebar({ className }) {
         );
     };
 
-    const NavDropdown = ({ label, icon: Icon, items }) => {
+    const NavDropdown = ({ label, icon: Icon, items, prefix }) => {
         const visible = visibleItems(items);
-        const active = currentPath.startsWith('/masters');
+        const active = currentPath.startsWith(prefix);
         const [open, setOpen] = useState(active);
         if (!visible.length) return null;
 
@@ -225,9 +267,19 @@ export function Sidebar({ className }) {
                     </p>
                 )}
                 <ul className="space-y-1">
-                    {visible.map((item) => (
-                        <NavItem key={item.href} item={item} />
-                    ))}
+                    {visible.map((item) =>
+                        item.children ? (
+                            <NavDropdown
+                                key={item.href}
+                                label={item.label}
+                                icon={item.icon}
+                                items={item.children}
+                                prefix={`/${item.href}`}
+                            />
+                        ) : (
+                            <NavItem key={item.href} item={item} />
+                        )
+                    )}
                 </ul>
             </div>
         );
@@ -269,7 +321,7 @@ export function Sidebar({ className }) {
 
             <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
                 <NavSection label="Menu" items={MAIN_MENU} />
-                <NavDropdown label="Master" icon={Database} items={MASTER_MENU} />
+                <NavDropdown label="Master" icon={Database} items={MASTER_MENU} prefix="/masters" />
                 <NavSection label="Other Menu" items={OTHER_MENU} />
             </nav>
 

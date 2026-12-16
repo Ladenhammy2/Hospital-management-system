@@ -16,12 +16,15 @@ class RoleUpdateRequest extends FormRequest
 
     public function rules(): array
     {
-        $role = $this->route('role');
+        // Route binding is explicit in the controller (S-5) — the param
+        // is the raw id here, not a resolved model.
+        $roleParam = $this->route('role');
+        $roleId = is_object($roleParam) ? $roleParam->id : (int) $roleParam;
 
         return [
             'name' => [
                 'required', 'string', 'max:50',
-                Rule::unique('roles', 'name')->where('company_id', $this->user()?->company_id)->ignore($role?->id),
+                Rule::unique('roles', 'name')->where('company_id', $this->user()?->company_id)->ignore($roleId),
             ],
             'description' => ['nullable', 'string', 'max:255'],
             'data_scope' => ['required', Rule::in(Role::SCOPES)],

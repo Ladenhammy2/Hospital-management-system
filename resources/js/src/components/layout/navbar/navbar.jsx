@@ -57,7 +57,7 @@ export function Navbar() {
                         asChild
                         className="h-10 rounded-full bg-[#0d6b58] px-4 font-semibold hover:bg-[#0a5848]"
                     >
-                        <Link href={url('patients/create')}>
+                        <Link href={url('patients/new')}>
                             <Plus className="h-4 w-4" /> Add patient
                         </Link>
                     </Button>

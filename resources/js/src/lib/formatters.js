@@ -46,10 +46,33 @@ export function formatDateTime(value, format = SETTINGS.datetimeFormat) {
 
     const tokenFormat = PHP_TO_JS_TOKENS[format] || format;
 
-    return new Intl.DateTimeFormat(undefined, {
-        timeZone: SETTINGS.timezone,
-        ...(buildIntlOptions(tokenFormat)),
-    }).format(date);
+    // Intl picks part order from the locale — assemble parts ourselves
+    // so the CONFIGURED order (dd/MM vs MM/dd) is always honoured.
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat('en-GB', {
+            timeZone: SETTINGS.timezone,
+            day: '2-digit', month: '2-digit', year: 'numeric',
+            hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+        }).formatToParts(date).map((p) => [p.type, p.value])
+    );
+
+    switch (tokenFormat) {
+        case 'dd/MM/yyyy':
+            return `${parts.day}/${parts.month}/${parts.year}`;
+        case 'dd/MM/yyyy HH:mm':
+            return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
+        case 'yyyy-MM-dd':
+            return `${parts.year}-${parts.month}-${parts.day}`;
+        case 'yyyy-MM-dd HH:mm:ss':
+            return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+        case 'HH:mm':
+            return `${parts.hour}:${parts.minute}`;
+        default:
+            return new Intl.DateTimeFormat(undefined, {
+                timeZone: SETTINGS.timezone,
+                ...(buildIntlOptions(tokenFormat)),
+            }).format(date);
+    }
 }
 
 /** Format a time using the default time format + timezone. */

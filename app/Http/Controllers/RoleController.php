@@ -20,6 +20,14 @@ use Inertia\Response;
  */
 class RoleController extends Controller
 {
+    /** Explicit scoped resolution — implicit binding runs before the
+     *  tenant context middleware, so a foreign-company role id could
+     *  otherwise bind unscoped. 404, never 403 (S-5). */
+    protected function findRole(mixed $id): Role
+    {
+        return Role::query()->findOrFail($id);
+    }
+
     public function index(): Response
     {
         $roles = Role::query()
@@ -69,8 +77,10 @@ class RoleController extends Controller
         return redirect()->route('roles.index')->with('success', "Role {$role->name} created.");
     }
 
-    public function edit(Role $role): Response
+    public function edit($id): Response
     {
+        $role = $this->findRole($id);
+
         return Inertia::render('Roles/Form', [
             'role' => $role->only([
                 'id', 'name', 'description', 'data_scope', 'landing_page',
@@ -80,8 +90,9 @@ class RoleController extends Controller
         ]);
     }
 
-    public function update(RoleUpdateRequest $request, Role $role): RedirectResponse
+    public function update(RoleUpdateRequest $request, $id): RedirectResponse
     {
+        $role = $this->findRole($id);
         $this->guardSystemRole($role);
 
         $data = $request->validated();
@@ -114,8 +125,9 @@ class RoleController extends Controller
         }
     }
 
-    public function destroy(Role $role): RedirectResponse
+    public function destroy($id): RedirectResponse
     {
+        $role = $this->findRole($id);
         $this->guardSystemRole($role);
 
         if ($role->is_system) {
@@ -138,8 +150,9 @@ class RoleController extends Controller
      * A1.3 — permission matrix editor. Pages come exclusively from the
      * permissions registry (existing system pages only).
      */
-    public function permissions(Role $role): Response
+    public function permissions($id): Response
     {
+        $role = $this->findRole($id);
         $this->guardSystemRole($role);
 
         $granted = $role->permissions()->get()->keyBy('page_key');
@@ -172,8 +185,9 @@ class RoleController extends Controller
      * any key not in the registry is ignored, and rows where every
      * capability is false are removed to keep the table clean.
      */
-    public function updatePermissions(Request $request, Role $role): RedirectResponse
+    public function updatePermissions(Request $request, $id): RedirectResponse
     {
+        $role = $this->findRole($id);
         $this->guardSystemRole($role);
 
         $data = $request->validate([

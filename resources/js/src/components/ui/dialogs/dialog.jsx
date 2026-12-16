@@ -17,7 +17,10 @@ export const DialogContent = forwardRef(function DialogContent(
             <DialogPrimitive.Content
                 ref={ref}
                 className={cn(
-                    'fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 border bg-background p-6 shadow-lg sm:rounded-lg',
+                    // Wide enough for two-column forms, with a viewport
+                    // margin on small screens; long forms scroll inside
+                    // the panel instead of overflowing the viewport.
+                    'fixed left-1/2 top-1/2 z-50 grid w-full max-w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[calc(100vh-3rem)] sm:max-h-[85vh] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto border bg-background p-6 shadow-lg sm:rounded-lg',
                     className
                 )}
                 {...props}

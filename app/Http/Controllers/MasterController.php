@@ -61,6 +61,18 @@ abstract class MasterController extends Controller
         return [];
     }
 
+    /** Extra CSV export column names appended after extraKeys. */
+    protected function exportColumns(): array
+    {
+        return [];
+    }
+
+    /** Values for exportColumns() on one row, keyed the same. */
+    protected function exportExtras(Model $model): array
+    {
+        return [];
+    }
+
     /** Extra select lists / options the form needs (e.g. genderOptions). */
     protected function props(): array
     {
@@ -77,6 +89,7 @@ abstract class MasterController extends Controller
     {
         $rows = $this->modelClass()::withTrashed()
             ->with($this->indexRelations())
+            ->withCount($this->indexCounts())
             ->orderBy('display_order')
             ->orderBy('name')
             ->get()
@@ -179,16 +192,19 @@ abstract class MasterController extends Controller
 
         $rows = $this->modelClass()::withTrashed()->with($this->indexRelations())->orderBy('display_order')->orderBy('name')->get();
         $extraKeys = $this->extraKeys();
+        $exportColumns = $this->exportColumns();
 
-        return response()->streamDownload(function () use ($rows, $extraKeys) {
+        return response()->streamDownload(function () use ($rows, $extraKeys, $exportColumns) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['code', 'name', 'description', 'display_order', 'active', ...$extraKeys, 'facilities', 'deleted_at']);
+            fputcsv($out, ['code', 'name', 'description', 'display_order', 'active', ...$extraKeys, ...$exportColumns, 'facilities', 'deleted_at']);
 
             foreach ($rows as $m) {
+                $extras = $this->exportExtras($m);
                 fputcsv($out, [
                     $m->code, $m->name, $m->description, $m->display_order,
                     $m->active ? 1 : 0,
                     ...array_map(fn ($k) => $m->{$k}, $extraKeys),
+                    ...array_map(fn ($k) => $extras[$k] ?? null, $exportColumns),
                     $m->facilities->pluck('name')->implode(';'),
                     $m->deleted_at?->toDateTimeString(),
                 ]);
@@ -228,8 +244,11 @@ abstract class MasterController extends Controller
 
         $created = DB::transaction(function () use ($report) {
             return collect($report)->map(function (array $row) {
-                $model = $this->modelClass()::create(collect($row['data'])->except('facility_names')->all());
+                $model = $this->modelClass()::create(
+                    collect($row['data'])->except($this->exceptKeys())->except('facility_names')->all()
+                );
                 $model->facilities()->sync($row['facility_ids']);
+                $this->afterSave($model, $row['data']);
                 AuditLogger::record('create', $model, new: $this->audited($model), module: $this->module, pageKey: $this->pageKey(), reason: 'CSV import');
 
                 return $model->code;
@@ -373,6 +392,12 @@ abstract class MasterController extends Controller
     protected function indexRelations(): array
     {
         return ['facilities:id,name'];
+    }
+
+    /** Relation counts for the listing (e.g. ['children'] on trees). */
+    protected function indexCounts(): array
+    {
+        return [];
     }
 
     protected function serializeRow(Model $m): array

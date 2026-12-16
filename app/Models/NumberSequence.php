@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/** D-10 — one atomic counter row per document type per company.
+ *  Callers MUST invoke next() inside a DB transaction so the row lock
+ *  is held until the using record is written. */
+class NumberSequence extends Model
+{
+    protected $guarded = ['id'];
+
+    /** Defaults for document types created on first use (before the
+     *  A1.9 Number Sequence Settings page configures them). */
+    protected const TYPE_DEFAULTS = [
+        'MRN' => ['prefix' => 'MRN-', 'pad_length' => 6],
+    ];
+
+    /**
+     * Atomically allocate the next formatted number. The caller's
+     * transaction holds the row lock — concurrent requests serialise
+     * here instead of colliding on the same number.
+     */
+    public static function next(int $companyId, string $documentType): string
+    {
+        $seq = static::query()->where('company_id', $companyId)
+            ->where('document_type', $documentType)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $seq) {
+            // First use creates the row — A1.9 can reconfigure it later.
+            $seq = static::create([
+                'company_id' => $companyId,
+                'document_type' => $documentType,
+                'next_number' => 1,
+                ...static::TYPE_DEFAULTS[$documentType] ?? [],
+            ]);
+            $seq->refresh();
+        }
+
+        $number = $seq->next_number;
+        $seq->increment('next_number');
+
+        return $seq->prefix.str_pad((string) $number, $seq->pad_length, '0', STR_PAD_LEFT);
+    }
+}

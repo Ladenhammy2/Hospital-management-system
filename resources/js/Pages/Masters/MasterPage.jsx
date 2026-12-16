@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
 import {
     Ban,
+    ChevronRight,
     Download,
     Pencil,
     Plus,
@@ -29,7 +30,8 @@ import {
     TooltipTrigger,
 } from '@/src/components/ui/tooltips';
 import { usePermissions } from '@/src/hooks/use-permissions';
-import { formatDateTime } from '@/src/lib/formatters';
+import { TAG_COLOURS } from '@/src/lib/constants';
+import { formatCurrency, formatDateTime } from '@/src/lib/formatters';
 import { cn } from '@/src/lib/utils';
 
 const selectClass =
@@ -65,9 +67,9 @@ const route = (tpl, id) => tpl.replace('__ID__', id);
  * THE shared master page — every A-x master renders through this so
  * list, form, deactivate, import/export and audit behaviour stay
  * identical (project rule: shared components only).
- * meta.fields: [{name,label,type:'text'|'number'|'textarea'|'select'|'checkbox',
- *   required,hint,placeholder,span:'half'|'full'|'inline',optionsKey}]
- * meta.columns: [{key,header,type:'text'|'boolean'}]
+ * meta.fields: [{name,label,type:'text'|'number'|'textarea'|'select'|'checkbox'|'multiselect',
+ *   required,hint,placeholder,span:'half'|'full'|'inline',optionsKey,options:[{id,name}]}]
+ * meta.columns: [{key,header,type:'text'|'boolean'|'level'|'colour'}]
  */
 export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const { can } = usePermissions();
@@ -78,6 +80,11 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const [statusFilter, setStatusFilter] = useState('all');
     const [dialog, setDialog] = useState(null);
     const [deleting, setDeleting] = useState(null);
+    // Tree masters (A4.11 locations): '' = browse a node, 'all' = flat,
+    // a level name = flat list of that level.
+    const [node, setNode] = useState(null);
+    const [levelFilter, setLevelFilter] = useState('');
+    const [cascadeChain, setCascadeChain] = useState([]);
     const [importOpen, setImportOpen] = useState(false);
     const [importRows, setImportRows] = useState(null);
     const [importBusy, setImportBusy] = useState(false);
@@ -85,8 +92,12 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const fileRef = useRef(null);
 
     const extraFields = meta.fields ?? [];
+    const tree = meta.tree; // {levels, parentKey, levelField} — hierarchical masters
     const extraDefaults = Object.fromEntries(
-        extraFields.map((f) => [f.name, f.type === 'checkbox' ? false : ''])
+        extraFields.map((f) => [
+            f.name,
+            f.type === 'checkbox' ? Boolean(f.default) : (f.type === 'multiselect' ? [] : ''),
+        ])
     );
     const emptyForm = {
         code: '', name: '', description: '', display_order: '',
@@ -99,13 +110,14 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
         display_order: data.display_order === '' ? null : data.display_order,
         ...Object.fromEntries(
             extraFields
-                .filter((f) => f.type === 'select' || f.type === 'number')
+                .filter((f) => ['select', 'cascade', 'number', 'date', 'time'].includes(f.type))
                 .map((f) => [f.name, data[f.name] === '' ? null : data[f.name]])
         ),
     }));
 
     const openCreate = () => {
         form.setData({ ...emptyForm });
+        setCascadeChain([]);
         form.clearErrors();
         setDialog({ mode: 'create' });
     };
@@ -120,10 +132,13 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             ...Object.fromEntries(
                 extraFields.map((f) => [
                     f.name,
-                    f.type === 'checkbox' ? Boolean(row[f.name]) : (row[f.name] ?? ''),
+                    f.type === 'checkbox' ? Boolean(row[f.name])
+                        : f.type === 'multiselect' ? (row[f.name] ?? [])
+                        : (row[f.name] ?? ''),
                 ])
             ),
         });
+        setCascadeChain((row.ancestors ?? []).map((a) => a.id));
         form.clearErrors();
         setDialog({ mode: 'edit', row });
     };
@@ -193,16 +208,85 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
         const error = form.errors[f.name];
         const common = { value: form.data[f.name], disabled: form.processing };
 
-        if (f.type === 'select') {
+        if (f.type === 'cascade') {
+            // Cascading parent picker: level select first, then one
+            // select per ancestor level down to the parent. Options
+            // come from `rows` — already the full tree listing.
+            const levels = tree?.levels ?? [];
+            const levelField = tree?.levelField ?? 'level';
+            const parentKey = tree?.parentKey ?? f.name;
+            const depth = levels.indexOf(form.data[levelField]);
+            const exclude = new Set(
+                dialog?.mode === 'edit'
+                    ? [dialog.row.id, ...rows
+                        .filter((r) => (r.ancestors ?? []).some((a) => a.id === dialog.row.id))
+                        .map((r) => r.id)]
+                    : []
+            );
+
             return (
-                <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'col-span-2' : undefined}>
+                <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {Array.from({ length: Math.max(depth, 0) }, (_, i) => {
+                            const opts = rows.filter((r) =>
+                                !r.deleted_at && !exclude.has(r.id)
+                                && r[levelField] === levels[i]
+                                && (i === 0 ? !r[parentKey] : String(r[parentKey]) === String(cascadeChain[i - 1]))
+                            );
+                            return (
+                                <select
+                                    key={i}
+                                    className={selectClass}
+                                    value={cascadeChain[i] ?? ''}
+                                    onChange={(e) => {
+                                        const v = e.target.value ? Number(e.target.value) : null;
+                                        setCascadeChain([...cascadeChain.slice(0, i), ...(v ? [v] : [])]);
+                                        form.setData(f.name, i === depth - 1 ? v : null);
+                                    }}
+                                >
+                                    <option value="">— {levels[i][0].toUpperCase() + levels[i].slice(1)} —</option>
+                                    {opts.map((o) => (
+                                        <option key={o.id} value={o.id}>{o.name}</option>
+                                    ))}
+                                </select>
+                            );
+                        })}
+                        {depth <= 0 && (
+                            <span className="sm:col-span-2 text-xs text-muted-foreground">
+                                Choose a level first — the parent chain appears here.
+                            </span>
+                        )}
+                    </div>
+                </FormField>
+            );
+        }
+
+        if (f.type === 'select') {
+            // dependsOn: child options filter to rows whose matchKey
+            // equals the parent field's value (e.g. specialty → sub).
+            const options = (f.options ?? props[f.optionsKey] ?? [])
+                .filter((o) => !(f.dependsOn && form.data[f.dependsOn])
+                    || String(o[f.matchKey ?? 'parent_id']) === String(form.data[f.dependsOn]));
+            return (
+                <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
                     <select
                         className={selectClass}
                         value={common.value}
-                        onChange={(e) => form.setData(f.name, e.target.value)}
+                        onChange={(e) => {
+                            form.setData(f.name, e.target.value);
+                            // A changed parent clears stale child selections.
+                            meta.fields.forEach((g) => {
+                                if (g.dependsOn === f.name) form.setData(g.name, '');
+                            });
+                            // Changing the level restarts the parent cascade.
+                            if (tree && f.name === tree.levelField) {
+                                setCascadeChain([]);
+                                form.setData(tree.parentKey, null);
+                            }
+                        }}
                     >
                         <option value="">—</option>
-                        {(props[f.optionsKey] ?? []).map((o) => (
+                        {options.map((o) => (
                             <option key={o.id} value={o.id}>{o.name}</option>
                         ))}
                     </select>
@@ -210,9 +294,37 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             );
         }
 
+        if (f.type === 'multiselect') {
+            const options = props[f.optionsKey] ?? [];
+            const selected = Array.isArray(form.data[f.name]) ? form.data[f.name] : [];
+            const toggle = (id) =>
+                form.setData(f.name,
+                    selected.includes(id) ? selected.filter((v) => v !== id) : [...selected, id]);
+            return (
+                <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className="sm:col-span-2">
+                    <div className="flex flex-wrap gap-2">
+                        {options.map((o) => (
+                            <label key={o.id} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                                    checked={selected.includes(o.id)}
+                                    onChange={() => toggle(o.id)}
+                                />
+                                {o.name}
+                            </label>
+                        ))}
+                        {!options.length && (
+                            <span className="text-xs text-muted-foreground">No options configured yet.</span>
+                        )}
+                    </div>
+                </FormField>
+            );
+        }
+
         if (f.type === 'checkbox') {
             return (
-                <FormField key={f.name} label={f.label} error={error} className={f.span === 'full' ? 'col-span-2' : undefined}>
+                <FormField key={f.name} label={f.label} error={error} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
                     <label className="flex h-9 items-center gap-2 text-sm">
                         <input
                             type="checkbox"
@@ -228,7 +340,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
 
         if (f.type === 'textarea') {
             return (
-                <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'col-span-2' : undefined}>
+                <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
                     <textarea
                         className={cn(selectClass, 'h-auto min-h-[72px] py-2')}
                         value={common.value}
@@ -239,9 +351,9 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
         }
 
         return (
-            <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'col-span-2' : undefined}>
+            <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
                 <Input
-                    type={f.type === 'number' ? 'number' : 'text'}
+                    type={['number', 'date', 'time'].includes(f.type) ? f.type : 'text'}
                     min={f.type === 'number' ? '0' : undefined}
                     value={common.value}
                     placeholder={f.placeholder}
@@ -252,8 +364,13 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     };
 
     const filtered = rows.filter((r) => {
-        if (statusFilter === 'active') return r.active && !r.deleted_at;
-        if (statusFilter === 'inactive') return !r.active && !r.deleted_at;
+        if (statusFilter === 'active' && !(r.active && !r.deleted_at)) return false;
+        if (statusFilter === 'inactive' && (r.active || r.deleted_at)) return false;
+        if (tree) {
+            if (levelFilter === 'all') return true;
+            if (levelFilter) return r[tree.levelField] === levelFilter;
+            return (r[tree.parentKey] ?? null) === (node?.id ?? null);
+        }
         return true;
     });
 
@@ -266,6 +383,22 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 const v = getValue();
                 if (c.type === 'boolean') {
                     return v ? <Badge variant="secondary">Yes</Badge> : <span className="text-muted-foreground">—</span>;
+                }
+                if (c.type === 'level') {
+                    return v ? <Badge variant="outline">{v}</Badge> : <span className="text-muted-foreground">—</span>;
+                }
+                if (c.type === 'money') {
+                    return v != null ? formatCurrency(v) : <span className="text-muted-foreground">—</span>;
+                }
+                if (c.type === 'colour') {
+                    return v ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs capitalize">
+                            <span className={cn('h-2.5 w-2.5 rounded-full', TAG_COLOURS[v] ?? 'bg-gray-300')} />
+                            {v}
+                        </span>
+                    ) : (
+                        <span className="text-muted-foreground">—</span>
+                    );
                 }
                 return v ?? <span className="text-muted-foreground">—</span>;
             },
@@ -282,6 +415,33 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 </div>
             ),
         },
+        ...(tree ? [levelFilter === ''
+            ? {
+                id: 'children',
+                header: 'Children',
+                enableSorting: false,
+                cell: ({ row }) => (row.original.children_count ?? 0) > 0 ? (
+                    <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-sm text-[#0d6b58] hover:underline"
+                        onClick={() => { setNode(row.original); setStatusFilter('all'); }}
+                    >
+                        {row.original.children_count} <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                ) : (
+                    <span className="text-muted-foreground">—</span>
+                ),
+            }
+            : {
+                id: 'path',
+                header: 'Path',
+                enableSorting: false,
+                cell: ({ row }) => (
+                    <span className="text-xs text-muted-foreground">
+                        {[...(row.original.ancestors ?? []).map((a) => a.name), row.original.name].join(' › ')}
+                    </span>
+                ),
+            }] : []),
         {
             accessorKey: 'facilities',
             header: 'Facilities',
@@ -383,21 +543,71 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 </div>
             }
         >
+            {tree && levelFilter === '' && (
+                <nav className="flex flex-wrap items-center gap-1 text-sm">
+                    <button
+                        type="button"
+                        onClick={() => setNode(null)}
+                        className={node ? 'text-[#0d6b58] hover:underline' : 'font-medium'}
+                    >
+                        All locations
+                    </button>
+                    {(node?.ancestors ?? []).map((a) => {
+                        const target = rows.find((r) => r.id === a.id);
+                        return (
+                            <span key={a.id} className="flex items-center gap-1">
+                                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                                <button
+                                    type="button"
+                                    className="text-[#0d6b58] hover:underline"
+                                    onClick={() => target && setNode(target)}
+                                >
+                                    {a.name}
+                                </button>
+                            </span>
+                        );
+                    })}
+                    {node && (
+                        <span className="flex items-center gap-1">
+                            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="font-medium">{node.name}</span>
+                        </span>
+                    )}
+                </nav>
+            )}
+
             <DataTable
                 columns={columns}
                 data={filtered}
                 searchPlaceholder="Search code or name…"
                 emptyTitle={`No ${meta.singular.toLowerCase()} rows found`}
                 toolbar={
-                    <select
-                        className={cn(selectClass, 'w-36')}
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                    >
-                        <option value="all">All statuses</option>
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                    </select>
+                    <>
+                        {tree && (
+                            <select
+                                className={cn(selectClass, 'w-40')}
+                                value={levelFilter}
+                                onChange={(e) => setLevelFilter(e.target.value)}
+                            >
+                                <option value="">Hierarchy</option>
+                                <option value="all">All levels</option>
+                                {tree.levels.map((l) => (
+                                    <option key={l} value={l}>
+                                        {l[0].toUpperCase() + l.slice(1)}s
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                        <select
+                            className={cn(selectClass, 'w-36')}
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                        >
+                            <option value="all">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                    </>
                 }
             />
 
@@ -407,19 +617,22 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     <DialogHeader>
                         <DialogTitle>{dialog?.mode === 'edit' ? `Edit ${dialog.row.name}` : `New ${meta.singular.toLowerCase()}`}</DialogTitle>
                         <DialogDescription>
-                            Code and name must be unique within the company.
+                            {meta.nameOptional
+                                ? 'The code must be unique within the company.'
+                                : 'Code and name must be unique within the company.'}
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FormField label="Code" required error={form.errors.code} hint="Short unique code for imports and reports">
                             <Input value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} />
                         </FormField>
                         {extraFields.filter((f) => f.span === 'half').map(fieldControl)}
-                        <FormField label="Name" required error={form.errors.name} className="col-span-2">
+                        <FormField label="Name" required={!meta.nameOptional} error={form.errors.name} className="sm:col-span-2"
+                            hint={meta.nameOptional ? 'Leave blank to auto-generate a label' : undefined}>
                             <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
                         </FormField>
-                        <FormField label="Description" error={form.errors.description} className="col-span-2">
+                        <FormField label="Description" error={form.errors.description} className="sm:col-span-2">
                             <textarea
                                 className={cn(selectClass, 'h-auto min-h-[72px] py-2')}
                                 value={form.data.description}
@@ -442,7 +655,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                             </label>
                         </FormField>
                         {extraFields.filter((f) => f.span === 'inline').map(fieldControl)}
-                        <FormField label="Facility scope" error={form.errors.facility_ids} hint="Leave blank for all facilities" className="col-span-2">
+                        <FormField label="Facility scope" error={form.errors.facility_ids} hint="Leave blank for all facilities" className="sm:col-span-2">
                             <div className="flex flex-wrap gap-2">
                                 {branchOptions.map((b) => (
                                     <label key={b.id} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
@@ -473,7 +686,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
 
             {/* Delete confirm */}
             <Dialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>
-                <DialogContent>
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>Delete {deleting?.name}?</DialogTitle>
                         <DialogDescription>
@@ -490,7 +703,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
 
             {/* CSV import with row-by-row preview */}
             <Dialog open={importOpen} onOpenChange={(open) => { if (!open) { setImportOpen(false); setImportRows(null); setImportError(null); } }}>
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>Import {meta.singular.toLowerCase()} rows from CSV</DialogTitle>
                         <DialogDescription>

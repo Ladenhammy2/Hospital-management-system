@@ -10,6 +10,7 @@ use App\Models\PasswordHistory;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -22,6 +23,14 @@ use Inertia\Response;
  */
 class UserController extends Controller
 {
+    /** Resolve the target through the tenant scopes INSIDE the method —
+     *  implicit route binding runs before ResolveTenantContext, so a
+     *  cross-facility/tenant id could bind unscoped. 404, never 403 (S-5). */
+    protected function findUser(mixed $id, bool $withTrashed = false): User
+    {
+        return ($withTrashed ? User::withTrashed() : User::query())->findOrFail($id);
+    }
+
     public function index(): Response
     {
         $users = User::withTrashed()
@@ -90,8 +99,9 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', "User {$user->name} created.");
     }
 
-    public function edit(User $user): Response
+    public function edit($id): Response
     {
+        $user = $this->findUser($id);
         $this->guardAdminTarget($user);
 
         $user->load(['roles:id', 'facilities:id', 'departmentAccess:id']);
@@ -115,8 +125,9 @@ class UserController extends Controller
         ]));
     }
 
-    public function update(UserUpdateRequest $request, User $user): RedirectResponse
+    public function update(UserUpdateRequest $request, $id): RedirectResponse
     {
+        $user = $this->findUser($id);
         $this->guardAdminTarget($user);
 
         $data = $request->validated();
@@ -165,9 +176,10 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', "User {$user->name} updated.");
     }
 
-    public function updateStatus(User $user): RedirectResponse
+    public function updateStatus($id): RedirectResponse
     {
         $actor = request()->user();
+        $user = $this->findUser($id);
         $this->guardAdminTarget($user);
 
         if ($user->id === $actor->id) {
@@ -191,8 +203,9 @@ class UserController extends Controller
         return back()->with('success', "User {$user->name} {$new}.");
     }
 
-    public function show(User $user): Response
+    public function show($id): Response
     {
+        $user = $this->findUser($id);
         $user->load(['primaryRole:id,name,data_scope', 'roles:id,name', 'branch:id,name', 'facilities:id,name', 'departmentAccess:id,name']);
 
         return Inertia::render('Users/Show', [
@@ -227,9 +240,10 @@ class UserController extends Controller
      * Soft delete — the row stays for audit/history integrity, sessions are
      * revoked, and the global scope hides it from lookups and login.
      */
-    public function destroy(User $user): RedirectResponse
+    public function destroy($id): RedirectResponse
     {
         $actor = request()->user();
+        $user = $this->findUser($id);
         $this->guardAdminTarget($user);
 
         if ($user->id === $actor->id) {
@@ -244,8 +258,9 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', "User {$user->name} deleted.");
     }
 
-    public function restore(User $user): RedirectResponse
+    public function restore($id): RedirectResponse
     {
+        $user = $this->findUser($id, withTrashed: true);
         $this->guardAdminTarget($user);
 
         $user->restore();
@@ -279,7 +294,10 @@ class UserController extends Controller
                     'data_scope' => $r->data_scope, 'requires_mfa' => $r->requires_mfa,
                 ]),
             'branchOptions' => Branch::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'departmentOptions' => Department::query()->where('active', true)->orderBy('name')->get(['id', 'name']),
+            // A2.1 — departments operate company-wide; the facilities
+            // pivot narrows which ones a facility's staff can join.
+            'departmentOptions' => Department::query()->forBranch(TenantContext::branchId())
+                ->where('active', true)->orderBy('name')->get(['id', 'name']),
         ];
     }
 }

@@ -55,3 +55,16 @@ export const USER_ROLES = [
     'accountant',
     'radiologist',
 ];
+
+/**
+ * Named tag colours (A4.14 colour_tag → patient banner, master list
+ * badges). Fixed Tailwind classes so they survive the purge.
+ */
+export const TAG_COLOURS = {
+    gray: 'bg-gray-400',
+    blue: 'bg-blue-500',
+    green: 'bg-emerald-500',
+    amber: 'bg-amber-500',
+    red: 'bg-red-500',
+    purple: 'bg-purple-500',
+};
