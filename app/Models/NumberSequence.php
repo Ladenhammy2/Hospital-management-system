@@ -17,6 +17,7 @@ class NumberSequence extends Model
         'MRN' => ['prefix' => 'MRN-', 'pad_length' => 6],
         'APT' => ['prefix' => 'APT-', 'pad_length' => 6],
         'VIS' => ['prefix' => 'VIS-', 'pad_length' => 6],
+        'REF' => ['prefix' => 'REF-', 'pad_length' => 6],
     ];
 
     /**

@@ -396,6 +396,34 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B3.3,view')->name('visits.board');
     Route::get('/visits/board/feed', [\App\Http\Controllers\QueueBoardController::class, 'feed'])
         ->middleware('permission:B3.3,view')->name('visits.board.feed');
+
+    // B3.5 — Visit History (per-patient encounter ledger; read-only,
+    // the ledger read itself is audited)
+    Route::get('/visits/history', [\App\Http\Controllers\VisitHistoryController::class, 'index'])
+        ->middleware('permission:B3.5,view')->name('visits.history');
+    Route::get('/visits/history/search', [\App\Http\Controllers\VisitHistoryController::class, 'patientSearch'])
+        ->middleware('permission:B3.5,view')->name('visits.history.search');
+
+    // B3.6 — Referral In / Out (the tracking registry; the doctor's
+    // letter document itself is B5.10)
+    Route::get('/visits/referrals', [\App\Http\Controllers\ReferralController::class, 'index'])
+        ->middleware('permission:B3.6,view')->name('visits.referrals');
+    Route::get('/visits/referrals/search', [\App\Http\Controllers\ReferralController::class, 'patientSearch'])
+        ->middleware('permission:B3.6,view')->name('visits.referrals.search');
+    Route::get('/visits/referrals/open-visits', [\App\Http\Controllers\ReferralController::class, 'openVisits'])
+        ->middleware('permission:B3.6,view')->name('visits.referrals.open-visits');
+    Route::post('/visits/referrals', [\App\Http\Controllers\ReferralController::class, 'store'])
+        ->middleware('permission:B3.6,create')->name('visits.referrals.store');
+    Route::post('/visits/referrals/{referral}/send', [\App\Http\Controllers\ReferralController::class, 'send'])
+        ->middleware('permission:B3.6,edit')->name('visits.referrals.send');
+    Route::post('/visits/referrals/{referral}/accept', [\App\Http\Controllers\ReferralController::class, 'accept'])
+        ->middleware('permission:B3.6,edit')->name('visits.referrals.accept');
+    Route::post('/visits/referrals/{referral}/reject', [\App\Http\Controllers\ReferralController::class, 'reject'])
+        ->middleware('permission:B3.6,edit')->name('visits.referrals.reject');
+    Route::post('/visits/referrals/{referral}/complete', [\App\Http\Controllers\ReferralController::class, 'complete'])
+        ->middleware('permission:B3.6,edit')->name('visits.referrals.complete');
+    Route::patch('/visits/referrals/{referral}/cancel', [\App\Http\Controllers\ReferralController::class, 'cancel'])
+        ->middleware('permission:B3.6,void')->name('visits.referrals.cancel');
 });
 
 require __DIR__.'/auth.php';

@@ -9,6 +9,7 @@ import {
     Pencil,
     RotateCcw,
     ShieldCheck,
+    Stethoscope,
     Trash2,
     UserRound,
     Users,
@@ -99,6 +100,13 @@ export default function Show({ patient, locationPath, history }) {
                         <Button asChild variant="outline" size="sm">
                             <Link href={url(`patients/${p.id}/card`)}>
                                 <CreditCard className="h-4 w-4" /> ID card
+                            </Link>
+                        </Button>
+                    )}
+                    {can('B3.5.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`visits/history?patient=${p.id}`)}>
+                                <Stethoscope className="h-4 w-4" /> Visits
                             </Link>
                         </Button>
                     )}

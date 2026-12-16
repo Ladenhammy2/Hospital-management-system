@@ -92,6 +92,11 @@ class Patient extends Model
         return $this->hasMany(Visit::class);
     }
 
+    public function referrals()
+    {
+        return $this->hasMany(Referral::class);
+    }
+
     /** Structural references that block soft delete — merge targets,
      *  attached documents, contacts, sponsor links, appointments and
      *  visits; invoices/encounters plug in as they land (D-7). */
@@ -102,7 +107,8 @@ class Patient extends Model
             + $this->contacts()->count()
             + $this->sponsors()->count()
             + Appointment::withoutGlobalScopes()->where('patient_id', $this->id)->count()
-            + Visit::withoutGlobalScopes()->where('patient_id', $this->id)->count();
+            + Visit::withoutGlobalScopes()->where('patient_id', $this->id)->count()
+            + Referral::withoutGlobalScopes()->where('patient_id', $this->id)->count();
     }
 
     public function isInUse(): bool
