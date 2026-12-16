@@ -145,8 +145,10 @@ export default function New({ patient = null, requiredFields, options, locations
     const submit = (e) => {
         e.preventDefault();
         if (editing) {
-            // forceFormData → POST + _method=PUT so the photo can ride along
-            form.put(route('patients.update', patient.id), { forceFormData: true, preserveScroll: true });
+            // PHP only parses multipart bodies for POST — a real PUT with
+            // FormData arrives empty. Spoof PUT via _method instead.
+            form.transform((data) => ({ ...data, _method: 'put' }));
+            form.post(route('patients.update', patient.id), { forceFormData: true, preserveScroll: true });
         } else {
             form.post(route('patients.store'), { forceFormData: true, preserveScroll: true });
         }
@@ -308,6 +310,7 @@ export default function New({ patient = null, requiredFields, options, locations
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         {patient ? (
                             <FormField label="Patient category"
+                                error={form.errors.patient_category_id}
                                 hint="Category changes go through the audited Category history flow">
                                 <div className="flex h-9 items-center justify-between gap-2 rounded-md border border-input bg-muted/40 px-3 text-sm">
                                     <span>{options.patientCategories.find((c) => String(c.id) === String(patient.patient_category_id))?.name ?? '—'}</span>
