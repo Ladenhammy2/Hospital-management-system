@@ -16,6 +16,7 @@ class NumberSequence extends Model
     protected const TYPE_DEFAULTS = [
         'MRN' => ['prefix' => 'MRN-', 'pad_length' => 6],
         'APT' => ['prefix' => 'APT-', 'pad_length' => 6],
+        'VIS' => ['prefix' => 'VIS-', 'pad_length' => 6],
     ];
 
     /**

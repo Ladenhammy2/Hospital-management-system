@@ -340,6 +340,62 @@ Route::middleware('auth')->group(function () {
     // B2.6 — no-show tracking.
     Route::get('/appointments/no-shows', [\App\Http\Controllers\NoShowController::class, 'index'])
         ->middleware('permission:B2.6,view')->name('appointments.no-shows');
+
+    // B3 — queue & visit management.
+    // B3.1 — check-in desk: expected bookings + walk-in + today's arrivals.
+    Route::get('/visits/check-in', [\App\Http\Controllers\VisitCheckInController::class, 'index'])
+        ->middleware('permission:B3.1,view')->name('visits.check-in');
+    Route::get('/visits/check-in/search', [\App\Http\Controllers\AppointmentBookingController::class, 'patientSearch'])
+        ->middleware('permission:B3.1,view')->name('visits.check-in.search');
+    Route::post('/visits/check-in/appointment/{appointment}', [\App\Http\Controllers\VisitCheckInController::class, 'fromAppointment'])
+        ->middleware('permission:B3.1,create')->name('visits.check-in.appointment');
+    Route::post('/visits/check-in/walk-in', [\App\Http\Controllers\VisitCheckInController::class, 'walkIn'])
+        ->middleware('permission:B3.1,create')->name('visits.check-in.walk-in');
+    Route::patch('/visits/{visit}/cancel', [\App\Http\Controllers\VisitCheckInController::class, 'cancel'])
+        ->middleware('permission:B3.1,void')->name('visits.cancel');
+
+    // B3.2 — Token / Queue Management (the queue desk)
+    Route::get('/visits/queue', [\App\Http\Controllers\QueueController::class, 'index'])
+        ->middleware('permission:B3.2,view')->name('visits.queue');
+    Route::post('/visits/queue/call-next', [\App\Http\Controllers\QueueController::class, 'callNext'])
+        ->middleware('permission:B3.2,edit')->name('visits.queue.call-next');
+    Route::post('/visits/queue/tokens/{token}/call', [\App\Http\Controllers\QueueController::class, 'call'])
+        ->middleware('permission:B3.2,edit')->name('visits.queue.call');
+    Route::post('/visits/queue/tokens/{token}/start', [\App\Http\Controllers\QueueController::class, 'start'])
+        ->middleware('permission:B3.2,edit')->name('visits.queue.start');
+    Route::post('/visits/queue/tokens/{token}/no-answer', [\App\Http\Controllers\QueueController::class, 'noAnswer'])
+        ->middleware('permission:B3.2,edit')->name('visits.queue.no-answer');
+    Route::post('/visits/queue/tokens/{token}/recall', [\App\Http\Controllers\QueueController::class, 'recall'])
+        ->middleware('permission:B3.2,edit')->name('visits.queue.recall');
+    Route::post('/visits/queue/tokens/{token}/done', [\App\Http\Controllers\QueueController::class, 'done'])
+        ->middleware('permission:B3.2,edit')->name('visits.queue.done');
+
+    // B3.4 — Triage Queue (the nurse's lane — triage-point tokens only)
+    Route::get('/visits/triage', [\App\Http\Controllers\TriageQueueController::class, 'index'])
+        ->middleware('permission:B3.4,view')->name('visits.triage');
+    Route::post('/visits/triage/call-next', [\App\Http\Controllers\TriageQueueController::class, 'callNext'])
+        ->middleware('permission:B3.4,edit')->name('visits.triage.call-next');
+    Route::post('/visits/triage/tokens/{token}/call', [\App\Http\Controllers\TriageQueueController::class, 'call'])
+        ->middleware('permission:B3.4,edit')->name('visits.triage.call');
+    Route::post('/visits/triage/tokens/{token}/start', [\App\Http\Controllers\TriageQueueController::class, 'start'])
+        ->middleware('permission:B3.4,edit')->name('visits.triage.start');
+    Route::post('/visits/triage/tokens/{token}/no-answer', [\App\Http\Controllers\TriageQueueController::class, 'noAnswer'])
+        ->middleware('permission:B3.4,edit')->name('visits.triage.no-answer');
+    Route::post('/visits/triage/tokens/{token}/recall', [\App\Http\Controllers\TriageQueueController::class, 'recall'])
+        ->middleware('permission:B3.4,edit')->name('visits.triage.recall');
+    Route::post('/visits/triage/tokens/{token}/back-to-waiting', [\App\Http\Controllers\TriageQueueController::class, 'backToWaiting'])
+        ->middleware('permission:B3.4,edit')->name('visits.triage.back-to-waiting');
+    Route::post('/visits/triage/tokens/{token}/send-to-doctor', [\App\Http\Controllers\TriageQueueController::class, 'sendToDoctor'])
+        ->middleware('permission:B3.4,edit')->name('visits.triage.send-to-doctor');
+    Route::patch('/visits/triage/tokens/{token}/left', [\App\Http\Controllers\TriageQueueController::class, 'left'])
+        ->middleware('permission:B3.4,void')->name('visits.triage.left');
+
+    // B3.3 — Queue Display Screen (waiting-room board; token numbers
+    // only — the feed carries no patient data by design)
+    Route::get('/visits/board', [\App\Http\Controllers\QueueBoardController::class, 'index'])
+        ->middleware('permission:B3.3,view')->name('visits.board');
+    Route::get('/visits/board/feed', [\App\Http\Controllers\QueueBoardController::class, 'feed'])
+        ->middleware('permission:B3.3,view')->name('visits.board.feed');
 });
 
 require __DIR__.'/auth.php';

@@ -82,14 +82,23 @@ class AppointmentController extends Controller
         return Appointment::query()->findOrFail($id);
     }
 
-    public function checkIn(Request $request, int $appointment, AppointmentService $service): RedirectResponse
+    /** Check-in now funnels through the visit layer — arriving means
+     *  "booking checked_in + open visit + triage token" (B3.1). */
+    public function checkIn(Request $request, int $appointment, \App\Services\VisitService $service): RedirectResponse
     {
         $a = $this->findAppointment($appointment);
         if ($a->appointment_date->isFuture()) {
             return back()->withErrors(['status' => "Can't check in before the appointment day."]);
         }
 
-        return $this->apply($service, $a, 'checked_in', $request->user());
+        try {
+            $visit = $service->checkInFromAppointment($a, $request->user());
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success',
+            "{$a->appointment_number} checked in — {$visit->visit_number} · triage {$visit->currentToken('triage')?->label()}.");
     }
 
     public function startConsult(Request $request, int $appointment, AppointmentService $service): RedirectResponse

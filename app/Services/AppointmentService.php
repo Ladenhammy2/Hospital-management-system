@@ -321,6 +321,13 @@ class AppointmentService
             };
             $appointment->save();
 
+            // A booking-side move walks its visit along the same path
+            // (B3.1) — the visit's D-9 guards break the mirror loop
+            // when the move came FROM a visit transition.
+            if (in_array($to, ['in_consultation', 'completed', 'cancelled'], true)) {
+                app(VisitService::class)->syncFromAppointment($appointment, $to, $actor, $reason);
+            }
+
             AuditLogger::record('update', $appointment, old: $old,
                 new: ['status' => $to], module: 'appointments',
                 pageKey: $to === 'no_show' ? 'B2.6' : 'B2.3',

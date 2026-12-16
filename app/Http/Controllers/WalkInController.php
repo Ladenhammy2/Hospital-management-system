@@ -59,7 +59,12 @@ class WalkInController extends Controller
             $data['reason'] ?? null,
         );
 
+        // Arrived ⇒ the same funnel: the checked-in booking opens a
+        // visit + triage token (B3.1).
+        $visit = app(\App\Services\VisitService::class)
+            ->checkInFromAppointment($appointment, $request->user(), $data['reason'] ?? null);
+
         return redirect()->route('appointments')
-            ->with('success', "{$appointment->appointment_number} checked in — {$appointment->doctorProfile?->name}.");
+            ->with('success', "{$appointment->appointment_number} checked in — {$visit->visit_number} · triage {$visit->currentToken('triage')?->label()}.");
     }
 }

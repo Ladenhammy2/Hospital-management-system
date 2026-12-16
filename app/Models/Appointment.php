@@ -111,6 +111,13 @@ class Appointment extends Model
         return $this->hasMany(AppointmentReminder::class);
     }
 
+    /** B3.x — the encounter this booking opened at check-in
+     *  (visits.appointment_id is unique — one visit per booking). */
+    public function visit()
+    {
+        return $this->hasOne(Visit::class);
+    }
+
     /** A live booking still occupies its slot on the grid. */
     public function occupiesSlot(): bool
     {
