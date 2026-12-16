@@ -5,6 +5,7 @@ import {
     BellRing,
     CheckCircle2,
     DoorOpen,
+    HeartPulse,
     Hourglass,
     Megaphone,
     PhoneOff,
@@ -267,6 +268,13 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
                         <div className="space-y-3">
                             {inService.map((t) => (
                                 <TokenCard key={t.id} token={t} tone="border-teal-200 bg-teal-50/50">
+                                    {can('B4.1.view') && t.visit_id && (
+                                        <Button size="sm" variant="outline" asChild>
+                                            <Link href={url(`visits/${t.visit_id}/vitals`)}>
+                                                <HeartPulse className="h-4 w-4" /> Vitals
+                                            </Link>
+                                        </Button>
+                                    )}
                                     {can('B3.4.edit') && (
                                         <Button size="sm" onClick={() => {
                                             setSending(t);

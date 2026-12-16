@@ -100,6 +100,8 @@ Route::middleware('auth')->group(function () {
         'patient-categories' => [\App\Http\Controllers\PatientCategoryController::class, 'A4.14'],
         'referral-sources' => [\App\Http\Controllers\ReferralSourceController::class, 'A4.15'],
         'referring-facilities' => [\App\Http\Controllers\ReferrerController::class, 'A4.16'],
+        // A5.9 — vital sign types; clinical masters live under the same shape.
+        'vital-sign-types' => [\App\Http\Controllers\VitalSignTypeController::class, 'A5.9'],
         // B1.8 — sponsor registry rides the shared master shape.
         'sponsors' => [\App\Http\Controllers\SponsorController::class, 'B1.8'],
     ] as $slug => [$controller, $key]) {
@@ -424,6 +426,13 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B3.6,edit')->name('visits.referrals.complete');
     Route::patch('/visits/referrals/{referral}/cancel', [\App\Http\Controllers\ReferralController::class, 'cancel'])
         ->middleware('permission:B3.6,void')->name('visits.referrals.cancel');
+
+    // B4.1 — Vitals Capture (catalog-driven readings on an in-triage
+    // visit; reached from the triage lane's with-the-nurse card)
+    Route::get('/visits/{visit}/vitals', [\App\Http\Controllers\VitalsController::class, 'show'])
+        ->middleware('permission:B4.1,view')->name('visits.vitals');
+    Route::post('/visits/{visit}/vitals', [\App\Http\Controllers\VitalsController::class, 'store'])
+        ->middleware('permission:B4.1,create')->name('visits.vitals.store');
 });
 
 require __DIR__.'/auth.php';
