@@ -28,3 +28,5 @@ Thumbs.db
 
 # Windows reserved device name — Git Bash "> nul" creates a real file
 nul
+# User secrets — MFA recovery codes, must never be committed
+codes
