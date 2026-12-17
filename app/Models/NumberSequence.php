@@ -18,6 +18,8 @@ class NumberSequence extends Model
         'APT' => ['prefix' => 'APT-', 'pad_length' => 6],
         'VIS' => ['prefix' => 'VIS-', 'pad_length' => 6],
         'REF' => ['prefix' => 'REF-', 'pad_length' => 6],
+        'CERT' => ['prefix' => 'CERT-', 'pad_length' => 6],
+        'FUP' => ['prefix' => 'FUP-', 'pad_length' => 6],
     ];
 
     /**

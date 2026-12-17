@@ -1,5 +1,5 @@
 import { usePage, useForm, Link } from '@inertiajs/react';
-import { ArrowLeft, HeartPulse, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, HeartPulse, NotebookPen, Syringe, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { VisitStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
@@ -69,11 +69,35 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                 { label: 'Vitals' },
             ]}
             actions={
-                <Button asChild variant="outline" size="sm">
-                    <Link href={url('visits/triage')}>
-                        <ArrowLeft className="h-4 w-4" /> Triage lane
-                    </Link>
-                </Button>
+                <div className="flex gap-2">
+                    {can('B4.3.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`visits/${visit.id}/notes`)}>
+                                <NotebookPen className="h-4 w-4" /> Notes
+                            </Link>
+                        </Button>
+                    )}
+                    {can('B4.4.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`visits/${visit.id}/procedures`)}>
+                                <Syringe className="h-4 w-4" /> Procedures
+                            </Link>
+                        </Button>
+                    )}
+                    {visit.status === 'in_consultation' ? (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`visits/${visit.id}/consult`)}>
+                                <ArrowLeft className="h-4 w-4" /> Back to chart
+                            </Link>
+                        </Button>
+                    ) : (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url('visits/triage')}>
+                                <ArrowLeft className="h-4 w-4" /> Triage lane
+                            </Link>
+                        </Button>
+                    )}
+                </div>
             }
         >
             {flash?.success && (
@@ -105,8 +129,8 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
 
                         {!visit.can_record ? (
                             <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                                Vitals are recorded while the patient is in triage — this visit is{' '}
-                                {visit.status.replace('_', ' ')}.
+                                Vitals are recorded while the patient is in triage or consultation —
+                                this visit is {visit.status.replace('_', ' ')}.
                             </p>
                         ) : !can('B4.1.create') ? (
                             <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">

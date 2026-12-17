@@ -10,6 +10,7 @@ import {
     Ticket,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { PriorityBadge } from '@/src/components/scheduling';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
@@ -43,9 +44,12 @@ function TokenCard({ token, tone, children }) {
         <div className={cn('rounded-lg border p-4', tone)}>
             <div className="flex items-start justify-between gap-2">
                 <span className="font-mono text-xl font-bold">{token.label}</span>
-                <Badge variant={TYPE_VARIANTS[token.visit_type] ?? 'outline'} className="text-[10px]">
-                    {String(token.visit_type ?? '').replace('_', ' ')}
-                </Badge>
+                <span className="flex gap-1">
+                    <PriorityBadge priority={token.priority} className="text-[10px]" />
+                    <Badge variant={TYPE_VARIANTS[token.visit_type] ?? 'outline'} className="text-[10px]">
+                        {String(token.visit_type ?? '').replace('_', ' ')}
+                    </Badge>
+                </span>
             </div>
             <div className="mt-1 text-sm font-medium">{token.patient?.name ?? '—'}</div>
             <div className="text-xs text-muted-foreground">
@@ -108,6 +112,11 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                     {String(getValue() ?? '').replace('_', ' ')}
                 </Badge>
             ),
+        },
+        {
+            accessorKey: 'priority',
+            header: 'Priority',
+            cell: ({ getValue }) => getValue() ? <PriorityBadge priority={getValue()} /> : '—',
         },
         { accessorKey: 'doctor', header: 'Doctor', cell: ({ getValue }) => getValue() ?? '—' },
         {

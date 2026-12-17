@@ -34,12 +34,13 @@ class TriageQueueController extends Controller
             ->whereDate('queue_date', now()->toDateString())
             ->where('service_point', self::POINT)
             ->with([
-                'visit:id,visit_number,patient_id,doctor_profile_id,visit_type,status,arrived_at,check_in_notes',
+                'visit:id,visit_number,patient_id,doctor_profile_id,visit_type,status,arrived_at,check_in_notes,priority,priority_note',
                 'visit.patient:id,mrn,first_name,middle_name,last_name,dob,gender_id',
                 'visit.patient.gender:id,name',
                 'visit.doctorProfile:id,name',
             ])
-            ->orderBy('token_number')
+            // B4.2 — clinical order: emergencies surface first.
+            ->orderByVisitPriority()
             ->get();
 
         $row = fn (QueueToken $t) => [
@@ -55,6 +56,8 @@ class TriageQueueController extends Controller
             'visit_number' => $t->visit?->visit_number,
             'visit_type' => $t->visit?->visit_type,
             'visit_status' => $t->visit?->status,
+            'priority' => $t->visit?->priority,
+            'priority_note' => $t->visit?->priority_note,
             'complaint' => $t->visit?->check_in_notes,
             'doctor_profile_id' => $t->visit?->doctor_profile_id,
             'patient' => $t->visit?->patient ? [
@@ -171,6 +174,29 @@ class TriageQueueController extends Controller
 
         return back()->with('success',
             "{$t->label()} sent to the doctor's queue".($next ? " — {$next->label()}" : '').'.');
+    }
+
+    /** B4.2 — the nurse's priority call: emergency / urgent /
+     *  routine + the clinical reason. Allowed while the visit sits
+     *  in the triage zone; it reorders the queue, it never gates a
+     *  move (D-9 owns status flow). */
+    public function assess(Request $request, int $visit, VisitService $service): RedirectResponse
+    {
+        $v = Visit::findOrFail($visit);
+
+        $data = $request->validate([
+            'priority' => ['required', Rule::in(Visit::PRIORITIES)],
+            'priority_note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $service->assessPriority($v, $request->user(),
+                $data['priority'], $data['priority_note'] ?? null);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success', "{$v->visit_number} — {$data['priority']} priority.");
     }
 
     /** Patient left before/while triaged — cancel the visit

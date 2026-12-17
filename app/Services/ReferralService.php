@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Encounter;
 use App\Models\NumberSequence;
 use App\Models\Referral;
 use App\Models\User;
@@ -14,26 +15,38 @@ use Illuminate\Validation\ValidationException;
  *  row written inside the same transaction (U-2). */
 class ReferralService
 {
-    public function create(User $actor, array $data): Referral
+    public function create(User $actor, array $data, string $pageKey = 'B3.6', string $module = 'visits'): Referral
     {
-        return DB::transaction(function () use ($actor, $data) {
+        // K-4 — an encounter-anchored letter can only be drafted on a
+        // live encounter (D-7/D-9). The B3.6 registry path carries no
+        // encounter_id and skips this guard.
+        if (! empty($data['encounter_id'])
+            && ! Encounter::find($data['encounter_id'])?->isOpen()) {
+            throw ValidationException::withMessages([
+                'referral' => "The encounter is closed — the letter can't be drafted.",
+            ]);
+        }
+
+        return DB::transaction(function () use ($actor, $data, $pageKey, $module) {
             $referral = Referral::create([
                 'referral_number' => NumberSequence::next($actor->company_id, 'REF'),
                 'status' => 'draft',
                 'direction' => $data['direction'],
                 'patient_id' => $data['patient_id'],
                 'visit_id' => $data['visit_id'] ?? null,
+                'encounter_id' => $data['encounter_id'] ?? null,
                 'referrer_id' => $data['referrer_id'] ?? null,
                 'facility_name' => $data['facility_name'] ?? null,
                 'specialty_id' => $data['specialty_id'] ?? null,
                 'urgency' => $data['urgency'] ?? 'routine',
-                'reason' => $data['reason'],
+                'reason' => $data['reason'] ?? null,
+                'referral_reason_id' => $data['referral_reason_id'] ?? null,
                 'clinical_summary' => $data['clinical_summary'] ?? null,
             ]);
 
             AuditLogger::record('create', $referral,
                 new: $this->audited($referral),
-                module: 'visits', pageKey: 'B3.6',
+                module: $module, pageKey: $pageKey,
                 reason: "Referral {$data['direction']} created");
 
             return $referral;
@@ -41,7 +54,8 @@ class ReferralService
     }
 
     /** D-9 — the only way a referral status changes. */
-    public function transition(Referral $referral, string $to, User $actor, ?string $reason = null): Referral
+    public function transition(Referral $referral, string $to, User $actor, ?string $reason = null,
+        string $pageKey = 'B3.6', string $module = 'visits'): Referral
     {
         if (! $referral->canTransitionTo($to)) {
             throw ValidationException::withMessages([
@@ -49,7 +63,16 @@ class ReferralService
             ]);
         }
 
-        return DB::transaction(function () use ($referral, $to, $actor, $reason) {
+        // Issuing an encounter-linked letter freezes dx — the
+        // encounter must still be live when it goes out (K-4).
+        if ($to === 'sent' && $referral->encounter_id
+            && ! $referral->encounter?->isOpen()) {
+            throw ValidationException::withMessages([
+                'referral' => 'The encounter is closed — the letter can no longer be issued.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($referral, $to, $actor, $reason, $pageKey, $module) {
             $old = ['status' => $referral->status];
 
             $referral->status = $to;
@@ -74,7 +97,7 @@ class ReferralService
             AuditLogger::record('update', $referral,
                 old: $old,
                 new: ['status' => $to, 'reason' => $reason],
-                module: 'visits', pageKey: 'B3.6',
+                module: $module, pageKey: $pageKey,
                 reason: "Referral {$referral->referral_number} → {$to}");
 
             return $referral->fresh();

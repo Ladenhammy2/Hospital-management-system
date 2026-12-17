@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -39,6 +40,18 @@ class VitalSignType extends Model
     public function facilities(): BelongsToMany
     {
         return $this->belongsToMany(Branch::class, 'vital_sign_type_branch')->withTimestamps();
+    }
+
+    /** Dropdown/capture feeds: unrestricted rows + rows granted to
+     *  the facility — the standard master forBranch contract (S-7). */
+    public function scopeForBranch(Builder $query, ?int $branchId): Builder
+    {
+        return $query->where(fn (Builder $q) => $q
+            ->whereDoesntHave('facilities')
+            ->when($branchId, fn (Builder $s) => $s->orWhereHas(
+                'facilities', fn (Builder $f) => $f->where('branches.id', $branchId)
+            ))
+        );
     }
 
     public function values(): HasMany

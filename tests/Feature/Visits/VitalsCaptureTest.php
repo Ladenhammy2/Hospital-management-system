@@ -181,6 +181,31 @@ class VitalsCaptureTest extends TestCase
         $this->assertSame(0, VitalReading::count());
     }
 
+    public function test_record_allowed_during_consultation(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view', 'create']);
+        $visit = $this->inTriageVisit($user);
+        $service = app(VisitService::class);
+
+        // Drive the visit through triage → consultation.
+        $service->complete($visit->currentToken('triage')->fresh(), $user);
+        $ct = $visit->fresh()->currentToken('consultation');
+        $service->call($ct, $user);
+        $service->start($ct->fresh(), $user);
+        $visit->refresh();
+        $this->assertEquals('in_consultation', $visit->status);
+
+        $type = $this->type($user, 'number', ['name' => 'Pulse', 'unit' => 'bpm']);
+
+        $this->actingAs($user)->post("/visits/{$visit->id}/vitals", [
+            'readings' => [['type_id' => $type->id, 'value' => '88']],
+            'note' => 're-checked during consult',
+        ])->assertRedirect();
+
+        $this->assertSame(1, VitalReading::count());
+    }
+
     public function test_record_requires_at_least_one_filled_vital(): void
     {
         $user = $this->makeUser();
@@ -266,6 +291,32 @@ class VitalsCaptureTest extends TestCase
         $this->actingAs($user)->post("/visits/{$visit->id}/vitals", [
             'readings' => [['type_id' => $type->id, 'value' => '72']],
         ])->assertSessionHasErrors(['readings']); // filtered as empty → "record at least one"
+    }
+
+    public function test_facility_restricted_type_is_off_grid_and_rejected(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view', 'create']);
+        $visit = $this->inTriageVisit($user);
+
+        // Type granted ONLY to a different branch of the same company.
+        $otherBranch = Branch::factory()->create(['company_id' => $user->company_id]);
+        $restricted = $this->type($user);
+        $restricted->facilities()->attach($otherBranch->id);
+
+        $open = $this->type($user); // unrestricted — available everywhere
+
+        $this->actingAs($user)->get("/visits/{$visit->id}/vitals")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('types', 1)
+                ->where('types.0.id', $open->id));
+
+        $this->actingAs($user)->post("/visits/{$visit->id}/vitals", [
+            'readings' => [['type_id' => $restricted->id, 'value' => '72']],
+        ])->assertSessionHasErrors(['readings']);
+
+        $this->assertSame(0, VitalReading::count());
     }
 
     public function test_master_page_renders_and_creates_type(): void

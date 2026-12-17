@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Auth;
 #[Fillable([
     'visit_number', 'patient_id', 'appointment_id', 'doctor_profile_id',
     'visit_type', 'status', 'check_in_notes', 'triage_notes', 'open_key',
+    'priority', 'priority_note', 'priority_set_by', 'priority_set_at',
     'arrived_at', 'completed_at', 'cancelled_at', 'cancelled_by',
     'cancellation_reason',
 ])]
@@ -53,12 +54,26 @@ class Visit extends Model
 
     public const OPEN = ['waiting_triage', 'in_triage', 'waiting_doctor', 'in_consultation'];
 
+    /** B4.2 — triage priority values. NULL priority = not yet
+     *  assessed; the rank map drives clinical queue ordering. */
+    public const PRIORITIES = ['routine', 'urgent', 'emergency'];
+
+    public const PRIORITY_RANK = ['emergency' => 3, 'urgent' => 2, 'routine' => 1];
+
+    /** CASE-when SQL fragment ranking priority for ORDER BY —
+     *  higher = seen sooner; unassessed (NULL) sorts last. Used
+     *  inside a correlated subquery where `visits` is the target. */
+    public const PRIORITY_ORDER_SQL = "CASE visits.priority "
+        ."WHEN 'emergency' THEN 3 WHEN 'urgent' THEN 2 "
+        ."WHEN 'routine' THEN 1 ELSE 0 END";
+
     protected function casts(): array
     {
         return [
             'arrived_at' => 'datetime',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'priority_set_at' => 'datetime',
         ];
     }
 
@@ -91,6 +106,42 @@ class Visit extends Model
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function prioritySetBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'priority_set_by');
+    }
+
+    public function vitalReadings(): HasMany
+    {
+        return $this->hasMany(VitalReading::class);
+    }
+
+    public function nursingNotes(): HasMany
+    {
+        return $this->hasMany(NursingNote::class);
+    }
+
+    public function nursingProcedures(): HasMany
+    {
+        return $this->hasMany(NursingProcedure::class);
+    }
+
+    public function nursingTasks(): HasMany
+    {
+        return $this->hasMany(NursingTask::class);
+    }
+
+    public function encounters(): HasMany
+    {
+        return $this->hasMany(Encounter::class);
+    }
+
+    /** The live encounter — the one the consultation writes into. */
+    public function currentEncounter(): ?Encounter
+    {
+        return $this->encounters()->whereNull('ended_at')->latest('id')->first();
     }
 
     public function isOpen(): bool

@@ -8,6 +8,7 @@ import {
     History,
     Pencil,
     RotateCcw,
+    ShieldAlert,
     ShieldCheck,
     Stethoscope,
     Trash2,
@@ -107,6 +108,13 @@ export default function Show({ patient, locationPath, history }) {
                         <Button asChild variant="outline" size="sm">
                             <Link href={url(`visits/history?patient=${p.id}`)}>
                                 <Stethoscope className="h-4 w-4" /> Visits
+                            </Link>
+                        </Button>
+                    )}
+                    {can('B5.5.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`patients/${p.id}/allergies`)}>
+                                <ShieldAlert className="h-4 w-4" /> Allergies
                             </Link>
                         </Button>
                     )}

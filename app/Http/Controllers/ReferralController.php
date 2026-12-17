@@ -192,6 +192,9 @@ class ReferralController extends Controller
     {
         $patient = Patient::findOrFail((int) $request->query('patient'));
 
+        AuditLogger::record('view', $patient, module: 'visits', pageKey: 'B3.6',
+            reason: "Referral open-visits feed read for {$patient->mrn}");
+
         $rows = Visit::query()
             ->where('patient_id', $patient->id)
             ->whereIn('status', ['waiting_triage', 'in_triage', 'waiting_doctor', 'in_consultation'])

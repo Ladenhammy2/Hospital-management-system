@@ -47,7 +47,9 @@ class QueueBoardController extends Controller
             ->whereDate('queue_date', now()->toDateString())
             ->whereIn('service_point', array_keys(VisitService::SERVICE_FLOW))
             ->whereIn('status', ['waiting', 'called', 'in_service'])
-            ->get(['service_point', 'token_number', 'status', 'called_at', 'started_at']);
+            // B4.2 — up-next mirrors the clinical call order.
+            ->orderByVisitPriority()
+            ->get(['queue_tokens.service_point', 'token_number', 'status', 'called_at', 'started_at']);
 
         $points = [];
         foreach (VisitService::SERVICE_FLOW as $key => $flow) {
@@ -63,9 +65,10 @@ class QueueBoardController extends Controller
                 'called' => $mine->where('status', 'called')
                     ->sortByDesc('called_at')->values()
                     ->map(fn (QueueToken $t) => $t->label())->all(),
-                // The waiting line — first six so the board stays readable.
+                // The waiting line — first six, in the order the desk
+                // will actually call them (priority, then token).
                 'up_next' => $mine->where('status', 'waiting')
-                    ->sortBy('token_number')->take(6)->values()
+                    ->take(6)->values()
                     ->map(fn (QueueToken $t) => $t->label())->all(),
                 'waiting_count' => $mine->where('status', 'waiting')->count(),
             ];

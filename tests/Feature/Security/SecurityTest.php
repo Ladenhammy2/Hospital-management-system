@@ -301,4 +301,48 @@ class SecurityTest extends TestCase
 
         $this->assertTrue($user->refresh()->mfaEnabled());
     }
+
+    public function test_recovery_codes_regenerate_requires_password_and_replaces_set(): void
+    {
+        $user = $this->makeUser(['password' => 'Str0ng!Passw0rd']);
+        $user->forceFill([
+            'mfa_secret' => Totp::generateSecret(),
+            'mfa_enabled_at' => now(),
+            'mfa_recovery_codes' => [password_hash('OLD01-OLD01', PASSWORD_BCRYPT)],
+        ])->save();
+
+        // Wrong password → refused, set untouched.
+        $this->actingAs($user)->post('/security/mfa/recovery-codes', [
+            'current_password' => 'wrong-password',
+        ])->assertSessionHasErrors(['current_password']);
+
+        $this->assertCount(1, $user->refresh()->mfa_recovery_codes);
+
+        // Right password → a fresh full set replaces the old hashes.
+        $this->actingAs($user)->post('/security/mfa/recovery-codes', [
+            'current_password' => 'Str0ng!Passw0rd',
+        ])->assertRedirect(route('mfa.setup'));
+
+        $new = $user->refresh()->mfa_recovery_codes;
+        $this->assertCount(8, $new);
+        $this->assertFalse(password_verify('OLD01-OLD01', $new[0]));
+
+        // Old code no longer unlocks; a new flashed one does.
+        $flashed = session('mfa.recovery_codes');
+        $this->assertCount(8, $flashed);
+        $this->assertTrue(password_verify($flashed[0], $new[0]));
+
+        $this->assertDatabaseHas('audit_entries', [
+            'action' => 'update', 'page_key' => 'mfa.setup',
+        ]);
+    }
+
+    public function test_regenerate_blocked_when_mfa_disabled(): void
+    {
+        $user = $this->makeUser(['password' => 'Str0ng!Passw0rd']);
+
+        $this->actingAs($user)->post('/security/mfa/recovery-codes', [
+            'current_password' => 'Str0ng!Passw0rd',
+        ])->assertForbidden();
+    }
 }

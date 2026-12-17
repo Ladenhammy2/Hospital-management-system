@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToBranch;
+use App\Models\Concerns\BelongsToCompany;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
+
+/** B5.8 — one study on a requisition. Status is the radiology
+ *  pipeline: ordered → scheduled → performed → reported → approved |
+ *  cancelled — the doctor writes ordered/cancelled, B7 owns the rest.
+ *  `side` sharpens the region (left/right/bilateral); the stamped
+ *  safety flags tell the radiographer what to check first. */
+#[Fillable(['imaging_order_id', 'imaging_test_id', 'side', 'status', 'contrast_flag', 'pregnancy_flag', 'diagnosis_id', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
+class ImagingOrderItem extends Model
+{
+    use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
+
+    public const STATUSES = ['ordered', 'scheduled', 'performed', 'reported', 'approved', 'cancelled'];
+
+    public const SIDES = ['left', 'right', 'bilateral'];
+
+    protected function casts(): array
+    {
+        return [
+            'contrast_flag' => 'boolean',
+            'pregnancy_flag' => 'boolean',
+            'cancelled_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(fn (ImagingOrderItem $m) => $m->created_by ??= Auth::id());
+        static::updating(fn (ImagingOrderItem $m) => $m->updated_by = Auth::id());
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(ImagingOrder::class, 'imaging_order_id');
+    }
+
+    public function test(): BelongsTo
+    {
+        return $this->belongsTo(ImagingTest::class, 'imaging_test_id');
+    }
+
+    public function diagnosis(): BelongsTo
+    {
+        return $this->belongsTo(Diagnosis::class);
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function isOrdered(): bool
+    {
+        return $this->status === 'ordered';
+    }
+}

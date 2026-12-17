@@ -97,6 +97,36 @@ class Patient extends Model
         return $this->hasMany(Referral::class);
     }
 
+    /** B5.5 — the permanent safety lists. */
+    public function allergies()
+    {
+        return $this->hasMany(PatientAllergy::class);
+    }
+
+    public function activeAllergies()
+    {
+        return $this->allergies()->active();
+    }
+
+    /** Just the drug category — B5.6's C-2 check reads this. */
+    public function activeDrugAllergies()
+    {
+        return $this->activeAllergies()
+            ->where(fn ($q) => $q
+                ->whereHas('allergen', fn ($a) => $a->where('category', 'drug'))
+                ->orWhereNotNull('other_allergen'));
+    }
+
+    public function conditions()
+    {
+        return $this->hasMany(PatientCondition::class);
+    }
+
+    public function currentConditions()
+    {
+        return $this->conditions()->current();
+    }
+
     /** Structural references that block soft delete — merge targets,
      *  attached documents, contacts, sponsor links, appointments and
      *  visits; invoices/encounters plug in as they land (D-7). */

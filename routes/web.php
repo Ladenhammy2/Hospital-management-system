@@ -102,6 +102,30 @@ Route::middleware('auth')->group(function () {
         'referring-facilities' => [\App\Http\Controllers\ReferrerController::class, 'A4.16'],
         // A5.9 — vital sign types; clinical masters live under the same shape.
         'vital-sign-types' => [\App\Http\Controllers\VitalSignTypeController::class, 'A5.9'],
+        // A5.5 — ICD diagnosis catalogue; B5.4 records against it.
+        'diagnosis-codes' => [\App\Http\Controllers\DiagnosisCodeController::class, 'A5.5'],
+        // A5.7/A5.8 — the allergy catalogues the B5.5 list records against.
+        'allergens' => [\App\Http\Controllers\AllergenController::class, 'A5.7'],
+        'reaction-severities' => [\App\Http\Controllers\ReactionSeverityController::class, 'A5.8'],
+        // A8.x — the prescribing vocabularies + the drug catalogue B5.6 uses.
+        'drugs' => [\App\Http\Controllers\DrugController::class, 'A8.3'],
+        'dosage-forms' => [\App\Http\Controllers\DosageFormController::class, 'A8.6'],
+        'administration-routes' => [\App\Http\Controllers\AdministrationRouteController::class, 'A8.7'],
+        'frequencies' => [\App\Http\Controllers\FrequencyController::class, 'A8.9'],
+        // A6.x — the lab catalogue B5.7 orders against.
+        'lab-sections' => [\App\Http\Controllers\LabSectionController::class, 'A6.2'],
+        'specimen-types' => [\App\Http\Controllers\SpecimenTypeController::class, 'A6.7'],
+        'lab-tests' => [\App\Http\Controllers\LabTestController::class, 'A6.1'],
+        // A7.x — the imaging catalogue B5.8 orders against.
+        'imaging-modalities' => [\App\Http\Controllers\ImagingModalityController::class, 'A7.1'],
+        'body-regions' => [\App\Http\Controllers\BodyRegionController::class, 'A7.3'],
+        'imaging-tests' => [\App\Http\Controllers\ImagingTestController::class, 'A7.2'],
+        // A5.6 — the procedure catalogue B5.9 orders against.
+        'procedure-catalogue' => [\App\Http\Controllers\ProcedureCatalogueController::class, 'A5.6'],
+        // A5.14 — the referral reason vocabulary B5.10 links.
+        'referral-reasons' => [\App\Http\Controllers\ReferralReasonController::class, 'A5.14'],
+        // A5.17 — certificate boilerplate B5.11 issues from.
+        'certificate-templates' => [\App\Http\Controllers\CertificateTemplateController::class, 'A5.17'],
         // B1.8 — sponsor registry rides the shared master shape.
         'sponsors' => [\App\Http\Controllers\SponsorController::class, 'B1.8'],
     ] as $slug => [$controller, $key]) {
@@ -226,6 +250,15 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B1.1,view')->name('patients.create');
     Route::post('/patients', [\App\Http\Controllers\PatientController::class, 'store'])
         ->middleware('permission:B1.1,create')->name('patients.store');
+
+    // B5.13 — Patient Timeline / Longitudinal Record (read-only
+    // clinical stream across every encounter; the read is audited).
+    // Registered before /patients/{patient} — `timeline` is not an id.
+    Route::get('/patients/timeline', [\App\Http\Controllers\PatientTimelineController::class, 'index'])
+        ->middleware('permission:B5.13,view')->name('patients.timeline');
+    Route::get('/patients/timeline/search', [\App\Http\Controllers\PatientTimelineController::class, 'patientSearch'])
+        ->middleware('permission:B5.13,view')->name('patients.timeline.search');
+
     // B1.7 — photo + documents: gated private-file serving, upload,
     // download and soft-delete.
     Route::get('/patients/{patient}/photo', [\App\Http\Controllers\PatientDocumentController::class, 'photo'])
@@ -391,6 +424,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B3.4,edit')->name('visits.triage.send-to-doctor');
     Route::patch('/visits/triage/tokens/{token}/left', [\App\Http\Controllers\TriageQueueController::class, 'left'])
         ->middleware('permission:B3.4,void')->name('visits.triage.left');
+    // B4.2 — triage priority assessment (reorders the queue;
+    // assessable while the visit sits in the triage zone)
+    Route::post('/visits/triage/visits/{visit}/priority', [\App\Http\Controllers\TriageQueueController::class, 'assess'])
+        ->middleware('permission:B4.2,edit')->name('visits.triage.assess');
 
     // B3.3 — Queue Display Screen (waiting-room board; token numbers
     // only — the feed carries no patient data by design)
@@ -433,6 +470,160 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B4.1,view')->name('visits.vitals');
     Route::post('/visits/{visit}/vitals', [\App\Http\Controllers\VitalsController::class, 'store'])
         ->middleware('permission:B4.1,create')->name('visits.vitals.store');
+
+    // B4.3 — Nursing Notes (append-only narrative on an open visit)
+    Route::get('/visits/{visit}/notes', [\App\Http\Controllers\NursingNoteController::class, 'show'])
+        ->middleware('permission:B4.3,view')->name('visits.notes');
+    Route::post('/visits/{visit}/notes', [\App\Http\Controllers\NursingNoteController::class, 'store'])
+        ->middleware('permission:B4.3,create')->name('visits.notes.store');
+
+    // B4.4 — Injection / Dressing / Procedure Room Records
+    Route::get('/visits/{visit}/procedures', [\App\Http\Controllers\NursingProcedureController::class, 'show'])
+        ->middleware('permission:B4.4,view')->name('visits.procedures');
+    Route::post('/visits/{visit}/procedures', [\App\Http\Controllers\NursingProcedureController::class, 'store'])
+        ->middleware('permission:B4.4,create')->name('visits.procedures.store');
+
+    // B4.5 — Nursing Task List (cross-visit board)
+    Route::get('/visits/nursing-tasks', [\App\Http\Controllers\NursingTaskController::class, 'index'])
+        ->middleware('permission:B4.5,view')->name('visits.nursing-tasks');
+    Route::get('/visits/nursing-tasks/open-visits', [\App\Http\Controllers\NursingTaskController::class, 'openVisits'])
+        ->middleware('permission:B4.5,view')->name('visits.nursing-tasks.open-visits');
+    Route::post('/visits/nursing-tasks', [\App\Http\Controllers\NursingTaskController::class, 'store'])
+        ->middleware('permission:B4.5,create')->name('visits.nursing-tasks.store');
+    Route::post('/visits/nursing-tasks/{task}/complete', [\App\Http\Controllers\NursingTaskController::class, 'complete'])
+        ->middleware('permission:B4.5,edit')->name('visits.nursing-tasks.complete');
+    Route::post('/visits/nursing-tasks/{task}/skip', [\App\Http\Controllers\NursingTaskController::class, 'skip'])
+        ->middleware('permission:B4.5,edit')->name('visits.nursing-tasks.skip');
+
+    // B5.1 — Doctor Worklist (the consultation-point lane; one
+    // Start runs call → in_service → in_consultation + opens the
+    // encounter — D-2)
+    Route::get('/consultations', [\App\Http\Controllers\ConsultationWorklistController::class, 'index'])
+        ->middleware('permission:B5.1,view')->name('consultations');
+    Route::post('/consultations/tokens/{token}/start', [\App\Http\Controllers\ConsultationWorklistController::class, 'start'])
+        ->middleware('permission:B5.1,edit')->name('consultations.start');
+
+    // B5.2 — Consultation chart (patient banner + the full B4
+    // context rail; the workspace B5.3+ docks into)
+    Route::get('/visits/{visit}/consult', [\App\Http\Controllers\ConsultationController::class, 'show'])
+        ->middleware('permission:B5.2,view')->name('visits.consult');
+    Route::post('/visits/{visit}/consult/finish', [\App\Http\Controllers\ConsultationController::class, 'finish'])
+        ->middleware('permission:B5.2,edit')->name('visits.consult.finish');
+
+    // B5.3 — SOAP clinical notes on the encounter. draft → final on
+    // sign-off; final is immutable (C-5), corrections are addenda.
+    Route::post('/visits/{visit}/consult/notes', [\App\Http\Controllers\ConsultationNoteController::class, 'store'])
+        ->middleware('permission:B5.3,create')->name('visits.consult.notes.store');
+    Route::put('/visits/{visit}/consult/notes/{note}', [\App\Http\Controllers\ConsultationNoteController::class, 'update'])
+        ->middleware('permission:B5.3,edit')->name('visits.consult.notes.update');
+    Route::post('/visits/{visit}/consult/notes/{note}/sign', [\App\Http\Controllers\ConsultationNoteController::class, 'sign'])
+        ->middleware('permission:B5.3,edit')->name('visits.consult.notes.sign');
+    Route::post('/visits/{visit}/consult/notes/{note}/addenda', [\App\Http\Controllers\ConsultationNoteController::class, 'addendum'])
+        ->middleware('permission:B5.3,create')->name('visits.consult.notes.addenda.store');
+
+    // B5.4 — Diagnosis Entry: ICD catalogue feed + the working list
+    // (primary/provisional/differential; withdraw, never delete — D-7)
+    Route::get('/diagnosis-codes/search', [\App\Http\Controllers\DiagnosisController::class, 'search'])
+        ->middleware('permission:B5.4,view')->name('diagnosis-codes.search');
+    Route::post('/visits/{visit}/consult/diagnoses', [\App\Http\Controllers\DiagnosisController::class, 'store'])
+        ->middleware('permission:B5.4,create')->name('visits.consult.diagnoses.store');
+    Route::put('/visits/{visit}/consult/diagnoses/{diagnosis}', [\App\Http\Controllers\DiagnosisController::class, 'update'])
+        ->middleware('permission:B5.4,edit')->name('visits.consult.diagnoses.update');
+    Route::post('/visits/{visit}/consult/diagnoses/{diagnosis}/withdraw', [\App\Http\Controllers\DiagnosisController::class, 'withdraw'])
+        ->middleware('permission:B5.4,edit')->name('visits.consult.diagnoses.withdraw');
+
+    // B5.6 — Prescription Entry: drug feed + structured-dose items +
+    // sign (C-2 override gate) / cancel / the printable Rx.
+    Route::get('/drugs/search', [\App\Http\Controllers\PrescriptionController::class, 'searchDrugs'])
+        ->middleware('permission:B5.6,view')->name('drugs.search');
+    Route::post('/visits/{visit}/consult/prescriptions/items', [\App\Http\Controllers\PrescriptionController::class, 'storeItem'])
+        ->middleware('permission:B5.6,create')->name('visits.consult.prescriptions.items.store');
+    Route::delete('/visits/{visit}/consult/prescriptions/items/{item}', [\App\Http\Controllers\PrescriptionController::class, 'removeItem'])
+        ->middleware('permission:B5.6,edit')->name('visits.consult.prescriptions.items.remove');
+    Route::post('/visits/{visit}/consult/prescriptions/{prescription}/sign', [\App\Http\Controllers\PrescriptionController::class, 'sign'])
+        ->middleware('permission:B5.6,edit')->name('visits.consult.prescriptions.sign');
+    Route::post('/visits/{visit}/consult/prescriptions/{prescription}/cancel', [\App\Http\Controllers\PrescriptionController::class, 'cancel'])
+        ->middleware('permission:B5.6,edit')->name('visits.consult.prescriptions.cancel');
+    Route::get('/prescriptions/{prescription}/print', [\App\Http\Controllers\PrescriptionController::class, 'print'])
+        ->middleware('permission:B5.6,view')->name('prescriptions.print');
+
+    // B5.7 — Lab Order Entry: test feed + requisition create / item
+    // withdraw / order cancel. B6 owns the lab-side pipeline.
+    Route::get('/lab-tests/search', [\App\Http\Controllers\LabOrderController::class, 'searchTests'])
+        ->middleware('permission:B5.7,view')->name('lab-tests.search');
+    Route::post('/visits/{visit}/consult/lab-orders', [\App\Http\Controllers\LabOrderController::class, 'store'])
+        ->middleware('permission:B5.7,create')->name('visits.consult.lab-orders.store');
+    Route::post('/visits/{visit}/consult/lab-orders/items/{item}/cancel', [\App\Http\Controllers\LabOrderController::class, 'cancelItem'])
+        ->middleware('permission:B5.7,edit')->name('visits.consult.lab-orders.items.cancel');
+    Route::post('/visits/{visit}/consult/lab-orders/{order}/cancel', [\App\Http\Controllers\LabOrderController::class, 'cancel'])
+        ->middleware('permission:B5.7,edit')->name('visits.consult.lab-orders.cancel');
+
+    // B5.8 — Imaging Order Entry: study feed + requisition create /
+    // item withdraw / order cancel. B7 owns the radiology pipeline.
+    Route::get('/imaging-tests/search', [\App\Http\Controllers\ImagingOrderController::class, 'searchTests'])
+        ->middleware('permission:B5.8,view')->name('imaging-tests.search');
+    Route::post('/visits/{visit}/consult/imaging-orders', [\App\Http\Controllers\ImagingOrderController::class, 'store'])
+        ->middleware('permission:B5.8,create')->name('visits.consult.imaging-orders.store');
+    Route::post('/visits/{visit}/consult/imaging-orders/items/{item}/cancel', [\App\Http\Controllers\ImagingOrderController::class, 'cancelItem'])
+        ->middleware('permission:B5.8,edit')->name('visits.consult.imaging-orders.items.cancel');
+    Route::post('/visits/{visit}/consult/imaging-orders/{order}/cancel', [\App\Http\Controllers\ImagingOrderController::class, 'cancel'])
+        ->middleware('permission:B5.8,edit')->name('visits.consult.imaging-orders.cancel');
+
+    // B5.9 — Procedure Order Entry: catalogue feed + requisition
+    // create / item withdraw / order cancel. The procedure room owns
+    // the fulfilment pipeline (scheduled → in_progress → done).
+    Route::get('/procedures/search', [\App\Http\Controllers\ProcedureOrderController::class, 'searchProcedures'])
+        ->middleware('permission:B5.9,view')->name('procedures.search');
+    Route::post('/visits/{visit}/consult/procedure-orders', [\App\Http\Controllers\ProcedureOrderController::class, 'store'])
+        ->middleware('permission:B5.9,create')->name('visits.consult.procedure-orders.store');
+    Route::post('/visits/{visit}/consult/procedure-orders/items/{item}/cancel', [\App\Http\Controllers\ProcedureOrderController::class, 'cancelItem'])
+        ->middleware('permission:B5.9,edit')->name('visits.consult.procedure-orders.items.cancel');
+    Route::post('/visits/{visit}/consult/procedure-orders/{order}/cancel', [\App\Http\Controllers\ProcedureOrderController::class, 'cancel'])
+        ->middleware('permission:B5.9,edit')->name('visits.consult.procedure-orders.cancel');
+
+    // B5.10 — Referral Letters: destination feed + compose / send /
+    // cancel + the printable letter. B3.6 owns the response tracker.
+    Route::get('/referrers/search', [\App\Http\Controllers\ReferralLetterController::class, 'searchReferrers'])
+        ->middleware('permission:B5.10,view')->name('referrers.search');
+    Route::post('/visits/{visit}/consult/referral-letters', [\App\Http\Controllers\ReferralLetterController::class, 'store'])
+        ->middleware('permission:B5.10,create')->name('visits.consult.referral-letters.store');
+    Route::post('/visits/{visit}/consult/referral-letters/{referral}/send', [\App\Http\Controllers\ReferralLetterController::class, 'send'])
+        ->middleware('permission:B5.10,edit')->name('visits.consult.referral-letters.send');
+    Route::post('/visits/{visit}/consult/referral-letters/{referral}/cancel', [\App\Http\Controllers\ReferralLetterController::class, 'cancel'])
+        ->middleware('permission:B5.10,edit')->name('visits.consult.referral-letters.cancel');
+    Route::get('/referral-letters/{referral}/print', [\App\Http\Controllers\ReferralLetterController::class, 'print'])
+        ->middleware('permission:B5.10,view')->name('referral-letters.print');
+
+    // B5.11 — medical certificates / sick notes (A5.17 boilerplate).
+    Route::post('/visits/{visit}/consult/certificates', [\App\Http\Controllers\MedicalCertificateController::class, 'store'])
+        ->middleware('permission:B5.11,create')->name('visits.consult.certificates.store');
+    Route::post('/visits/{visit}/consult/certificates/{certificate}/cancel', [\App\Http\Controllers\MedicalCertificateController::class, 'cancel'])
+        ->middleware('permission:B5.11,edit')->name('visits.consult.certificates.cancel');
+    Route::get('/certificates/{certificate}/print', [\App\Http\Controllers\MedicalCertificateController::class, 'print'])
+        ->middleware('permission:B5.11,view')->name('certificates.print');
+
+    // B5.12 — follow-up / review scheduling from the chart.
+    Route::post('/visits/{visit}/consult/follow-ups', [\App\Http\Controllers\FollowUpController::class, 'store'])
+        ->middleware('permission:B5.12,create')->name('visits.consult.follow-ups.store');
+    Route::get('/follow-ups/slots', [\App\Http\Controllers\FollowUpController::class, 'slots'])
+        ->middleware('permission:B5.12,view')->name('follow-ups.slots');
+    Route::post('/visits/{visit}/consult/follow-ups/{followUp}/book', [\App\Http\Controllers\FollowUpController::class, 'book'])
+        ->middleware('permission:B5.12,edit')->name('visits.consult.follow-ups.book');
+    Route::post('/visits/{visit}/consult/follow-ups/{followUp}/cancel', [\App\Http\Controllers\FollowUpController::class, 'cancel'])
+        ->middleware('permission:B5.12,edit')->name('visits.consult.follow-ups.cancel');
+
+    // B5.5 — Allergy & Chronic Condition List (patient-level safety
+    // record; reached from the patient profile and the chart banner)
+    Route::get('/patients/{patient}/allergies', [\App\Http\Controllers\ClinicalListController::class, 'show'])
+        ->middleware('permission:B5.5,view')->name('patients.allergies');
+    Route::post('/patients/{patient}/allergies', [\App\Http\Controllers\ClinicalListController::class, 'storeAllergy'])
+        ->middleware('permission:B5.5,create')->name('patients.allergies.store');
+    Route::post('/patients/allergies/{allergy}/resolve', [\App\Http\Controllers\ClinicalListController::class, 'resolveAllergy'])
+        ->middleware('permission:B5.5,edit')->name('patients.allergies.resolve');
+    Route::post('/patients/{patient}/conditions', [\App\Http\Controllers\ClinicalListController::class, 'storeCondition'])
+        ->middleware('permission:B5.5,create')->name('patients.conditions.store');
+    Route::patch('/patients/conditions/{condition}/status', [\App\Http\Controllers\ClinicalListController::class, 'transitionCondition'])
+        ->middleware('permission:B5.5,edit')->name('patients.conditions.status');
 });
 
 require __DIR__.'/auth.php';

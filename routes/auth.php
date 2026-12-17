@@ -66,6 +66,7 @@ Route::middleware('auth')->group(function () {
     Route::get('security/mfa', [MfaSetupController::class, 'create'])->name('mfa.setup');
     Route::post('security/mfa', [MfaSetupController::class, 'store'])->name('mfa.enable');
     Route::delete('security/mfa', [MfaSetupController::class, 'destroy'])->name('mfa.disable');
+    Route::post('security/mfa/recovery-codes', [MfaSetupController::class, 'regenerate'])->name('mfa.recovery-codes');
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');

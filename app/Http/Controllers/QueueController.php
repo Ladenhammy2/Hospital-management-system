@@ -35,11 +35,12 @@ class QueueController extends Controller
             ->whereDate('queue_date', now()->toDateString())
             ->where('service_point', $point)
             ->with([
-                'visit:id,visit_number,patient_id,doctor_profile_id,visit_type,status,arrived_at',
+                'visit:id,visit_number,patient_id,doctor_profile_id,visit_type,status,arrived_at,priority',
                 'visit.patient:id,mrn,first_name,middle_name,last_name',
                 'visit.doctorProfile:id,name',
             ])
-            ->orderBy('token_number')
+            // B4.2 — clinical order: emergencies surface first.
+            ->orderByVisitPriority()
             ->get();
 
         $row = fn (QueueToken $t) => [
@@ -52,6 +53,7 @@ class QueueController extends Controller
             'visit_number' => $t->visit?->visit_number,
             'visit_type' => $t->visit?->visit_type,
             'visit_status' => $t->visit?->status,
+            'priority' => $t->visit?->priority,
             'patient' => $t->visit?->patient ? [
                 'id' => $t->visit->patient->id,
                 'name' => $t->visit->patient->fullName(),

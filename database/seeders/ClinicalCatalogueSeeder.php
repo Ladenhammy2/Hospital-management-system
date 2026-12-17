@@ -1,0 +1,571 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\AdministrationRoute;
+use App\Models\Allergen;
+use App\Models\BodyRegion;
+use App\Models\Company;
+use App\Models\DiagnosisCode;
+use App\Models\DosageForm;
+use App\Models\Drug;
+use App\Models\Frequency;
+use App\Models\ImagingModality;
+use App\Models\ImagingTest;
+use App\Models\LabSection;
+use App\Models\LabTest;
+use App\Models\CertificateTemplate;
+use App\Models\Procedure;
+use App\Models\ReactionSeverity;
+use App\Models\ReferralReason;
+use App\Models\SpecimenType;
+use App\Support\TenantContext;
+use Illuminate\Database\Seeder;
+
+/** Starter clinical catalogues for B5.5: the A5.8 severity scale and
+ *  a common-A5.7 allergen set so the pickers work on first login.
+ *  Idempotent (firstOrCreate on company+code) and company-scoped —
+ *  every tenant gets its own catalogue to extend. */
+class ClinicalCatalogueSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $company = Company::firstOrCreate(['code' => 'HQ'], ['name' => 'Main Clinic', 'is_active' => true]);
+
+        // company_id is guarded on masters — the trait fills it
+        // from TenantContext, which also scopes the lookups below.
+        TenantContext::set($company->id, null);
+
+        $severities = [
+            ['code' => 'mild', 'name' => 'Mild', 'description' => 'Minor discomfort — no intervention needed', 'display_order' => 1],
+            ['code' => 'moderate', 'name' => 'Moderate', 'description' => 'Needs treatment — antihistamines / observation', 'display_order' => 2],
+            ['code' => 'severe', 'name' => 'Severe', 'description' => 'Organ involvement — urgent treatment', 'display_order' => 3],
+            ['code' => 'life-threatening', 'name' => 'Life-threatening', 'description' => 'Anaphylaxis risk — avoid absolutely', 'display_order' => 4],
+        ];
+
+        foreach ($severities as $s) {
+            ReactionSeverity::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $s['code']],
+                $s
+            );
+        }
+
+        $allergens = [
+            // Drugs — the C-2 check's class.
+            ['code' => 'penicillin', 'name' => 'Penicillin', 'category' => 'drug'],
+            ['code' => 'amoxicillin', 'name' => 'Amoxicillin', 'category' => 'drug'],
+            ['code' => 'sulfa', 'name' => 'Sulphonamides (sulfa drugs)', 'category' => 'drug'],
+            ['code' => 'nsaid', 'name' => 'NSAIDs (aspirin, ibuprofen)', 'category' => 'drug'],
+            ['code' => 'aspirin', 'name' => 'Aspirin', 'category' => 'drug'],
+            ['code' => 'codeine', 'name' => 'Codeine', 'category' => 'drug'],
+            ['code' => 'cephalosporin', 'name' => 'Cephalosporins', 'category' => 'drug'],
+            ['code' => 'contrast', 'name' => 'Iodinated contrast', 'category' => 'drug'],
+            // Foods.
+            ['code' => 'peanut', 'name' => 'Peanuts', 'category' => 'food'],
+            ['code' => 'shellfish', 'name' => 'Shellfish', 'category' => 'food'],
+            ['code' => 'egg', 'name' => 'Eggs', 'category' => 'food'],
+            ['code' => 'milk', 'name' => 'Milk (lactose)', 'category' => 'food'],
+            // Contact / environment.
+            ['code' => 'latex', 'name' => 'Latex', 'category' => 'contact'],
+            ['code' => 'dust', 'name' => 'Dust mites', 'category' => 'environment'],
+            ['code' => 'pollen', 'name' => 'Pollen', 'category' => 'environment'],
+        ];
+
+        foreach ($allergens as $i => $a) {
+            Allergen::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $a['code']],
+                $a + ['display_order' => $i + 1]
+            );
+        }
+
+        // A5.5 — ICD-10 starter set for B5.4: common OPD diagnoses +
+        // the notifiable diseases the C-7 surveillance flag fires on.
+        $icd = [
+            // Notifiable — statutory reporting diseases.
+            ['code' => 'A00.9', 'name' => 'Cholera, unspecified', 'notifiable' => true],
+            ['code' => 'A01.00', 'name' => 'Typhoid fever', 'notifiable' => true],
+            ['code' => 'A16.9', 'name' => 'Respiratory tuberculosis, unspecified', 'notifiable' => true],
+            ['code' => 'A33', 'name' => 'Tetanus neonatorum', 'notifiable' => true],
+            ['code' => 'A35', 'name' => 'Other tetanus', 'notifiable' => true],
+            ['code' => 'A37.9', 'name' => 'Whooping cough, unspecified', 'notifiable' => true],
+            ['code' => 'A39.0', 'name' => 'Meningococcal meningitis', 'notifiable' => true],
+            ['code' => 'A80.9', 'name' => 'Acute poliomyelitis, unspecified', 'notifiable' => true],
+            ['code' => 'A82.9', 'name' => 'Rabies, unspecified', 'notifiable' => true],
+            ['code' => 'A90', 'name' => 'Dengue fever [classical dengue]', 'notifiable' => true],
+            ['code' => 'A95.9', 'name' => 'Yellow fever, unspecified', 'notifiable' => true],
+            ['code' => 'A98.4', 'name' => 'Ebola virus disease', 'notifiable' => true],
+            ['code' => 'B04', 'name' => 'Monkeypox [mpox]', 'notifiable' => true],
+            ['code' => 'B05.9', 'name' => 'Measles without complication', 'notifiable' => true],
+            ['code' => 'B15.9', 'name' => 'Hepatitis A without hepatic coma', 'notifiable' => true],
+            ['code' => 'B16.9', 'name' => 'Acute hepatitis B without delta-agent', 'notifiable' => true],
+            ['code' => 'B24', 'name' => 'Human immunodeficiency virus [HIV] disease', 'notifiable' => true],
+            ['code' => 'B54', 'name' => 'Unspecified malaria', 'notifiable' => true],
+            ['code' => 'U07.1', 'name' => 'COVID-19, virus identified', 'notifiable' => true],
+            // Common OPD.
+            ['code' => 'J06.9', 'name' => 'Acute upper respiratory infection, unspecified'],
+            ['code' => 'J02.9', 'name' => 'Acute pharyngitis, unspecified'],
+            ['code' => 'J03.9', 'name' => 'Acute tonsillitis, unspecified'],
+            ['code' => 'J18.9', 'name' => 'Pneumonia, unspecified'],
+            ['code' => 'J20.9', 'name' => 'Acute bronchitis, unspecified'],
+            ['code' => 'J45.9', 'name' => 'Asthma, unspecified'],
+            ['code' => 'A09', 'name' => 'Infectious gastroenteritis and colitis, unspecified'],
+            ['code' => 'K29.7', 'name' => 'Gastritis, unspecified'],
+            ['code' => 'K35.80', 'name' => 'Unspecified acute appendicitis'],
+            ['code' => 'N30.00', 'name' => 'Acute cystitis without hematuria'],
+            ['code' => 'N39.0', 'name' => 'Urinary tract infection, site not specified'],
+            ['code' => 'H66.9', 'name' => 'Otitis media, unspecified'],
+            ['code' => 'H10.9', 'name' => 'Unspecified conjunctivitis'],
+            ['code' => 'L50.9', 'name' => 'Urticaria, unspecified'],
+            ['code' => 'L03.9', 'name' => 'Cellulitis, unspecified'],
+            ['code' => 'D50.9', 'name' => 'Iron deficiency anemia, unspecified'],
+            ['code' => 'D64.9', 'name' => 'Anemia, unspecified'],
+            ['code' => 'E86.0', 'name' => 'Dehydration'],
+            ['code' => 'E11.9', 'name' => 'Type 2 diabetes mellitus without complications'],
+            ['code' => 'I10', 'name' => 'Essential (primary) hypertension'],
+            ['code' => 'M79.1', 'name' => 'Myalgia'],
+            ['code' => 'R10.4', 'name' => 'Other and unspecified abdominal pain'],
+            ['code' => 'R50.9', 'name' => 'Fever, unspecified'],
+            ['code' => 'R51', 'name' => 'Headache'],
+            ['code' => 'B34.9', 'name' => 'Viral infection, unspecified'],
+            ['code' => 'O09.9', 'name' => 'Supervision of high-risk pregnancy, unspecified'],
+            ['code' => 'T14.9', 'name' => 'Injury, unspecified'],
+        ];
+
+        foreach ($icd as $i => $c) {
+            DiagnosisCode::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $c['code']],
+                $c + ['display_order' => $i + 1]
+            );
+        }
+
+        // B5.6 vocabularies — the structured dose's selects (C-3).
+        $forms = [
+            ['code' => 'tab', 'name' => 'Tablet'],
+            ['code' => 'cap', 'name' => 'Capsule'],
+            ['code' => 'syr', 'name' => 'Syrup / suspension'],
+            ['code' => 'inj', 'name' => 'Injection'],
+            ['code' => 'cream', 'name' => 'Cream / ointment'],
+            ['code' => 'drop', 'name' => 'Drops'],
+            ['code' => 'inh', 'name' => 'Inhaler'],
+            ['code' => 'supp', 'name' => 'Suppository'],
+            ['code' => 'sach', 'name' => 'Powder / sachet'],
+            ['code' => 'inf', 'name' => 'IV infusion'],
+        ];
+        foreach ($forms as $i => $f) {
+            DosageForm::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $f['code']],
+                $f + ['display_order' => $i + 1]
+            );
+        }
+
+        $routes = [
+            ['code' => 'PO', 'name' => 'Oral'],
+            ['code' => 'IM', 'name' => 'Intramuscular'],
+            ['code' => 'IV', 'name' => 'Intravenous'],
+            ['code' => 'SC', 'name' => 'Subcutaneous'],
+            ['code' => 'TOP', 'name' => 'Topical'],
+            ['code' => 'SL', 'name' => 'Sublingual'],
+            ['code' => 'PR', 'name' => 'Rectal'],
+            ['code' => 'INH', 'name' => 'Inhaled'],
+            ['code' => 'OPH', 'name' => 'Ophthalmic'],
+            ['code' => 'OTIC', 'name' => 'Otic'],
+        ];
+        foreach ($routes as $i => $r) {
+            AdministrationRoute::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $r['code']],
+                $r + ['display_order' => $i + 1]
+            );
+        }
+
+        $freqs = [
+            ['code' => 'OD', 'name' => 'Once daily', 'times_per_day' => 1],
+            ['code' => 'BD', 'name' => 'Twice daily', 'times_per_day' => 2],
+            ['code' => 'TDS', 'name' => 'Three times daily', 'times_per_day' => 3],
+            ['code' => 'QID', 'name' => 'Four times daily', 'times_per_day' => 4],
+            ['code' => 'Q4H', 'name' => 'Every 4 hours', 'times_per_day' => 6],
+            ['code' => 'NOCTE', 'name' => 'At night', 'times_per_day' => 1],
+            ['code' => 'STAT', 'name' => 'Immediately (single dose)', 'times_per_day' => 1],
+            ['code' => 'PRN', 'name' => 'When required', 'times_per_day' => null],
+            ['code' => 'WEEKLY', 'name' => 'Once weekly', 'times_per_day' => null],
+        ];
+        foreach ($freqs as $i => $f) {
+            Frequency::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $f['code']],
+                $f + ['display_order' => $i + 1]
+            );
+        }
+
+        // A8.3 — the formulary starter set. `allergens` wires the C-2
+        // drug_allergen links; `preg` = pregnancy_caution, `ctl` = C-8.
+        $formIds = DosageForm::pluck('id', 'code');
+        $allergenIds = Allergen::pluck('id', 'code');
+
+        $drugs = [
+            // Antibiotics — the allergy-linked class.
+            ['code' => 'amox-500', 'name' => 'Amoxicillin 500mg capsule', 'form' => 'cap', 'strength' => '500mg',
+                'allergens' => ['penicillin', 'amoxicillin']],
+            ['code' => 'amox-250s', 'name' => 'Amoxicillin 250mg/5ml suspension', 'form' => 'syr', 'strength' => '250mg/5ml',
+                'allergens' => ['penicillin', 'amoxicillin']],
+            ['code' => 'coamox-625', 'name' => 'Co-amoxiclav 625mg tablet', 'form' => 'tab', 'strength' => '625mg',
+                'allergens' => ['penicillin']],
+            ['code' => 'fluclox-500', 'name' => 'Flucloxacillin 500mg capsule', 'form' => 'cap', 'strength' => '500mg',
+                'allergens' => ['penicillin']],
+            ['code' => 'penv-250', 'name' => 'Penicillin V 250mg tablet', 'form' => 'tab', 'strength' => '250mg',
+                'allergens' => ['penicillin']],
+            ['code' => 'ceftriax-1g', 'name' => 'Ceftriaxone 1g injection', 'form' => 'inj', 'strength' => '1g',
+                'allergens' => ['cephalosporin']],
+            ['code' => 'cotrim-480', 'name' => 'Cotrimoxazole 480mg tablet', 'form' => 'tab', 'strength' => '480mg',
+                'allergens' => ['sulfa'], 'preg' => true],
+            ['code' => 'doxy-100', 'name' => 'Doxycycline 100mg capsule', 'form' => 'cap', 'strength' => '100mg',
+                'preg' => true],
+            ['code' => 'erythro-500', 'name' => 'Erythromycin 500mg tablet', 'form' => 'tab', 'strength' => '500mg'],
+            ['code' => 'cipro-500', 'name' => 'Ciprofloxacin 500mg tablet', 'form' => 'tab', 'strength' => '500mg',
+                'preg' => true],
+            ['code' => 'metro-400', 'name' => 'Metronidazole 400mg tablet', 'form' => 'tab', 'strength' => '400mg',
+                'preg' => true],
+            // Analgesics / antipyretics.
+            ['code' => 'para-500', 'name' => 'Paracetamol 500mg tablet', 'form' => 'tab', 'strength' => '500mg'],
+            ['code' => 'para-syr', 'name' => 'Paracetamol 120mg/5ml syrup', 'form' => 'syr', 'strength' => '120mg/5ml'],
+            ['code' => 'para-iv', 'name' => 'Paracetamol 1g IV infusion', 'form' => 'inf', 'strength' => '1g/100ml'],
+            ['code' => 'ibu-400', 'name' => 'Ibuprofen 400mg tablet', 'form' => 'tab', 'strength' => '400mg',
+                'allergens' => ['nsaid'], 'preg' => true],
+            ['code' => 'diclo-75', 'name' => 'Diclofenac 75mg/3ml injection', 'form' => 'inj', 'strength' => '75mg/3ml',
+                'allergens' => ['nsaid'], 'preg' => true],
+            ['code' => 'asp-75', 'name' => 'Aspirin 75mg tablet', 'form' => 'tab', 'strength' => '75mg',
+                'allergens' => ['aspirin', 'nsaid']],
+            // Controlled — C-8.
+            ['code' => 'morph-10', 'name' => 'Morphine 10mg/1ml injection', 'form' => 'inj', 'strength' => '10mg/ml',
+                'ctl' => true],
+            ['code' => 'peth-50', 'name' => 'Pethidine 50mg/1ml injection', 'form' => 'inj', 'strength' => '50mg/ml',
+                'ctl' => true],
+            ['code' => 'diaz-5', 'name' => 'Diazepam 5mg tablet', 'form' => 'tab', 'strength' => '5mg',
+                'ctl' => true, 'preg' => true],
+            ['code' => 'tram-50', 'name' => 'Tramadol 50mg capsule', 'form' => 'cap', 'strength' => '50mg',
+                'ctl' => true],
+            ['code' => 'codeine-30', 'name' => 'Codeine phosphate 30mg tablet', 'form' => 'tab', 'strength' => '30mg',
+                'allergens' => ['codeine'], 'ctl' => true],
+            // Respiratory.
+            ['code' => 'salb-inh', 'name' => 'Salbutamol 100mcg inhaler', 'form' => 'inh', 'strength' => '100mcg/puff'],
+            ['code' => 'salb-neb', 'name' => 'Salbutamol 5mg nebule', 'form' => 'sach', 'strength' => '5mg/2.5ml'],
+            ['code' => 'pred-5', 'name' => 'Prednisolone 5mg tablet', 'form' => 'tab', 'strength' => '5mg'],
+            ['code' => 'hydro-200', 'name' => 'Hydrocortisone 100mg injection', 'form' => 'inj', 'strength' => '100mg'],
+            // Antimalarials.
+            ['code' => 'alu-2080', 'name' => 'Artemether/lumefantrine 20/120mg tablet', 'form' => 'tab', 'strength' => '20/120mg'],
+            ['code' => 'quinine-600', 'name' => 'Quinine 600mg IV infusion', 'form' => 'inf', 'strength' => '600mg/2ml',
+                'preg' => true],
+            // Chronic / other.
+            ['code' => 'amlo-5', 'name' => 'Amlodipine 5mg tablet', 'form' => 'tab', 'strength' => '5mg'],
+            ['code' => 'metf-500', 'name' => 'Metformin 500mg tablet', 'form' => 'tab', 'strength' => '500mg'],
+            ['code' => 'omep-20', 'name' => 'Omeprazole 20mg capsule', 'form' => 'cap', 'strength' => '20mg'],
+            ['code' => 'ceti-10', 'name' => 'Cetirizine 10mg tablet', 'form' => 'tab', 'strength' => '10mg'],
+            ['code' => 'chlorphen-4', 'name' => 'Chlorpheniramine 4mg tablet', 'form' => 'tab', 'strength' => '4mg'],
+            ['code' => 'ors', 'name' => 'Oral rehydration salts sachet', 'form' => 'sach', 'strength' => '20.5g'],
+            ['code' => 'ferrous-200', 'name' => 'Ferrous sulphate 200mg tablet', 'form' => 'tab', 'strength' => '200mg'],
+            ['code' => 'folic-5', 'name' => 'Folic acid 5mg tablet', 'form' => 'tab', 'strength' => '5mg'],
+            ['code' => 'insulin-mix', 'name' => 'Biphasic insulin 30/70 injection', 'form' => 'inj', 'strength' => '100IU/ml'],
+        ];
+
+        foreach ($drugs as $i => $d) {
+            $drug = Drug::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $d['code']],
+                [
+                    'name' => $d['name'],
+                    'dosage_form_id' => $formIds[$d['form']] ?? null,
+                    'strength' => $d['strength'] ?? null,
+                    'controlled' => $d['ctl'] ?? false,
+                    'pregnancy_caution' => $d['preg'] ?? false,
+                    'display_order' => $i + 1,
+                ]
+            );
+
+            $linkIds = collect($d['allergens'] ?? [])
+                ->map(fn ($code) => $allergenIds[$code] ?? null)
+                ->filter()->all();
+            if ($linkIds) {
+                $drug->allergens()->syncWithoutDetaching($linkIds);
+            }
+        }
+
+        // A6.x — the lab order vocabulary + starter test catalogue B5.7
+        // orders against. Section routes the order; specimen drives
+        // collection; price seeds the invoice line (F-3).
+        $sections = [
+            ['code' => 'haem', 'name' => 'Hematology'],
+            ['code' => 'biochem', 'name' => 'Biochemistry'],
+            ['code' => 'micro', 'name' => 'Microbiology'],
+            ['code' => 'sero', 'name' => 'Serology / Immunology'],
+            ['code' => 'para', 'name' => 'Parasitology'],
+            ['code' => 'uro', 'name' => 'Urinalysis'],
+        ];
+        foreach ($sections as $i => $s) {
+            LabSection::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $s['code']],
+                $s + ['display_order' => $i + 1]
+            );
+        }
+
+        $specimens = [
+            ['code' => 'edta', 'name' => 'Whole blood (EDTA)'],
+            ['code' => 'serum', 'name' => 'Serum'],
+            ['code' => 'plasma', 'name' => 'Plasma'],
+            ['code' => 'urine', 'name' => 'Urine'],
+            ['code' => 'stool', 'name' => 'Stool'],
+            ['code' => 'sputum', 'name' => 'Sputum'],
+            ['code' => 'throat', 'name' => 'Throat swab'],
+            ['code' => 'pus', 'name' => 'Pus / wound swab'],
+            ['code' => 'csf', 'name' => 'CSF'],
+            ['code' => 'blood-cx', 'name' => 'Blood culture'],
+            ['code' => 'urethral', 'name' => 'Urethral / vaginal swab'],
+        ];
+        foreach ($specimens as $i => $s) {
+            SpecimenType::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $s['code']],
+                $s + ['display_order' => $i + 1]
+            );
+        }
+
+        $sectionIds = LabSection::pluck('id', 'code');
+        $specimenIds = SpecimenType::pluck('id', 'code');
+
+        $tests = [
+            // Hematology.
+            ['code' => 'fbc', 'name' => 'Full Blood Count (FBC)', 'sec' => 'haem', 'sp' => 'edta', 'tat' => 2, 'price' => 15000],
+            ['code' => 'esr', 'name' => 'ESR (Erythrocyte Sedimentation Rate)', 'sec' => 'haem', 'sp' => 'edta', 'tat' => 2, 'price' => 8000],
+            ['code' => 'bgxm', 'name' => 'Blood Group & Crossmatch', 'sec' => 'haem', 'sp' => 'edta', 'tat' => 4, 'price' => 25000],
+            ['code' => 'ptinr', 'name' => 'PT / INR', 'sec' => 'haem', 'sp' => 'plasma', 'tat' => 4, 'price' => 20000],
+            // Biochemistry.
+            ['code' => 'rbg', 'name' => 'Random Blood Glucose', 'sec' => 'biochem', 'sp' => 'plasma', 'tat' => 1, 'price' => 5000],
+            ['code' => 'fbg', 'name' => 'Fasting Blood Glucose', 'sec' => 'biochem', 'sp' => 'plasma', 'tat' => 1, 'price' => 5000, 'fast' => true],
+            ['code' => 'hba1c', 'name' => 'HbA1c (glycated haemoglobin)', 'sec' => 'biochem', 'sp' => 'edta', 'tat' => 6, 'price' => 30000],
+            ['code' => 'lft', 'name' => 'Liver Function Tests (LFT)', 'sec' => 'biochem', 'sp' => 'serum', 'tat' => 6, 'price' => 35000],
+            ['code' => 'rft', 'name' => 'Renal Function Tests (RFT)', 'sec' => 'biochem', 'sp' => 'serum', 'tat' => 6, 'price' => 35000],
+            ['code' => 'lipid', 'name' => 'Lipid Profile', 'sec' => 'biochem', 'sp' => 'serum', 'tat' => 6, 'price' => 30000, 'fast' => true],
+            ['code' => 'lytes', 'name' => 'Serum Electrolytes', 'sec' => 'biochem', 'sp' => 'serum', 'tat' => 4, 'price' => 25000],
+            ['code' => 'crp', 'name' => 'CRP (C-Reactive Protein)', 'sec' => 'biochem', 'sp' => 'serum', 'tat' => 4, 'price' => 20000],
+            // Parasitology.
+            ['code' => 'mr-dt', 'name' => 'Malaria Rapid Test (mRDT)', 'sec' => 'para', 'sp' => 'edta', 'tat' => 1, 'price' => 5000],
+            ['code' => 'bs-mp', 'name' => 'Blood Smear for Malaria Parasites', 'sec' => 'para', 'sp' => 'edta', 'tat' => 2, 'price' => 8000],
+            ['code' => 'stool-m', 'name' => 'Stool Microscopy (ova & parasites)', 'sec' => 'para', 'sp' => 'stool', 'tat' => 4, 'price' => 8000],
+            // Microbiology.
+            ['code' => 'urine-cs', 'name' => 'Urine Culture & Sensitivity', 'sec' => 'micro', 'sp' => 'urine', 'tat' => 48, 'price' => 25000],
+            ['code' => 'blood-cx', 'name' => 'Blood Culture & Sensitivity', 'sec' => 'micro', 'sp' => 'blood-cx', 'tat' => 72, 'price' => 35000],
+            ['code' => 'pus-cs', 'name' => 'Pus / Wound Swab C&S', 'sec' => 'micro', 'sp' => 'pus', 'tat' => 48, 'price' => 25000],
+            ['code' => 'throat-cs', 'name' => 'Throat Swab C&S', 'sec' => 'micro', 'sp' => 'throat', 'tat' => 48, 'price' => 20000],
+            ['code' => 'sputum-afb', 'name' => 'Sputum AFB (TB smear)', 'sec' => 'micro', 'sp' => 'sputum', 'tat' => 24, 'price' => 10000],
+            ['code' => 'genexpert', 'name' => 'GeneXpert MTB/RIF', 'sec' => 'micro', 'sp' => 'sputum', 'tat' => 4, 'price' => 45000],
+            ['code' => 'gram', 'name' => 'Gram Stain', 'sec' => 'micro', 'sp' => 'pus', 'tat' => 4, 'price' => 8000],
+            // Serology.
+            ['code' => 'hiv-rdt', 'name' => 'HIV Rapid Test', 'sec' => 'sero', 'sp' => 'edta', 'tat' => 1, 'price' => 10000],
+            ['code' => 'hbsag', 'name' => 'HBsAg (Hepatitis B surface antigen)', 'sec' => 'sero', 'sp' => 'serum', 'tat' => 4, 'price' => 15000],
+            ['code' => 'hcv-ab', 'name' => 'HCV Antibody', 'sec' => 'sero', 'sp' => 'serum', 'tat' => 4, 'price' => 15000],
+            ['code' => 'widal', 'name' => 'Widal Test (typhoid)', 'sec' => 'sero', 'sp' => 'serum', 'tat' => 4, 'price' => 10000],
+            ['code' => 'rpr', 'name' => 'RPR / VDRL (syphilis)', 'sec' => 'sero', 'sp' => 'serum', 'tat' => 4, 'price' => 12000],
+            ['code' => 'hpylori', 'name' => 'H. pylori Antigen', 'sec' => 'sero', 'sp' => 'stool', 'tat' => 4, 'price' => 12000],
+            // Urinalysis.
+            ['code' => 'urine-dip', 'name' => 'Urine Dipstick (urinalysis)', 'sec' => 'uro', 'sp' => 'urine', 'tat' => 1, 'price' => 5000],
+            ['code' => 'urine-micro', 'name' => 'Urine Microscopy', 'sec' => 'uro', 'sp' => 'urine', 'tat' => 2, 'price' => 8000],
+            ['code' => 'hcg-urine', 'name' => 'Urine Pregnancy Test (hCG)', 'sec' => 'uro', 'sp' => 'urine', 'tat' => 1, 'price' => 5000],
+        ];
+
+        foreach ($tests as $i => $t) {
+            LabTest::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $t['code']],
+                [
+                    'name' => $t['name'],
+                    'lab_section_id' => $sectionIds[$t['sec']] ?? null,
+                    'specimen_type_id' => $specimenIds[$t['sp']] ?? null,
+                    'turnaround_hours' => $t['tat'],
+                    'fasting_required' => $t['fast'] ?? false,
+                    'price' => $t['price'] ?? null,
+                    'display_order' => $i + 1,
+                ]
+            );
+        }
+
+        // A7.x — the imaging vocabulary + starter procedure catalogue
+        // B5.8 orders against. `ionizing` on the modality drives the
+        // pregnancy flag; `uses_contrast` on the study drives the
+        // contrast-allergy flag; price seeds the invoice line (F-3).
+        $modalities = [
+            ['code' => 'xr', 'name' => 'X-ray (plain film)', 'ionizing' => true],
+            ['code' => 'us', 'name' => 'Ultrasound'],
+            ['code' => 'ct', 'name' => 'CT Scan', 'ionizing' => true],
+            ['code' => 'mri', 'name' => 'MRI'],
+            ['code' => 'mammo', 'name' => 'Mammography', 'ionizing' => true],
+            ['code' => 'fluoro', 'name' => 'Fluoroscopy', 'ionizing' => true],
+            ['code' => 'dexa', 'name' => 'DEXA (bone density)', 'ionizing' => true],
+        ];
+        foreach ($modalities as $i => $m) {
+            ImagingModality::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $m['code']],
+                $m + ['display_order' => $i + 1]
+            );
+        }
+
+        $regions = [
+            ['code' => 'chest', 'name' => 'Chest'],
+            ['code' => 'abdomen', 'name' => 'Abdomen'],
+            ['code' => 'pelvis', 'name' => 'Pelvis'],
+            ['code' => 'head', 'name' => 'Head / Skull'],
+            ['code' => 'spine-c', 'name' => 'Cervical spine'],
+            ['code' => 'spine-t', 'name' => 'Thoracic spine'],
+            ['code' => 'spine-l', 'name' => 'Lumbar spine'],
+            ['code' => 'shoulder', 'name' => 'Shoulder'],
+            ['code' => 'elbow', 'name' => 'Elbow'],
+            ['code' => 'wrist', 'name' => 'Wrist / Hand'],
+            ['code' => 'hip', 'name' => 'Hip'],
+            ['code' => 'knee', 'name' => 'Knee'],
+            ['code' => 'ankle', 'name' => 'Ankle / Foot'],
+            ['code' => 'sinuses', 'name' => 'Sinuses'],
+            ['code' => 'breast', 'name' => 'Breast'],
+            ['code' => 'neck', 'name' => 'Neck / Soft tissue'],
+        ];
+        foreach ($regions as $i => $r) {
+            BodyRegion::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $r['code']],
+                $r + ['display_order' => $i + 1]
+            );
+        }
+
+        $modalityIds = ImagingModality::pluck('id', 'code');
+        $regionIds = BodyRegion::pluck('id', 'code');
+
+        $studies = [
+            // Plain film.
+            ['code' => 'cxr-pa', 'name' => 'Chest X-ray PA', 'mod' => 'xr', 'reg' => 'chest', 'min' => 15, 'price' => 25000],
+            ['code' => 'cxr-ap-lat', 'name' => 'Chest X-ray AP + Lateral', 'mod' => 'xr', 'reg' => 'chest', 'min' => 20, 'price' => 35000],
+            ['code' => 'axr-erect', 'name' => 'Abdominal X-ray (erect + supine)', 'mod' => 'xr', 'reg' => 'abdomen', 'min' => 20, 'price' => 30000],
+            ['code' => 'pelvis-xr', 'name' => 'Pelvis X-ray AP', 'mod' => 'xr', 'reg' => 'pelvis', 'min' => 15, 'price' => 25000],
+            ['code' => 'kub', 'name' => 'KUB X-ray', 'mod' => 'xr', 'reg' => 'abdomen', 'min' => 15, 'price' => 25000],
+            ['code' => 'skull-xr', 'name' => 'Skull X-ray (2 views)', 'mod' => 'xr', 'reg' => 'head', 'min' => 20, 'price' => 30000],
+            ['code' => 'cspine-xr', 'name' => 'Cervical Spine X-ray', 'mod' => 'xr', 'reg' => 'spine-c', 'min' => 20, 'price' => 30000],
+            ['code' => 'lspine-xr', 'name' => 'Lumbosacral Spine X-ray', 'mod' => 'xr', 'reg' => 'spine-l', 'min' => 20, 'price' => 30000],
+            ['code' => 'knee-xr', 'name' => 'Knee X-ray (AP + lateral)', 'mod' => 'xr', 'reg' => 'knee', 'min' => 15, 'price' => 25000],
+            ['code' => 'shoulder-xr', 'name' => 'Shoulder X-ray', 'mod' => 'xr', 'reg' => 'shoulder', 'min' => 15, 'price' => 25000],
+            ['code' => 'ankle-xr', 'name' => 'Ankle X-ray', 'mod' => 'xr', 'reg' => 'ankle', 'min' => 15, 'price' => 25000],
+            ['code' => 'sinus-xr', 'name' => 'Sinuses X-ray', 'mod' => 'xr', 'reg' => 'sinuses', 'min' => 15, 'price' => 20000],
+            // Ultrasound.
+            ['code' => 'us-abd', 'name' => 'Abdominal Ultrasound', 'mod' => 'us', 'reg' => 'abdomen', 'min' => 30, 'price' => 35000],
+            ['code' => 'us-pelvis', 'name' => 'Pelvic Ultrasound', 'mod' => 'us', 'reg' => 'pelvis', 'min' => 30, 'price' => 35000],
+            ['code' => 'us-obs', 'name' => 'Obstetric Ultrasound', 'mod' => 'us', 'reg' => 'pelvis', 'min' => 30, 'price' => 30000],
+            ['code' => 'us-doppler', 'name' => 'Doppler Ultrasound (limb vessels)', 'mod' => 'us', 'reg' => null, 'min' => 45, 'price' => 60000],
+            ['code' => 'us-breast', 'name' => 'Breast Ultrasound', 'mod' => 'us', 'reg' => 'breast', 'min' => 30, 'price' => 40000],
+            ['code' => 'us-neck', 'name' => 'Neck / Thyroid Ultrasound', 'mod' => 'us', 'reg' => 'neck', 'min' => 30, 'price' => 40000],
+            // CT — the contrast studies flag iodinated contrast.
+            ['code' => 'ct-head', 'name' => 'CT Head (plain)', 'mod' => 'ct', 'reg' => 'head', 'min' => 20, 'price' => 150000],
+            ['code' => 'ct-head-c', 'name' => 'CT Head with Contrast', 'mod' => 'ct', 'reg' => 'head', 'min' => 30, 'price' => 220000, 'contrast' => true],
+            ['code' => 'ct-chest', 'name' => 'CT Chest', 'mod' => 'ct', 'reg' => 'chest', 'min' => 25, 'price' => 180000],
+            ['code' => 'ct-abd-c', 'name' => 'CT Abdomen/Pelvis with Contrast', 'mod' => 'ct', 'reg' => 'abdomen', 'min' => 35, 'price' => 250000, 'contrast' => true],
+            ['code' => 'ct-kub', 'name' => 'CT KUB (stones protocol)', 'mod' => 'ct', 'reg' => 'abdomen', 'min' => 20, 'price' => 160000],
+            // MRI + mammo + fluoro.
+            ['code' => 'mri-brain', 'name' => 'MRI Brain', 'mod' => 'mri', 'reg' => 'head', 'min' => 45, 'price' => 350000],
+            ['code' => 'mri-brain-c', 'name' => 'MRI Brain with Contrast', 'mod' => 'mri', 'reg' => 'head', 'min' => 60, 'price' => 450000, 'contrast' => true],
+            ['code' => 'mri-lspine', 'name' => 'MRI Lumbar Spine', 'mod' => 'mri', 'reg' => 'spine-l', 'min' => 45, 'price' => 350000],
+            ['code' => 'mri-knee', 'name' => 'MRI Knee', 'mod' => 'mri', 'reg' => 'knee', 'min' => 40, 'price' => 320000],
+            ['code' => 'mammo-bilat', 'name' => 'Mammography (bilateral)', 'mod' => 'mammo', 'reg' => 'breast', 'min' => 30, 'price' => 80000],
+            ['code' => 'hsg', 'name' => 'Hysterosalpingography (HSG)', 'mod' => 'fluoro', 'reg' => 'pelvis', 'min' => 40, 'price' => 120000, 'contrast' => true],
+            ['code' => 'ba-swallow', 'name' => 'Barium Swallow', 'mod' => 'fluoro', 'reg' => 'neck', 'min' => 30, 'price' => 90000],
+        ];
+
+        foreach ($studies as $i => $s) {
+            ImagingTest::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $s['code']],
+                [
+                    'name' => $s['name'],
+                    'imaging_modality_id' => $modalityIds[$s['mod']] ?? null,
+                    'body_region_id' => $s['reg'] ? ($regionIds[$s['reg']] ?? null) : null,
+                    'uses_contrast' => $s['contrast'] ?? false,
+                    'duration_minutes' => $s['min'],
+                    'price' => $s['price'] ?? null,
+                    'display_order' => $i + 1,
+                ]
+            );
+        }
+
+        // A5.6 — the procedure catalogue B5.9 orders against. Consent
+        // follows C-1's identification chain; theatre routes the case;
+        // price seeds the invoice line (F-3).
+        $procs = [
+            ['code' => 'suture', 'name' => 'Wound Suturing', 'cat' => 'minor_surgical', 'min' => 30, 'price' => 20000, 'consent' => true],
+            ['code' => 'debride', 'name' => 'Wound Debridement', 'cat' => 'minor_surgical', 'min' => 45, 'price' => 30000, 'consent' => true],
+            ['code' => 'id-abscess', 'name' => 'Incision & Drainage (abscess)', 'cat' => 'minor_surgical', 'min' => 30, 'price' => 25000, 'consent' => true],
+            ['code' => 'exc-biopsy', 'name' => 'Excision Biopsy', 'cat' => 'minor_surgical', 'min' => 45, 'price' => 60000, 'consent' => true, 'theatre' => true],
+            ['code' => 'circum', 'name' => 'Circumcision', 'cat' => 'minor_surgical', 'min' => 45, 'price' => 80000, 'consent' => true, 'theatre' => true],
+            ['code' => 'nail-avul', 'name' => 'Nail Avulsion', 'cat' => 'minor_surgical', 'min' => 20, 'price' => 15000, 'consent' => true],
+            ['code' => 'dress-change', 'name' => 'Dressing Change', 'cat' => 'dressing', 'min' => 15, 'price' => 5000],
+            ['code' => 'burn-dress', 'name' => 'Burn Dressing', 'cat' => 'dressing', 'min' => 30, 'price' => 12000],
+            ['code' => 'pop-cast', 'name' => 'POP Cast Application', 'cat' => 'therapeutic', 'min' => 45, 'price' => 40000, 'consent' => true],
+            ['code' => 'pop-remove', 'name' => 'POP Cast Removal', 'cat' => 'therapeutic', 'min' => 20, 'price' => 10000],
+            ['code' => 'catheter', 'name' => 'Urinary Catheterization', 'cat' => 'therapeutic', 'min' => 15, 'price' => 8000],
+            ['code' => 'ng-tube', 'name' => 'Nasogastric Tube Insertion', 'cat' => 'therapeutic', 'min' => 15, 'price' => 8000],
+            ['code' => 'iv-cannula', 'name' => 'IV Cannulation & Fluids', 'cat' => 'therapeutic', 'min' => 15, 'price' => 5000],
+            ['code' => 'nebulize', 'name' => 'Nebulization', 'cat' => 'therapeutic', 'min' => 20, 'price' => 5000],
+            ['code' => 'ear-syringe', 'name' => 'Ear Syringing', 'cat' => 'therapeutic', 'min' => 15, 'price' => 8000],
+            ['code' => 'fb-remove', 'name' => 'Foreign Body Removal', 'cat' => 'minor_surgical', 'min' => 20, 'price' => 20000, 'consent' => true],
+            ['code' => 'ecg', 'name' => 'ECG (12-lead)', 'cat' => 'diagnostic', 'min' => 15, 'price' => 10000],
+            ['code' => 'paracentesis', 'name' => 'Paracentesis', 'cat' => 'diagnostic', 'min' => 30, 'price' => 40000, 'consent' => true],
+            ['code' => 'lumbar-p', 'name' => 'Lumbar Puncture', 'cat' => 'diagnostic', 'min' => 45, 'price' => 50000, 'consent' => true, 'theatre' => true],
+            ['code' => 'manual-vac', 'name' => 'Manual Vacuum Aspiration (MVA)', 'cat' => 'obstetric', 'min' => 45, 'price' => 90000, 'consent' => true, 'theatre' => true],
+        ];
+        foreach ($procs as $i => $p) {
+            Procedure::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $p['code']],
+                [
+                    'name' => $p['name'],
+                    'category' => $p['cat'],
+                    'theatre_required' => $p['theatre'] ?? false,
+                    'consent_required' => $p['consent'] ?? false,
+                    'duration_minutes' => $p['min'],
+                    'price' => $p['price'] ?? null,
+                    'display_order' => $i + 1,
+                ]
+            );
+        }
+
+        // A5.14 — the referral reason vocabulary B5.10 links on the
+        // letter; free-text stays for detail.
+        $reasons = [
+            ['code' => 'specialist', 'name' => 'Specialist opinion'],
+            ['code' => 'further-mgmt', 'name' => 'Further management'],
+            ['code' => 'invest-unavail', 'name' => 'Investigation unavailable'],
+            ['code' => 'surgical-eval', 'name' => 'Surgical evaluation'],
+            ['code' => 'admission', 'name' => 'Admission / inpatient care'],
+            ['code' => 'icu', 'name' => 'ICU / higher level of care'],
+            ['code' => 'obstetric', 'name' => 'Obstetric care / delivery'],
+            ['code' => 'dialysis', 'name' => 'Dialysis'],
+            ['code' => 'oncology', 'name' => 'Oncology referral'],
+            ['code' => 'second-opinion', 'name' => 'Second opinion (patient request)'],
+            ['code' => 'rehab', 'name' => 'Rehabilitation / physiotherapy'],
+            ['code' => 'insurance', 'name' => 'Insurance / panel requirement'],
+        ];
+        foreach ($reasons as $i => $r) {
+            ReferralReason::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $r['code']],
+                $r + ['display_order' => $i + 1]
+            );
+        }
+
+        // A5.17 — certificate boilerplate B5.11 issues from. The
+        // issued document copies title + body, so these stay editable.
+        $certTemplates = [
+            ['code' => 'sick-note', 'name' => 'Sick Leave Certificate', 'cert_type' => 'sick_leave', 'default_days' => 3,
+                'body_template' => "This is to certify that the above-named patient was examined at this facility and is unfit for duty on medical grounds.\n\nHe/she is advised to rest for the period stated above."],
+            ['code' => 'fitness-work', 'name' => 'Fitness to Work Certificate', 'cert_type' => 'fitness',
+                'body_template' => "This is to certify that the above-named patient was examined at this facility and is found medically fit to resume normal duties."],
+            ['code' => 'attendance', 'name' => 'Attendance Certificate', 'cert_type' => 'attendance',
+                'body_template' => "This is to certify that the above-named patient attended this facility for medical consultation and treatment."],
+            ['code' => 'bed-rest', 'name' => 'Bed Rest Certificate', 'cert_type' => 'sick_leave', 'default_days' => 7,
+                'body_template' => "This is to certify that the above-named patient is under medical care and has been advised strict bed rest for the period stated above."],
+            ['code' => 'excuse-duty', 'name' => 'Excuse Duty / Light Duties', 'cert_type' => 'sick_leave', 'default_days' => 14,
+                'body_template' => "This is to certify that the above-named patient is under treatment and is advised light duties only, exempt from strenuous physical exertion, for the period stated above."],
+            ['code' => 'pregnancy-confirm', 'name' => 'Pregnancy Confirmation', 'cert_type' => 'other',
+                'body_template' => "This is to certify that the above-named patient was examined at this facility and pregnancy has been confirmed."],
+        ];
+        foreach ($certTemplates as $i => $t) {
+            CertificateTemplate::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $t['code']],
+                $t + ['display_order' => $i + 1]
+            );
+        }
+    }
+}

@@ -8,6 +8,7 @@ import { ShieldCheck, KeyRound } from 'lucide-react';
 export default function MfaSetup({ mfaEnabled, mfaRequired, secret, otpauthUri, recoveryCodes }) {
     const enable = useForm({ code: '' });
     const disable = useForm({ current_password: '' });
+    const regen = useForm({ current_password: '' });
 
     return (
         <AppLayout
@@ -87,6 +88,41 @@ export default function MfaSetup({ mfaEnabled, mfaRequired, secret, otpauthUri, 
                             ))}
                         </div>
                     </div>
+                )}
+
+                {mfaEnabled && (
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            regen.post(route('mfa.recovery-codes'), { preserveScroll: true });
+                        }}
+                        className="space-y-3 border-t pt-4"
+                    >
+                        <div>
+                            <label className="mb-1 block text-xs font-medium text-gray-500">
+                                Confirm password to regenerate recovery codes
+                            </label>
+                            <Input
+                                type="password"
+                                autoComplete="current-password"
+                                value={regen.data.current_password}
+                                onChange={(e) => regen.setData('current_password', e.target.value)}
+                                className="h-9"
+                            />
+                            <InputError message={regen.errors.current_password} className="mt-1" />
+                            <p className="mt-1 text-[11px] text-gray-400">
+                                Issues a new set — the previous codes stop working immediately.
+                            </p>
+                        </div>
+                        <Button
+                            type="submit"
+                            variant="outline"
+                            disabled={regen.processing}
+                            className="h-9 w-full text-sm font-semibold"
+                        >
+                            Regenerate recovery codes
+                        </Button>
+                    </form>
                 )}
 
                 {mfaEnabled && !mfaRequired && (

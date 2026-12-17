@@ -40,5 +40,6 @@ class DatabaseSeeder extends Seeder
         );
 
         $this->call(SecuritySeeder::class);
+        $this->call(ClinicalCatalogueSeeder::class);
     }
 }

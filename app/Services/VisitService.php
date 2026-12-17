@@ -233,6 +233,17 @@ class VisitService
             if (! $visit->isOpen()) {
                 $visit->queueTokens()->whereIn('status', ['waiting', 'called', 'in_service', 'no_answer'])
                     ->update(['status' => 'skipped', 'done_at' => $now]);
+
+                // …and a terminal visit can't carry open encounters —
+                // closing them is what finally freezes every B5.x
+                // writer (D-7/D-9): notes, diagnoses, orders, letters.
+                foreach ($visit->encounters()->whereNull('ended_at')->get() as $enc) {
+                    $enc->forceFill(['ended_at' => $now])->save();
+                    AuditLogger::record('update', $enc,
+                        old: ['ended_at' => null], new: ['ended_at' => $now->toIso8601String()],
+                        module: 'consultations', pageKey: $pageKey,
+                        reason: "Encounter closed — {$visit->visit_number} {$to}");
+                }
             }
 
             // Mirror onto the linked booking where the status maps
@@ -250,6 +261,45 @@ class VisitService
                 new: ['status' => $to], module: 'visits',
                 pageKey: $pageKey,
                 reason: $reason ?? ucfirst(str_replace('_', ' ', $to)));
+
+            return $visit;
+        });
+    }
+
+    /** B4.2 — record the nurse's priority assessment on a visit that
+     *  is still in the triage zone (waiting or with the nurse). Once
+     *  the visit is sent to the doctor the triage assessment locks —
+     *  the consultation queue consumes it read-only. Priority orders
+     *  the queue, it never gates a move (D-9 owns status flow). */
+    public function assessPriority(Visit $visit, User $actor, string $priority, ?string $note = null, string $pageKey = 'B4.2'): Visit
+    {
+        if (! in_array($priority, Visit::PRIORITIES, true)) {
+            throw ValidationException::withMessages([
+                'priority' => 'Unknown priority — pick routine, urgent or emergency.',
+            ]);
+        }
+
+        if (! in_array($visit->status, ['waiting_triage', 'in_triage'], true)) {
+            throw ValidationException::withMessages([
+                'visit' => "Priority is assessed in triage — {$visit->visit_number} is "
+                    .str_replace('_', ' ', $visit->status).'.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($visit, $actor, $priority, $note, $pageKey) {
+            $old = ['priority' => $visit->priority, 'priority_note' => $visit->priority_note];
+
+            $visit->forceFill([
+                'priority' => $priority,
+                'priority_note' => $note,
+                'priority_set_by' => $actor->id,
+                'priority_set_at' => now(),
+            ])->save();
+
+            AuditLogger::record('update', $visit, old: $old,
+                new: ['priority' => $priority, 'priority_note' => $note],
+                module: 'visits', pageKey: $pageKey,
+                reason: "Triage priority → {$priority}");
 
             return $visit;
         });
@@ -318,11 +368,12 @@ class VisitService
     /** Announce the day's first waiting token at a service point. */
     public function callNext(string $servicePoint, User $actor, string $pageKey = 'B3.2'): QueueToken
     {
+        // B4.2 — clinical order: emergencies first, then token order.
         $token = QueueToken::query()
             ->where('service_point', $servicePoint)
             ->whereDate('queue_date', now()->toDateString())
             ->where('status', 'waiting')
-            ->orderBy('token_number')
+            ->orderByVisitPriority()
             ->first();
 
         if (! $token) {

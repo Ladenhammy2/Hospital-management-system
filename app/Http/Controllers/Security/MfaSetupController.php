@@ -65,6 +65,32 @@ class MfaSetupController extends Controller
         return redirect()->route('mfa.setup')->with('success', 'Two-factor authentication enabled. Store your recovery codes safely.');
     }
 
+    /** Reissue the recovery codes — old set is invalidated outright;
+     *  the new set is flashed to the page once (hashes only persist). */
+    public function regenerate(Request $request): RedirectResponse
+    {
+        $request->validate(['current_password' => ['required', 'current_password']]);
+
+        $user = $request->user();
+
+        if (! $user->mfaEnabled()) {
+            abort(403);
+        }
+
+        $codes = collect(range(1, (int) config('security.mfa_recovery_codes', 8)))
+            ->map(fn () => strtoupper(Str::random(5).'-'.Str::random(5)));
+
+        $user->forceFill([
+            'mfa_recovery_codes' => $codes->map(fn ($c) => password_hash($c, PASSWORD_BCRYPT))->all(),
+        ])->save();
+
+        $request->session()->flash('mfa.recovery_codes', $codes->all());
+
+        AuditLogger::record('update', $user, module: 'security', pageKey: 'mfa.setup', reason: 'MFA recovery codes regenerated');
+
+        return redirect()->route('mfa.setup')->with('success', 'New recovery codes issued — the old set no longer works. Store them safely.');
+    }
+
     public function destroy(Request $request): RedirectResponse
     {
         $request->validate(['current_password' => ['required', 'current_password']]);

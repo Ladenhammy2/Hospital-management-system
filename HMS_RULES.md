@@ -70,6 +70,19 @@ Every request is evaluated against all dimensions that apply. All must pass.
 | Time | Accounts have valid-from and valid-to. Back-dating and late-editing windows are limited by permission limits (A1.3). Closed fiscal periods and closed shifts are read-only. |
 | Payer / category | Insurer, sponsor and corporate data (member lists, balances, contract terms) is visible only to finance roles with that permission. |
 
+> **Enforcement status (Dec 2026).** Dimensions live in the codebase
+> today: **Facility** (= the user's active branch — `TenantContext`
+> global scopes on every tenant model), **Record ownership**
+> (author-only draft edits, C-5), and **Time** (account validity at
+> login). Stored or designed but **not yet enforced**: `Role.data_scope`
+> (the column exists; it does not narrow queries), Department/clinic
+> (the worklist Mine/All toggle is a view choice, not an enforcement),
+> Care relationship, Store/counter, Section/modality, Payer. Effective
+> scope is therefore **own-branch + page capability** — narrower than
+> the model above, so it fails closed. Multi-facility assignment and
+> department lanes are phase-2 work; a slice that needs an unenforced
+> dimension must say so explicitly rather than assume it exists.
+
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 
 | Role | Facility | Department / section | Patient data | Notable limits |
@@ -176,6 +189,17 @@ Every request is evaluated against all dimensions that apply. All must pass.
 ## 8. Audit (U)
 
 - **U-1** An append-only audit trail records who, what, when, from where (IP and device), facility, module, record type and ID, old and new values, and the reason where required.
+
+> **Where "required" applies (Dec 2026 standard).** A reason is
+> **mandatory** when the transition voids an issued artefact with
+> downstream effects — referral letters, medical certificates,
+> booked follow-ups, and any financial reversal (F-1) — because the
+> record must explain itself to a reader who no longer has context.
+> A reason is **optional but recorded** on routine clinical
+> corrections (diagnosis withdrawal, prescription/order cancels)
+> where the correction itself is normal workflow; the field stays
+> free-text so the audit still captures one when given. UI labels
+> must say which applies — never "(optional)" on a required field.
 - **U-2** Audit covers: create, update, void, reverse, approve, reject, print, export, login events, permission and role changes, configuration changes, and every READ of a patient record, search, document view and break-glass access.
 - **U-3** Audit records cannot be edited or deleted by any application user or application database account. Protect integrity with hash chaining or write-once storage and alert on tampering or gaps.
 - **U-4** Audit entries are written in the same transaction as the change, or through a guaranteed delivery mechanism. A change that cannot be audited MUST fail.
