@@ -5,20 +5,27 @@ namespace Database\Seeders;
 use App\Models\AdministrationRoute;
 use App\Models\Allergen;
 use App\Models\BodyRegion;
+use App\Models\CollectionMethod;
 use App\Models\Company;
 use App\Models\DiagnosisCode;
 use App\Models\DosageForm;
 use App\Models\Drug;
 use App\Models\Frequency;
+use App\Models\Gender;
 use App\Models\ImagingModality;
 use App\Models\ImagingTest;
+use App\Models\LabReferenceRange;
 use App\Models\LabSection;
 use App\Models\LabTest;
+use App\Models\LabTestParameter;
 use App\Models\CertificateTemplate;
 use App\Models\Procedure;
 use App\Models\ReactionSeverity;
 use App\Models\ReferralReason;
+use App\Models\RejectionReason;
+use App\Models\SpecimenContainer;
 use App\Models\SpecimenType;
+use App\Models\UnitOfMeasure;
 use App\Support\TenantContext;
 use Illuminate\Database\Seeder;
 
@@ -377,6 +384,344 @@ class ClinicalCatalogueSeeder extends Seeder
                     'turnaround_hours' => $t['tat'],
                     'fasting_required' => $t['fast'] ?? false,
                     'price' => $t['price'] ?? null,
+                    'display_order' => $i + 1,
+                ]
+            );
+        }
+
+        // S-8's restricted class — reseed may only raise the flag,
+        // never clear it: HIV / syphilis / GeneXpert serology are
+        // catalogue-correct restricted results.
+        LabTest::where('company_id', $company->id)
+            ->whereIn('code', ['hiv-rdt', 'rpr', 'genexpert'])
+            ->where('restricted', false)
+            ->update(['restricted' => true]);
+
+        // B6 phase 0 — the result-side foundation the lab pipeline
+        // records against: units, tubes, draw methods, the rejection
+        // vocabulary, then the analyte dictionary + C-4 flagging
+        // ranges B6.5 resolves.
+        $units = [
+            ['code' => 'g-dl', 'name' => 'g/dL'],
+            ['code' => 'g-l', 'name' => 'g/L'],
+            ['code' => 'mmol-l', 'name' => 'mmol/L'],
+            ['code' => 'umol-l', 'name' => 'µmol/L'],
+            ['code' => 'iu-l', 'name' => 'IU/L'],
+            ['code' => 'u-l', 'name' => 'U/L'],
+            ['code' => 'pct', 'name' => '%'],
+            ['code' => 'x10-9-l', 'name' => 'x10^9/L'],
+            ['code' => 'x10-12-l', 'name' => 'x10^12/L'],
+            ['code' => 'fl', 'name' => 'fL'],
+            ['code' => 'pg', 'name' => 'pg'],
+            ['code' => 'mm-hr', 'name' => 'mm/hr'],
+            ['code' => 'mg-l', 'name' => 'mg/L'],
+            ['code' => 'mg-dl', 'name' => 'mg/dL'],
+            ['code' => 'ng-ml', 'name' => 'ng/mL'],
+            ['code' => 'cells-hpf', 'name' => 'cells/HPF'],
+        ];
+        foreach ($units as $i => $u) {
+            UnitOfMeasure::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $u['code']],
+                $u + ['display_order' => $i + 1]
+            );
+        }
+
+        $containers = [
+            ['code' => 'edta-tube', 'name' => 'EDTA tube', 'colour' => 'Lavender / purple top'],
+            ['code' => 'esr-tube', 'name' => 'ESR citrate tube', 'colour' => 'Black top'],
+            ['code' => 'serum-gel', 'name' => 'Serum gel tube (SST)', 'colour' => 'Gold top'],
+            ['code' => 'plain-tube', 'name' => 'Plain tube (no additive)', 'colour' => 'Red top'],
+            ['code' => 'fluoride', 'name' => 'Fluoride-oxalate tube', 'colour' => 'Grey top'],
+            ['code' => 'citrate', 'name' => 'Sodium citrate tube', 'colour' => 'Blue top'],
+            ['code' => 'heparin', 'name' => 'Lithium heparin tube', 'colour' => 'Green top'],
+            ['code' => 'urine-cont', 'name' => 'Sterile urine container', 'colour' => 'White / screw cap'],
+            ['code' => 'stool-cont', 'name' => 'Stool container', 'colour' => 'White / screw cap'],
+            ['code' => 'sputum-cont', 'name' => 'Sputum container', 'colour' => 'White / screw cap'],
+            ['code' => 'bc-bottle', 'name' => 'Blood culture bottle', 'colour' => 'Aerobic / anaerobic pair'],
+            ['code' => 'swab-amies', 'name' => 'Swab in transport medium', 'colour' => 'Amies charcoal'],
+        ];
+        foreach ($containers as $i => $c) {
+            SpecimenContainer::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $c['code']],
+                $c + ['display_order' => $i + 1]
+            );
+        }
+
+        // Additive backfill — the tube the collection slip prints
+        // (B6.2); only fills tests that never had one set.
+        $containerIds = SpecimenContainer::pluck('id', 'code');
+        $testIds = LabTest::pluck('id', 'code');
+        $defaultTubes = [
+            'fbc' => 'edta-tube', 'esr' => 'esr-tube', 'bgxm' => 'edta-tube', 'ptinr' => 'citrate',
+            'rbg' => 'fluoride', 'fbg' => 'fluoride', 'hba1c' => 'edta-tube',
+            'lft' => 'serum-gel', 'rft' => 'serum-gel', 'lipid' => 'serum-gel',
+            'lytes' => 'serum-gel', 'crp' => 'serum-gel',
+            'mr-dt' => 'edta-tube', 'bs-mp' => 'edta-tube', 'stool-m' => 'stool-cont',
+            'urine-cs' => 'urine-cont', 'blood-cx' => 'bc-bottle',
+            'pus-cs' => 'swab-amies', 'throat-cs' => 'swab-amies',
+            'sputum-afb' => 'sputum-cont', 'genexpert' => 'sputum-cont', 'gram' => 'swab-amies',
+            'hiv-rdt' => 'edta-tube', 'hbsag' => 'serum-gel', 'hcv-ab' => 'serum-gel',
+            'widal' => 'serum-gel', 'rpr' => 'serum-gel', 'hpylori' => 'stool-cont',
+            'urine-dip' => 'urine-cont', 'urine-micro' => 'urine-cont', 'hcg-urine' => 'urine-cont',
+        ];
+        foreach ($defaultTubes as $tCode => $cCode) {
+            LabTest::where('company_id', $company->id)->where('code', $tCode)
+                ->whereNull('default_container_id')
+                ->update(['default_container_id' => $containerIds[$cCode] ?? null]);
+        }
+
+        $methods = [
+            ['code' => 'veni', 'name' => 'Venipuncture'],
+            ['code' => 'finger', 'name' => 'Finger-prick (capillary)'],
+            ['code' => 'heel', 'name' => 'Heel-prick'],
+            ['code' => 'msu', 'name' => 'Midstream clean-catch urine'],
+            ['code' => 'cath-urine', 'name' => 'Catheter urine'],
+            ['code' => 'rand-urine', 'name' => 'Random urine'],
+            ['code' => 'stool-pass', 'name' => 'Passed stool'],
+            ['code' => 'sputum-exp', 'name' => 'Expectorated sputum'],
+            ['code' => 'throat', 'name' => 'Throat swab'],
+            ['code' => 'wound', 'name' => 'Wound swab'],
+            ['code' => 'bc-draw', 'name' => 'Blood culture draw (aseptic)'],
+            ['code' => 'lp', 'name' => 'Lumbar puncture'],
+        ];
+        foreach ($methods as $i => $m) {
+            CollectionMethod::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $m['code']],
+                $m + ['display_order' => $i + 1]
+            );
+        }
+
+        $rejections = [
+            ['code' => 'haemolysed', 'name' => 'Haemolysed'],
+            ['code' => 'clotted', 'name' => 'Clotted (anticoagulant tube)'],
+            ['code' => 'insufficient', 'name' => 'Insufficient volume'],
+            ['code' => 'wrong-tube', 'name' => 'Wrong container / tube'],
+            ['code' => 'unlabeled', 'name' => 'Unlabeled specimen'],
+            ['code' => 'mislabeled', 'name' => 'Mislabeled — ID mismatch'],
+            ['code' => 'leaking', 'name' => 'Leaking / broken container'],
+            ['code' => 'old', 'name' => 'Too old — stability exceeded'],
+            ['code' => 'lipemic', 'name' => 'Lipemic'],
+            ['code' => 'contam', 'name' => 'Contaminated'],
+            ['code' => 'no-form', 'name' => 'No request form / form mismatch'],
+        ];
+        foreach ($rejections as $i => $r) {
+            RejectionReason::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $r['code']],
+                $r + ['display_order' => $i + 1]
+            );
+        }
+
+        // A6.4 — the analyte dictionary. `unit` is a units-of-measure
+        // code; `type` numeric | text | select; `opts` the select's
+        // semicolon choices.
+        $unitIds = UnitOfMeasure::pluck('id', 'code');
+        $params = [
+            // FBC parameters — one shared analytes dictionary.
+            ['code' => 'hb', 'name' => 'Haemoglobin', 'unit' => 'g-dl'],
+            ['code' => 'rbc', 'name' => 'RBC count', 'unit' => 'x10-12-l'],
+            ['code' => 'hct', 'name' => 'Haematocrit (PCV)', 'unit' => 'pct'],
+            ['code' => 'mcv', 'name' => 'MCV', 'unit' => 'fl'],
+            ['code' => 'mch', 'name' => 'MCH', 'unit' => 'pg'],
+            ['code' => 'mchc', 'name' => 'MCHC', 'unit' => 'g-dl'],
+            ['code' => 'plt', 'name' => 'Platelets', 'unit' => 'x10-9-l'],
+            ['code' => 'wbc', 'name' => 'Total WBC', 'unit' => 'x10-9-l'],
+            ['code' => 'neut', 'name' => 'Neutrophils', 'unit' => 'pct'],
+            ['code' => 'lymph', 'name' => 'Lymphocytes', 'unit' => 'pct'],
+            ['code' => 'mono', 'name' => 'Monocytes', 'unit' => 'pct'],
+            ['code' => 'eos', 'name' => 'Eosinophils', 'unit' => 'pct'],
+            ['code' => 'baso', 'name' => 'Basophils', 'unit' => 'pct'],
+            ['code' => 'esr-v', 'name' => 'ESR', 'unit' => 'mm-hr'],
+            ['code' => 'bg-result', 'name' => 'Blood group', 'type' => 'select',
+                'opts' => 'A+;A-;B+;B-;AB+;AB-;O+;O-'],
+            ['code' => 'xm-result', 'name' => 'Crossmatch', 'type' => 'select',
+                'opts' => 'Compatible;Incompatible'],
+            ['code' => 'inr', 'name' => 'INR'],
+            // Biochemistry — glucose is shared FBG/RBG; its flagging
+            // differs per test (see the ranges below).
+            ['code' => 'glucose', 'name' => 'Glucose', 'unit' => 'mmol-l'],
+            ['code' => 'hba1c-v', 'name' => 'HbA1c', 'unit' => 'pct'],
+            ['code' => 'urea', 'name' => 'Urea', 'unit' => 'mmol-l'],
+            ['code' => 'creat', 'name' => 'Creatinine', 'unit' => 'umol-l'],
+            ['code' => 'sodium', 'name' => 'Sodium', 'unit' => 'mmol-l'],
+            ['code' => 'potassium', 'name' => 'Potassium', 'unit' => 'mmol-l'],
+            ['code' => 'chloride', 'name' => 'Chloride', 'unit' => 'mmol-l'],
+            ['code' => 'alt', 'name' => 'ALT (SGPT)', 'unit' => 'u-l'],
+            ['code' => 'ast', 'name' => 'AST (SGOT)', 'unit' => 'u-l'],
+            ['code' => 'alp', 'name' => 'ALP', 'unit' => 'u-l'],
+            ['code' => 'tbil', 'name' => 'Total bilirubin', 'unit' => 'umol-l'],
+            ['code' => 'albumin', 'name' => 'Albumin', 'unit' => 'g-l'],
+            ['code' => 'chol', 'name' => 'Total cholesterol', 'unit' => 'mmol-l'],
+            ['code' => 'tg', 'name' => 'Triglycerides', 'unit' => 'mmol-l'],
+            ['code' => 'hdl', 'name' => 'HDL cholesterol', 'unit' => 'mmol-l'],
+            ['code' => 'ldl', 'name' => 'LDL cholesterol', 'unit' => 'mmol-l'],
+            ['code' => 'crp-v', 'name' => 'CRP', 'unit' => 'mg-l'],
+            // Qualitative results — selects, not numbers.
+            ['code' => 'mrdt-result', 'name' => 'Malaria RDT result', 'type' => 'select',
+                'opts' => 'Negative;Positive'],
+            ['code' => 'mp-seen', 'name' => 'Malaria parasites', 'type' => 'select',
+                'opts' => 'None seen;+;++;+++;++++'],
+            ['code' => 'mp-species', 'name' => 'Plasmodium species', 'type' => 'select',
+                'opts' => 'P. falciparum;P. vivax;P. ovale;P. malariae;Mixed'],
+            ['code' => 'stool-ova', 'name' => 'Ova / parasites seen', 'type' => 'text'],
+            ['code' => 'culture-result', 'name' => 'Culture', 'type' => 'select',
+                'opts' => 'No growth;Growth — see sensitivity'],
+            ['code' => 'culture-org', 'name' => 'Organism isolated', 'type' => 'text'],
+            ['code' => 'afb-result', 'name' => 'AFB smear', 'type' => 'select',
+                'opts' => 'No AFB seen;AFB +;AFB ++;AFB +++'],
+            ['code' => 'gxpert-result', 'name' => 'GeneXpert result', 'type' => 'select',
+                'opts' => 'MTB not detected;MTB detected — RIF sensitive;MTB detected — RIF resistant'],
+            ['code' => 'gram-result', 'name' => 'Gram stain finding', 'type' => 'text'],
+            ['code' => 'hiv-result', 'name' => 'HIV result', 'type' => 'select',
+                'opts' => 'Non-reactive;Reactive'],
+            ['code' => 'hbsag-result', 'name' => 'HBsAg result', 'type' => 'select',
+                'opts' => 'Negative;Positive'],
+            ['code' => 'hcv-result', 'name' => 'HCV antibody result', 'type' => 'select',
+                'opts' => 'Negative;Positive'],
+            ['code' => 'widal-o', 'name' => 'Widal O titre', 'type' => 'text'],
+            ['code' => 'widal-h', 'name' => 'Widal H titre', 'type' => 'text'],
+            ['code' => 'rpr-result', 'name' => 'RPR result', 'type' => 'select',
+                'opts' => 'Non-reactive;Reactive'],
+            ['code' => 'hpylori-result', 'name' => 'H. pylori antigen', 'type' => 'select',
+                'opts' => 'Negative;Positive'],
+            ['code' => 'dip-glucose', 'name' => 'Urine glucose (dipstick)', 'type' => 'select',
+                'opts' => 'Negative;Trace;+;++;+++'],
+            ['code' => 'dip-protein', 'name' => 'Urine protein (dipstick)', 'type' => 'select',
+                'opts' => 'Negative;Trace;+;++;+++'],
+            ['code' => 'dip-blood', 'name' => 'Urine blood (dipstick)', 'type' => 'select',
+                'opts' => 'Negative;Trace;+;++;+++'],
+            ['code' => 'dip-leuc', 'name' => 'Urine leucocytes (dipstick)', 'type' => 'select',
+                'opts' => 'Negative;Trace;+;++;+++'],
+            ['code' => 'dip-nitrite', 'name' => 'Urine nitrite (dipstick)', 'type' => 'select',
+                'opts' => 'Negative;Positive'],
+            ['code' => 'ur-pus', 'name' => 'Pus cells (microscopy)', 'unit' => 'cells-hpf'],
+            ['code' => 'ur-rbc', 'name' => 'RBCs (microscopy)', 'unit' => 'cells-hpf'],
+            ['code' => 'ur-casts', 'name' => 'Casts / other finding', 'type' => 'text'],
+            ['code' => 'hcg-result', 'name' => 'Urine hCG', 'type' => 'select',
+                'opts' => 'Negative;Positive'],
+        ];
+        foreach ($params as $i => $p) {
+            LabTestParameter::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $p['code']],
+                [
+                    'name' => $p['name'],
+                    'unit_of_measure_id' => isset($p['unit']) ? ($unitIds[$p['unit']] ?? null) : null,
+                    'value_type' => $p['type'] ?? 'numeric',
+                    'options' => $p['opts'] ?? null,
+                    'display_order' => $i + 1,
+                ]
+            );
+        }
+        $paramIds = LabTestParameter::pluck('id', 'code');
+
+        // Each test's result grid — the pivot's display_order is the
+        // row order on the B6.5 entry form.
+        $testParams = [
+            'fbc' => ['hb', 'rbc', 'hct', 'mcv', 'mch', 'mchc', 'plt', 'wbc', 'neut', 'lymph', 'mono', 'eos', 'baso'],
+            'esr' => ['esr-v'],
+            'bgxm' => ['bg-result', 'xm-result'],
+            'ptinr' => ['inr'],
+            'rbg' => ['glucose'], 'fbg' => ['glucose'], 'hba1c' => ['hba1c-v'],
+            'rft' => ['urea', 'creat', 'sodium', 'potassium'],
+            'lytes' => ['sodium', 'potassium', 'chloride'],
+            'lft' => ['alt', 'ast', 'alp', 'tbil', 'albumin'],
+            'lipid' => ['chol', 'tg', 'hdl', 'ldl'],
+            'crp' => ['crp-v'],
+            'mr-dt' => ['mrdt-result'],
+            'bs-mp' => ['mp-seen', 'mp-species'],
+            'stool-m' => ['stool-ova'],
+            'urine-cs' => ['culture-result', 'culture-org'],
+            'blood-cx' => ['culture-result', 'culture-org'],
+            'pus-cs' => ['culture-result', 'culture-org'],
+            'throat-cs' => ['culture-result', 'culture-org'],
+            'sputum-afb' => ['afb-result'],
+            'genexpert' => ['gxpert-result'],
+            'gram' => ['gram-result'],
+            'hiv-rdt' => ['hiv-result'],
+            'hbsag' => ['hbsag-result'],
+            'hcv-ab' => ['hcv-result'],
+            'widal' => ['widal-o', 'widal-h'],
+            'rpr' => ['rpr-result'],
+            'hpylori' => ['hpylori-result'],
+            'urine-dip' => ['dip-glucose', 'dip-protein', 'dip-blood', 'dip-leuc', 'dip-nitrite'],
+            'urine-micro' => ['ur-pus', 'ur-rbc', 'ur-casts'],
+            'hcg-urine' => ['hcg-result'],
+        ];
+        $attach = [];
+        foreach ($testParams as $testCode => $pCodes) {
+            $tid = $testIds[$testCode] ?? null;
+            if (! $tid) {
+                continue;
+            }
+            foreach ($pCodes as $i => $pCode) {
+                if (isset($paramIds[$pCode])) {
+                    $attach[$pCode][$tid] = ['display_order' => $i + 1];
+                }
+            }
+        }
+        foreach ($attach as $pCode => $map) {
+            LabTestParameter::find($paramIds[$pCode])?->labTests()->syncWithoutDetaching($map);
+        }
+
+        // A6.5 — C-4's flagging rules. `test` null = the parameter's
+        // default wherever it appears; glucose shows the override —
+        // fasting and random flag on different bands. sex null = any;
+        // age bounds null = unbounded.
+        $genderIds = Gender::pluck('id', 'code');
+        $ranges = [
+            // [code, param, test, sex, low, high, criticalLow, criticalHigh, text]
+            ['hb-m', 'hb', 'fbc', 'M', 13.0, 17.0, 7.0, 20.0],
+            ['hb-f', 'hb', 'fbc', 'F', 12.0, 15.5, 7.0, 20.0],
+            ['rbc-m', 'rbc', 'fbc', 'M', 4.5, 5.9],
+            ['rbc-f', 'rbc', 'fbc', 'F', 4.0, 5.2],
+            ['hct-m', 'hct', 'fbc', 'M', 40, 50],
+            ['hct-f', 'hct', 'fbc', 'F', 36, 46],
+            ['mcv', 'mcv', null, null, 80, 96],
+            ['mch', 'mch', null, null, 27, 33],
+            ['mchc', 'mchc', null, null, 32, 36],
+            ['plt', 'plt', null, null, 150, 450, 40, 1000],
+            ['wbc', 'wbc', null, null, 4.0, 11.0, 2.0, 30.0],
+            ['neut', 'neut', null, null, 40, 70],
+            ['lymph', 'lymph', null, null, 20, 45],
+            ['mono', 'mono', null, null, 2, 10],
+            ['eos', 'eos', null, null, 1, 6],
+            ['baso', 'baso', null, null, 0, 2],
+            ['esr-m', 'esr-v', null, 'M', 0, 15],
+            ['esr-f', 'esr-v', null, 'F', 0, 20],
+            ['inr', 'inr', null, null, 0.8, 1.2],
+            ['glu-fbg', 'glucose', 'fbg', null, 3.9, 5.5, 2.2, 20.0],
+            ['glu-rbg', 'glucose', 'rbg', null, 3.9, 7.8, 2.2, 25.0],
+            ['hba1c', 'hba1c-v', null, null, 4.0, 5.6],
+            ['urea', 'urea', null, null, 2.5, 7.1],
+            ['creat-m', 'creat', null, 'M', 62, 106],
+            ['creat-f', 'creat', null, 'F', 44, 80],
+            ['sodium', 'sodium', null, null, 135, 145, 120, 160],
+            ['potassium', 'potassium', null, null, 3.5, 5.1, 2.5, 6.5],
+            ['chloride', 'chloride', null, null, 98, 107],
+            ['alt', 'alt', null, null, 0, 41],
+            ['ast', 'ast', null, null, 0, 37],
+            ['alp', 'alp', null, null, 40, 129],
+            ['tbil', 'tbil', null, null, 3, 17],
+            ['albumin', 'albumin', null, null, 35, 50],
+            ['chol', 'chol', null, null, null, 5.2],
+            ['tg', 'tg', null, null, null, 1.7],
+            ['hdl', 'hdl', null, null, 1.0, null],
+            ['ldl', 'ldl', null, null, null, 3.0],
+            ['crp', 'crp-v', null, null, 0, 10],
+        ];
+        foreach ($ranges as $i => $r) {
+            [$code, $paramCode, $testCode, $sex, $low, $high, $cLow, $cHigh, $text] = $r + [null, null, null, null, null, null, null, null, null];
+            LabReferenceRange::firstOrCreate(
+                ['company_id' => $company->id, 'code' => $code],
+                [
+                    'name' => $code,
+                    'lab_test_parameter_id' => $paramIds[$paramCode] ?? null,
+                    'lab_test_id' => $testCode ? ($testIds[$testCode] ?? null) : null,
+                    'gender_id' => $sex ? ($genderIds[$sex] ?? null) : null,
+                    'low' => $low,
+                    'high' => $high,
+                    'critical_low' => $cLow,
+                    'critical_high' => $cHigh,
+                    'text_range' => $text,
                     'display_order' => $i + 1,
                 ]
             );

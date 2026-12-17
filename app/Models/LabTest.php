@@ -25,6 +25,7 @@ class LabTest extends Model
     protected $casts = [
         'active' => 'boolean',
         'fasting_required' => 'boolean',
+        'restricted' => 'boolean',
         'display_order' => 'integer',
         'turnaround_hours' => 'integer',
         'price' => 'decimal:2',
@@ -49,6 +50,20 @@ class LabTest extends Model
     public function specimenType(): BelongsTo
     {
         return $this->belongsTo(SpecimenType::class);
+    }
+
+    /** The tube the collection slip defaults to (A6.8). */
+    public function defaultContainer(): BelongsTo
+    {
+        return $this->belongsTo(SpecimenContainer::class, 'default_container_id');
+    }
+
+    /** The test's result form — its mapped analytes in grid order. */
+    public function parameters(): BelongsToMany
+    {
+        return $this->belongsToMany(LabTestParameter::class, 'lab_test_parameter_map')
+            ->withPivot('display_order')->withTimestamps()
+            ->orderByPivot('display_order');
     }
 
     public function scopeForBranch(Builder $query, ?int $branchId): Builder

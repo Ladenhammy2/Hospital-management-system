@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LabSection;
 use App\Models\LabTest;
+use App\Models\SpecimenContainer;
 use App\Models\SpecimenType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
@@ -36,7 +37,7 @@ class LabTestController extends MasterController
 
     protected function extraKeys(): array
     {
-        return ['lab_section_id', 'specimen_type_id', 'turnaround_hours', 'fasting_required', 'price'];
+        return ['lab_section_id', 'specimen_type_id', 'turnaround_hours', 'fasting_required', 'price', 'restricted', 'default_container_id'];
     }
 
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
@@ -49,12 +50,15 @@ class LabTestController extends MasterController
             'turnaround_hours' => ['nullable', 'integer', 'min:0', 'max:8760'],
             'fasting_required' => ['boolean'],
             'price' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'restricted' => ['boolean'],
+            'default_container_id' => ['nullable', 'integer',
+                Rule::exists('specimen_containers', 'id')->where('company_id', $companyId)],
         ];
     }
 
     protected function indexRelations(): array
     {
-        return ['facilities:id,name', 'section:id,name', 'specimenType:id,name'];
+        return ['facilities:id,name', 'section:id,name', 'specimenType:id,name', 'defaultContainer:id,name'];
     }
 
     protected function rowLabels(Model $model): array
@@ -62,6 +66,7 @@ class LabTestController extends MasterController
         return [
             'lab_section' => $model->section?->name,
             'specimen_type' => $model->specimenType?->name,
+            'default_container' => $model->defaultContainer?->name,
             'turnaround' => $model->turnaround_hours !== null ? "{$model->turnaround_hours}h" : null,
         ];
     }
@@ -72,6 +77,8 @@ class LabTestController extends MasterController
             'sectionOptions' => LabSection::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name']),
             'specimenOptions' => SpecimenType::query()->where('active', true)
+                ->orderBy('name')->get(['id', 'name']),
+            'containerOptions' => SpecimenContainer::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name']),
         ];
     }
@@ -85,9 +92,11 @@ class LabTestController extends MasterController
             'columns' => [
                 ['key' => 'lab_section', 'header' => 'Section'],
                 ['key' => 'specimen_type', 'header' => 'Specimen'],
+                ['key' => 'default_container', 'header' => 'Container'],
                 ['key' => 'turnaround', 'header' => 'TAT'],
                 ['key' => 'fasting_required', 'header' => 'Fasting', 'type' => 'boolean'],
                 ['key' => 'price', 'header' => 'Price', 'type' => 'money'],
+                ['key' => 'restricted', 'header' => 'Restricted', 'type' => 'boolean'],
             ],
             'fields' => [
                 ['name' => 'lab_section_id', 'label' => 'Lab section', 'type' => 'select',
@@ -95,13 +104,18 @@ class LabTestController extends MasterController
                     'hint' => 'Routes the order to the right lab bench'],
                 ['name' => 'specimen_type_id', 'label' => 'Specimen type', 'type' => 'select',
                     'optionsKey' => 'specimenOptions', 'span' => 'half'],
+                ['name' => 'default_container_id', 'label' => 'Default container', 'type' => 'select',
+                    'optionsKey' => 'containerOptions', 'span' => 'half',
+                    'hint' => 'The tube the collection slip prints'],
                 ['name' => 'turnaround_hours', 'label' => 'Turnaround (hours)', 'type' => 'number', 'span' => 'half'],
                 ['name' => 'price', 'label' => 'List price', 'type' => 'number', 'span' => 'half',
                     'hint' => 'Seeds the invoice line when the order bills'],
                 ['name' => 'fasting_required', 'label' => 'Fasting required', 'type' => 'checkbox',
                     'hint' => 'Shown to the patient on the collection slip'],
+                ['name' => 'restricted', 'label' => 'Restricted class', 'type' => 'checkbox',
+                    'hint' => 'S-8 sensitive result (HIV/STI…) — hidden from SMS, previews and shared screens'],
             ],
-            'importColumns' => 'code, name, description, display_order, active, turnaround_hours, fasting_required, price, facilities',
+            'importColumns' => 'code, name, description, display_order, active, turnaround_hours, fasting_required, price, restricted, facilities',
         ];
     }
 }

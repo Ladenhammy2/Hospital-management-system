@@ -27,6 +27,12 @@ import {
     FileText,
     Flag,
     FlaskConical,
+    Container,
+    Syringe,
+    Ban,
+    Ruler,
+    ListChecks,
+    SlidersHorizontal,
     GraduationCap,
     HeartHandshake,
     HeartPulse,
@@ -144,25 +150,34 @@ const MASTER_MENU = [
     { label: 'Vital Sign Types', href: 'masters/vital-sign-types', icon: HeartPulse, permission: 'A5.9.view' },
     { label: 'Allergens', href: 'masters/allergens', icon: ShieldAlert, permission: 'A5.7.view' },
     { label: 'Reaction Severity', href: 'masters/reaction-severities', icon: TriangleAlert, permission: 'A5.8.view' },
-    { label: 'Lab Master', icon: FlaskConical, children: [
-        { label: 'Lab Sections', href: 'masters/lab-sections', icon: LayoutGrid, permission: 'A6.2.view' },
-        { label: 'Specimen Types', href: 'masters/specimen-types', icon: TestTube, permission: 'A6.7.view' },
-        { label: 'Lab Tests', href: 'masters/lab-tests', icon: Microscope, permission: 'A6.1.view' },
-    ] },
-    { label: 'Imaging', icon: Radiation, children: [
-        { label: 'Imaging Modalities', href: 'masters/imaging-modalities', icon: ScanLine, permission: 'A7.1.view' },
-        { label: 'Body Regions', href: 'masters/body-regions', icon: PersonStanding, permission: 'A7.3.view' },
-        { label: 'Imaging Tests', href: 'masters/imaging-tests', icon: Bone, permission: 'A7.2.view' },
-    ] },
-    { label: 'Drug Master', icon: PillBottle, children: [
-        { label: 'Drug Catalogue', href: 'masters/drugs', icon: Pill, permission: 'A8.3.view' },
-        { label: 'Dosage Forms', href: 'masters/dosage-forms', icon: Tablets, permission: 'A8.6.view' },
-        { label: 'Routes of Administration', href: 'masters/administration-routes', icon: Route, permission: 'A8.7.view' },
-        { label: 'Frequencies', href: 'masters/frequencies', icon: Repeat, permission: 'A8.9.view' },
-    ] },
     { label: 'Procedure Catalogue', href: 'masters/procedure-catalogue', icon: Scissors, permission: 'A5.6.view' },
     { label: 'Referral Reasons', href: 'masters/referral-reasons', icon: Share2, permission: 'A5.14.view' },
     { label: 'Certificate Templates', href: 'masters/certificate-templates', icon: Stamp, permission: 'A5.17.view' },
+];
+
+const LAB_MASTER_MENU = [
+    { label: 'Lab Sections', href: 'masters/lab-sections', icon: LayoutGrid, permission: 'A6.2.view' },
+    { label: 'Specimen Types', href: 'masters/specimen-types', icon: TestTube, permission: 'A6.7.view' },
+    { label: 'Specimen Containers', href: 'masters/specimen-containers', icon: Container, permission: 'A6.8.view' },
+    { label: 'Collection Methods', href: 'masters/collection-methods', icon: Syringe, permission: 'A6.9.view' },
+    { label: 'Rejection Reasons', href: 'masters/rejection-reasons', icon: Ban, permission: 'A6.16.view' },
+    { label: 'Units of Measure', href: 'masters/units-of-measure', icon: Ruler, permission: 'A6.6.view' },
+    { label: 'Lab Tests', href: 'masters/lab-tests', icon: Microscope, permission: 'A6.1.view' },
+    { label: 'Test Parameters', href: 'masters/test-parameters', icon: ListChecks, permission: 'A6.4.view' },
+    { label: 'Reference Ranges', href: 'masters/reference-ranges', icon: SlidersHorizontal, permission: 'A6.5.view' },
+];
+
+const IMAGING_MENU = [
+    { label: 'Imaging Modalities', href: 'masters/imaging-modalities', icon: ScanLine, permission: 'A7.1.view' },
+    { label: 'Body Regions', href: 'masters/body-regions', icon: PersonStanding, permission: 'A7.3.view' },
+    { label: 'Imaging Tests', href: 'masters/imaging-tests', icon: Bone, permission: 'A7.2.view' },
+];
+
+const DRUG_MASTER_MENU = [
+    { label: 'Drug Catalogue', href: 'masters/drugs', icon: Pill, permission: 'A8.3.view' },
+    { label: 'Dosage Forms', href: 'masters/dosage-forms', icon: Tablets, permission: 'A8.6.view' },
+    { label: 'Routes of Administration', href: 'masters/administration-routes', icon: Route, permission: 'A8.7.view' },
+    { label: 'Frequencies', href: 'masters/frequencies', icon: Repeat, permission: 'A8.9.view' },
 ];
 
 const OTHER_MENU = [
@@ -229,14 +244,13 @@ export function Sidebar({ className }) {
 
     const NavDropdown = ({ label, icon: Icon, items, prefix }) => {
         const visible = visibleItems(items);
-        const active = currentPath.startsWith(prefix);
+        const active = prefix
+            ? currentPath.startsWith(prefix)
+            : visible.some((i) => currentPath.startsWith(`/${i.href}`));
         const [open, setOpen] = useState(active);
         if (!visible.length) return null;
 
         if (collapsed) {
-            // Groups have no href of their own — link to the first leaf.
-            const first = visible.flatMap((i) => (i.children ? visibleItems(i.children) : i))[0];
-            if (!first) return null;
             return (
                 <div>
                     <div className="mx-2 mb-2 border-t border-white/10" />
@@ -245,7 +259,7 @@ export function Sidebar({ className }) {
                             <Tooltip delayDuration={0}>
                                 <TooltipTrigger asChild>
                                     <Link
-                                        href={`${base}/${first.href}`}
+                                        href={`${base}/${visible[0].href}`}
                                         className={cn(
                                             'flex items-center justify-center rounded-xl px-0 py-2.5 text-sm font-medium transition-colors',
                                             active
@@ -288,9 +302,6 @@ export function Sidebar({ className }) {
                         {open && (
                             <ul className="mt-1 space-y-0.5">
                                 {visible.map((item) => {
-                                    if (item.children) {
-                                        return <NavSubDropdown key={item.label} item={item} />;
-                                    }
                                     const itemActive = currentPath.startsWith(`/${item.href}`);
                                     return (
                                         <li key={item.href}>
@@ -316,62 +327,6 @@ export function Sidebar({ className }) {
                     </li>
                 </ul>
             </div>
-        );
-    };
-
-    /** Second-level group inside a NavDropdown (e.g. Lab Master under
-     *  Master) — its own chevron toggle, leaves indented one step deeper. */
-    const NavSubDropdown = ({ item }) => {
-        const visible = visibleItems(item.children);
-        const active = visible.some((c) => currentPath.startsWith(`/${c.href}`));
-        const [open, setOpen] = useState(active);
-        if (!visible.length) return null;
-
-        return (
-            <li>
-                <button
-                    type="button"
-                    onClick={() => setOpen((v) => !v)}
-                    aria-expanded={open}
-                    className={cn(
-                        'flex w-full items-center gap-2.5 rounded-lg py-2 pl-9 pr-3 text-[13px] transition-colors',
-                        active
-                            ? 'font-medium text-white'
-                            : 'text-white/60 hover:bg-white/10 hover:text-white'
-                    )}
-                >
-                    {item.icon && <item.icon className="h-[15px] w-[15px] shrink-0" />}
-                    <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
-                    <ChevronDown
-                        className={cn('h-3.5 w-3.5 shrink-0 transition-transform', open && 'rotate-180')}
-                    />
-                </button>
-                {open && (
-                    <ul className="mt-0.5 space-y-0.5">
-                        {visible.map((child) => {
-                            const childActive = currentPath.startsWith(`/${child.href}`);
-                            return (
-                                <li key={child.href}>
-                                    <Link
-                                        href={`${base}/${child.href}`}
-                                        className={cn(
-                                            'flex items-center gap-2.5 truncate rounded-lg py-2 pl-14 pr-3 text-[13px] transition-colors',
-                                            childActive
-                                                ? 'bg-[#17a085] font-medium text-white shadow-sm'
-                                                : 'text-white/60 hover:bg-white/10 hover:text-white'
-                                        )}
-                                    >
-                                        {child.icon && (
-                                            <child.icon className="h-[15px] w-[15px] shrink-0" />
-                                        )}
-                                        <span className="truncate">{child.label}</span>
-                                    </Link>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </li>
         );
     };
 
@@ -442,7 +397,12 @@ export function Sidebar({ className }) {
 
             <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
                 <NavSection label="Menu" items={MAIN_MENU} />
-                <NavDropdown label="Master" icon={Database} items={MASTER_MENU} prefix="/masters" />
+                <div className="space-y-1">
+                    <NavDropdown label="Master" icon={Database} items={MASTER_MENU} />
+                    <NavDropdown label="Lab Master" icon={FlaskConical} items={LAB_MASTER_MENU} />
+                    <NavDropdown label="Imaging" icon={Radiation} items={IMAGING_MENU} />
+                    <NavDropdown label="Drug Master" icon={PillBottle} items={DRUG_MASTER_MENU} />
+                </div>
                 <NavSection label="Other Menu" items={OTHER_MENU} />
             </nav>
 

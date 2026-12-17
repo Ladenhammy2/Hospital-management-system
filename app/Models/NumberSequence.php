@@ -20,6 +20,7 @@ class NumberSequence extends Model
         'REF' => ['prefix' => 'REF-', 'pad_length' => 6],
         'CERT' => ['prefix' => 'CERT-', 'pad_length' => 6],
         'FUP' => ['prefix' => 'FUP-', 'pad_length' => 6],
+        'LAB' => ['prefix' => 'LAB-', 'pad_length' => 6],
     ];
 
     /**

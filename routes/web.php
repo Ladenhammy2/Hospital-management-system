@@ -112,10 +112,17 @@ Route::middleware('auth')->group(function () {
         'dosage-forms' => [\App\Http\Controllers\DosageFormController::class, 'A8.6'],
         'administration-routes' => [\App\Http\Controllers\AdministrationRouteController::class, 'A8.7'],
         'frequencies' => [\App\Http\Controllers\FrequencyController::class, 'A8.9'],
-        // A6.x — the lab catalogue B5.7 orders against.
+        // A6.x — the lab catalogue B5.7 orders against + the result-side
+        // masters the B6 pipeline records against.
         'lab-sections' => [\App\Http\Controllers\LabSectionController::class, 'A6.2'],
         'specimen-types' => [\App\Http\Controllers\SpecimenTypeController::class, 'A6.7'],
+        'specimen-containers' => [\App\Http\Controllers\SpecimenContainerController::class, 'A6.8'],
+        'collection-methods' => [\App\Http\Controllers\CollectionMethodController::class, 'A6.9'],
+        'rejection-reasons' => [\App\Http\Controllers\RejectionReasonController::class, 'A6.16'],
+        'units-of-measure' => [\App\Http\Controllers\UnitOfMeasureController::class, 'A6.6'],
         'lab-tests' => [\App\Http\Controllers\LabTestController::class, 'A6.1'],
+        'test-parameters' => [\App\Http\Controllers\LabTestParameterController::class, 'A6.4'],
+        'reference-ranges' => [\App\Http\Controllers\LabReferenceRangeController::class, 'A6.5'],
         // A7.x — the imaging catalogue B5.8 orders against.
         'imaging-modalities' => [\App\Http\Controllers\ImagingModalityController::class, 'A7.1'],
         'body-regions' => [\App\Http\Controllers\BodyRegionController::class, 'A7.3'],
