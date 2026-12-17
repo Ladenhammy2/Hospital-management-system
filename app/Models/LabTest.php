@@ -26,6 +26,7 @@ class LabTest extends Model
         'active' => 'boolean',
         'fasting_required' => 'boolean',
         'restricted' => 'boolean',
+        'consent_required' => 'boolean',
         'display_order' => 'integer',
         'turnaround_hours' => 'integer',
         'price' => 'decimal:2',

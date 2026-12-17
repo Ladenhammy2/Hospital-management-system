@@ -40,7 +40,7 @@ class LabOrderController extends Controller
             ->orderBy('name')
             ->limit(15)
             ->with(['section:id,name', 'specimenType:id,name'])
-            ->get(['id', 'name', 'code', 'lab_section_id', 'specimen_type_id', 'fasting_required']);
+            ->get(['id', 'name', 'code', 'lab_section_id', 'specimen_type_id', 'fasting_required', 'restricted', 'consent_required']);
 
         return response()->json($rows->map(fn ($t) => [
             'id' => $t->id,
@@ -49,6 +49,8 @@ class LabOrderController extends Controller
             'section' => $t->section?->name,
             'specimen' => $t->specimenType?->name,
             'fasting' => $t->fasting_required,
+            'restricted' => (bool) $t->restricted,
+            'consent_required' => (bool) $t->consent_required,
         ])->all());
     }
 
@@ -66,6 +68,8 @@ class LabOrderController extends Controller
                 Rule::exists('lab_tests', 'id')->where('company_id', $company)->where('active', true)],
             'tests.*.diagnosis_id' => ['nullable', 'integer',
                 Rule::exists('diagnoses', 'id')->where('company_id', $company)],
+            'tests.*.consent_obtained' => ['nullable', 'boolean'],
+            'tests.*.consent_note' => ['nullable', 'string', 'max:300'],
         ]);
 
         $encounter = $visit->currentEncounter();

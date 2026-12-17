@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\Encounter;
 use App\Models\LabOrder;
 use App\Models\LabOrderItem;
+use App\Models\LabTest;
 use App\Models\User;
+use App\Support\RestrictedLab;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -59,11 +61,25 @@ class LabOrderService
 
             $names = [];
             foreach ($data['tests'] as $t) {
+                $test = LabTest::find($t['lab_test_id']);
+
+                // C-11 — a test configured consent-required cannot be
+                // ordered without the recorded flag.
+                if ($test?->consent_required && empty($t['consent_obtained'])) {
+                    throw ValidationException::withMessages([
+                        'tests' => "{$test->name} requires a recorded consent flag (C-11).",
+                    ]);
+                }
+
                 $item = $order->items()->create([
                     'lab_test_id' => $t['lab_test_id'],
                     'diagnosis_id' => $t['diagnosis_id'] ?? null,
+                    'consent_obtained' => ! empty($t['consent_obtained']),
+                    'consent_note' => ! empty($t['consent_obtained']) && ! empty($t['consent_note'])
+                        ? mb_substr(trim((string) $t['consent_note']), 0, 300) : null,
                 ]);
-                $names[] = $item->test?->name ?? "#{$item->lab_test_id}";
+                // S-12 — restricted names stay out of audit free-text.
+                $names[] = RestrictedLab::auditName($item->test);
             }
 
             AuditLogger::record('create', $order,
@@ -103,7 +119,9 @@ class LabOrderService
                 old: ['status' => 'ordered'],
                 new: ['status' => 'cancelled', 'reason' => $item->cancelled_reason],
                 module: 'consultations', pageKey: $pageKey,
-                reason: "{$item->test?->name} removed from lab order #{$item->lab_order_id}");
+                reason: RestrictedLab::auditName($item->test)." removed from lab order #{$item->lab_order_id}");
+
+            $item->order?->syncFromItems($actor, $pageKey);
 
             return $item;
         });
@@ -113,7 +131,7 @@ class LabOrderService
      *  past `ordered` (collection means the lab owns it now). */
     public function cancelOrder(LabOrder $order, User $actor, ?string $reason, string $pageKey = 'B5.7'): LabOrder
     {
-        if (! $order->isOrdered()) {
+        if (! $order->isOpen()) {
             throw ValidationException::withMessages([
                 'order' => "This order is {$order->status} already.",
             ]);

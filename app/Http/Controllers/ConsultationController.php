@@ -8,6 +8,7 @@ use App\Models\PrescriptionItem;
 use App\Models\Visit;
 use App\Services\AuditLogger;
 use App\Services\ConsultationService;
+use App\Support\RestrictedLab;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -32,6 +33,7 @@ class ConsultationController extends Controller
         AuditLogger::record('view', $visit, module: 'consultations', pageKey: 'B5.2',
             reason: "Consultation chart viewed for {$visit->visit_number}");
 
+        $user = \Auth::user();
         $visit->loadMissing([
             'patient:id,mrn,first_name,middle_name,last_name,dob,gender_id,blood_group_id',
             'patient.gender:id,name',
@@ -44,7 +46,8 @@ class ConsultationController extends Controller
             'queueTokens' => fn ($q) => $q->whereDate('queue_date', now()->toDateString())
                 ->where('service_point', 'consultation'),
             'encounters' => fn ($q) => $q->latest('id')
-                ->with(['doctorProfile:id,name', 'startedBy:id,name']),
+                ->with(['doctorProfile:id,name,staff_id',
+                    'doctorProfile.staff:id,user_id', 'startedBy:id,name']),
             'encounters.consultationNotes' => fn ($q) => $q->orderByDesc('id')
                 ->with(['author:id,name', 'signedBy:id,name', 'addenda.author:id,name']),
             'encounters.diagnoses' => fn ($q) => $q->orderBy('status')
@@ -59,7 +62,7 @@ class ConsultationController extends Controller
             'encounters.labOrders' => fn ($q) => $q->orderByDesc('id')
                 ->with(['orderedBy:id,name', 'cancelledBy:id,name']),
             'encounters.labOrders.items' => fn ($q) => $q->orderBy('id')
-                ->with(['test:id,name,code,lab_section_id,specimen_type_id,fasting_required',
+                ->with(['test:id,name,code,lab_section_id,specimen_type_id,fasting_required,restricted',
                     'test.section:id,name', 'test.specimenType:id,name',
                     'diagnosis:id,diagnosis_code_id,other_diagnosis', 'diagnosis.code:id,code,name']),
             'encounters.imagingOrders' => fn ($q) => $q->orderByDesc('id')
@@ -226,17 +229,45 @@ class ConsultationController extends Controller
                     'clinical_note' => $o->clinical_note,
                     'cancelled_by' => $o->cancelledBy?->name,
                     'cancelled_reason' => $o->cancelled_reason,
-                    'items' => $o->items->map(fn ($i) => [
+                    'items' => $o->items->map(function ($i) use ($user, $o, $encounter) {
+                        // S-9 — restricted test identity + result values
+                        // need B6.R AND a care relationship (the orderer,
+                        // the treating clinician, an open encounter for
+                        // the visit, the bench on a pending line, or a
+                        // pipeline actor). Ordering alone is not enough —
+                        // the class permission is still required.
+                        $i->setRelation('order', $o->setRelation('encounter', $encounter));
+                        $restricted = (bool) $i->test?->restricted;
+                        $canRestricted = RestrictedLab::sees($i->test, $user, $i);
+
+                        return [
                         'id' => $i->id,
-                        'test' => $i->test?->name,
-                        'code' => $i->test?->code,
+                        'test' => $canRestricted ? $i->test?->name : RestrictedLab::MASKED_NAME,
+                        'code' => $canRestricted ? $i->test?->code : null,
+                        'restricted' => $restricted,
+                        'consent_obtained' => (bool) $i->consent_obtained,
                         'section' => $i->test?->section?->name,
                         'specimen' => $i->test?->specimenType?->name,
                         'fasting' => (bool) $i->test?->fasting_required,
                         'status' => $i->status,
                         'indication' => $i->diagnosis?->label(),
                         'cancelled_reason' => $i->cancelled_reason,
-                    ])->all(),
+                        // C-6 — only released versions are clinician-visible.
+                        'result' => $canRestricted && ($r = $i->releasedResult()) ? [
+                            'version' => $r->version,
+                            'released_at' => $r->released_at?->format('d/m H:i'),
+                            'released_by' => $r->releasedBy?->name,
+                            'validated_by' => $r->validatedBy?->name,
+                            'values' => $r->values->map(fn ($v) => [
+                                'parameter' => $v->parameter?->name,
+                                'value' => $v->value,
+                                'unit' => $v->unit_name,
+                                'flag' => $v->flag,
+                                'range' => $v->ref_range_used,
+                            ])->values()->all(),
+                        ] : null,
+                        ];
+                    })->all(),
                 ])->all(),
                 // B5.8 — the imaging requisitions: side + the safety
                 // flags the radiographer reads at protocol time.

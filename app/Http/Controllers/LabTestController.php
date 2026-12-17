@@ -37,7 +37,7 @@ class LabTestController extends MasterController
 
     protected function extraKeys(): array
     {
-        return ['lab_section_id', 'specimen_type_id', 'turnaround_hours', 'fasting_required', 'price', 'restricted', 'default_container_id'];
+        return ['lab_section_id', 'specimen_type_id', 'turnaround_hours', 'fasting_required', 'price', 'restricted', 'consent_required', 'default_container_id'];
     }
 
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
@@ -51,6 +51,7 @@ class LabTestController extends MasterController
             'fasting_required' => ['boolean'],
             'price' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'restricted' => ['boolean'],
+            'consent_required' => ['boolean'],
             'default_container_id' => ['nullable', 'integer',
                 Rule::exists('specimen_containers', 'id')->where('company_id', $companyId)],
         ];
@@ -97,6 +98,7 @@ class LabTestController extends MasterController
                 ['key' => 'fasting_required', 'header' => 'Fasting', 'type' => 'boolean'],
                 ['key' => 'price', 'header' => 'Price', 'type' => 'money'],
                 ['key' => 'restricted', 'header' => 'Restricted', 'type' => 'boolean'],
+                ['key' => 'consent_required', 'header' => 'Consent', 'type' => 'boolean'],
             ],
             'fields' => [
                 ['name' => 'lab_section_id', 'label' => 'Lab section', 'type' => 'select',
@@ -114,8 +116,10 @@ class LabTestController extends MasterController
                     'hint' => 'Shown to the patient on the collection slip'],
                 ['name' => 'restricted', 'label' => 'Restricted class', 'type' => 'checkbox',
                     'hint' => 'S-8 sensitive result (HIV/STI…) — hidden from SMS, previews and shared screens'],
+                ['name' => 'consent_required', 'label' => 'Consent required', 'type' => 'checkbox',
+                    'hint' => 'C-11 — the order must record the patient\u2019s consent flag'],
             ],
-            'importColumns' => 'code, name, description, display_order, active, turnaround_hours, fasting_required, price, restricted, facilities',
+            'importColumns' => 'code, name, description, display_order, active, turnaround_hours, fasting_required, price, restricted, consent_required, facilities',
         ];
     }
 }

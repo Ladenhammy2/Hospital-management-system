@@ -631,6 +631,98 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B5.5,create')->name('patients.conditions.store');
     Route::patch('/patients/conditions/{condition}/status', [\App\Http\Controllers\ClinicalListController::class, 'transitionCondition'])
         ->middleware('permission:B5.5,edit')->name('patients.conditions.status');
+
+    // B6.x — the lab bench: order worklist → collect (LAB- accession +
+    // printable tube label) → receive (accession scan or row action) →
+    // reject (A6.16 reason mandatory; items return to the draw list).
+    Route::get('/laboratory', [\App\Http\Controllers\LabWorklistController::class, 'index'])
+        ->middleware('permission:B6.1,view')->name('laboratory.worklist');
+    Route::post('/laboratory/orders/{order}/collect', [\App\Http\Controllers\LabSampleController::class, 'collect'])
+        ->middleware('permission:B6.2,edit')->name('laboratory.collect');
+    Route::get('/laboratory/samples/{sample}/label', [\App\Http\Controllers\LabSampleController::class, 'label'])
+        ->middleware('permission:B6.2,view')->name('laboratory.label');
+    Route::post('/laboratory/samples/receive', [\App\Http\Controllers\LabSampleController::class, 'receiveByAccession'])
+        ->middleware('permission:B6.3,edit')->name('laboratory.receive-accession');
+    Route::post('/laboratory/samples/{sample}/receive', [\App\Http\Controllers\LabSampleController::class, 'receive'])
+        ->middleware('permission:B6.3,edit')->name('laboratory.receive');
+    Route::post('/laboratory/samples/{sample}/reject', [\App\Http\Controllers\LabSampleController::class, 'reject'])
+        ->middleware('permission:B6.4,edit')->name('laboratory.reject');
+
+    // B6.5 — Result Entry: the received-items queue and the parameter
+    // grid (A6.4 map drives the inputs; C-4 flags resolve at save).
+    Route::get('/laboratory/results', [\App\Http\Controllers\LabResultEntryController::class, 'index'])
+        ->middleware('permission:B6.5,view')->name('laboratory.results');
+    Route::get('/laboratory/results/items/{item}/enter', [\App\Http\Controllers\LabResultEntryController::class, 'enter'])
+        ->middleware('permission:B6.5,view')->name('laboratory.results.enter');
+    Route::post('/laboratory/results/items/{item}', [\App\Http\Controllers\LabResultEntryController::class, 'store'])
+        ->middleware('permission:B6.5,create')->name('laboratory.results.store');
+
+    // B6.6 — Validation / Approval: second signature (SoD), then
+    // amendments — a new version with a mandatory reason (C-5).
+    Route::get('/laboratory/validation', [\App\Http\Controllers\LabValidationController::class, 'index'])
+        ->middleware('permission:B6.6,view')->name('laboratory.validation');
+    Route::post('/laboratory/results/{result}/verify', [\App\Http\Controllers\LabValidationController::class, 'verify'])
+        ->middleware('permission:B6.6,approve')->name('laboratory.results.verify');
+    Route::get('/laboratory/results/{result}/amend', [\App\Http\Controllers\LabValidationController::class, 'amend'])
+        ->middleware('permission:B6.6,edit')->name('laboratory.results.amend');
+    Route::post('/laboratory/results/{result}/amend', [\App\Http\Controllers\LabValidationController::class, 'storeAmend'])
+        ->middleware('permission:B6.6,edit')->name('laboratory.results.amend.store');
+
+    // B6.7 — Release & report: released_at is the C-6 gate — nothing
+    // reaches the chart or the printer before it.
+    Route::get('/laboratory/reports', [\App\Http\Controllers\LabResultReportController::class, 'index'])
+        ->middleware('permission:B6.7,view')->name('laboratory.reports');
+    Route::get('/laboratory/results/{result}/print', [\App\Http\Controllers\LabResultReportController::class, 'print'])
+        ->middleware('permission:B6.7,view')->name('laboratory.results.print');
+    Route::post('/laboratory/results/{result}/release', [\App\Http\Controllers\LabResultReportController::class, 'release'])
+        ->middleware('permission:B6.7,edit')->name('laboratory.results.release');
+
+    // B6.8 — Critical Value Alerts: the queue C-4 raises into; a note
+    // is mandatory on acknowledge — nothing is silently dismissed.
+    Route::get('/laboratory/alerts', [\App\Http\Controllers\LabAlertController::class, 'index'])
+        ->middleware('permission:B6.8,view')->name('laboratory.alerts');
+    Route::post('/laboratory/alerts/{alert}/acknowledge', [\App\Http\Controllers\LabAlertController::class, 'acknowledge'])
+        ->middleware('permission:B6.8,approve')->name('laboratory.alerts.acknowledge');
+
+    // S-10 — break-glass: a reason buys a 15-minute read-only open of
+    // ONE restricted record. No single page key fits (the target's own
+    // page permission is checked in the controller — B6.5 for items,
+    // B6.6/B6.7 for results — with a `denied` audit on refusal).
+    Route::post('/laboratory/break-glass', [\App\Http\Controllers\LabBreakGlassController::class, 'store'])
+        ->name('laboratory.break-glass');
+
+    // B6.9 — QC records: control runs, server-decided pass/fail where
+    // a band exists; wrong rows void with a reason (D-7).
+    Route::get('/laboratory/qc', [\App\Http\Controllers\LabQcController::class, 'index'])
+        ->middleware('permission:B6.9,view')->name('laboratory.qc');
+    Route::post('/laboratory/qc', [\App\Http\Controllers\LabQcController::class, 'store'])
+        ->middleware('permission:B6.9,create')->name('laboratory.qc.store');
+    Route::post('/laboratory/qc/{record}/void', [\App\Http\Controllers\LabQcController::class, 'void'])
+        ->middleware('permission:B6.9,void')->name('laboratory.qc.void');
+
+    // B6.10 — Analyzer Interface Logs: read view of the V-13 ingest.
+    Route::get('/laboratory/analyzer-logs', [\App\Http\Controllers\LabAnalyzerLogController::class, 'index'])
+        ->middleware('permission:B6.10,view')->name('laboratory.analyzer-logs');
+
+    // B6.11 — Referral Lab Tracking: send-out → result-back | cancelled.
+    Route::get('/laboratory/referrals', [\App\Http\Controllers\LabReferralController::class, 'index'])
+        ->middleware('permission:B6.11,view')->name('laboratory.referrals');
+    Route::post('/laboratory/referrals', [\App\Http\Controllers\LabReferralController::class, 'send'])
+        ->middleware('permission:B6.11,create')->name('laboratory.referrals.send');
+    Route::post('/laboratory/referrals/{referral}/receive', [\App\Http\Controllers\LabReferralController::class, 'receive'])
+        ->middleware('permission:B6.11,edit')->name('laboratory.referrals.receive');
+    Route::post('/laboratory/referrals/{referral}/cancel', [\App\Http\Controllers\LabReferralController::class, 'cancel'])
+        ->middleware('permission:B6.11,void')->name('laboratory.referrals.cancel');
+
+    // B6.12 — Lab Stock: the reagent list + the I-1 movement ledger.
+    Route::get('/laboratory/stock', [\App\Http\Controllers\LabStockController::class, 'index'])
+        ->middleware('permission:B6.12,view')->name('laboratory.stock');
+    Route::post('/laboratory/stock/reagents', [\App\Http\Controllers\LabStockController::class, 'storeReagent'])
+        ->middleware('permission:B6.12,create')->name('laboratory.stock.reagents.store');
+    Route::put('/laboratory/stock/reagents/{reagent}', [\App\Http\Controllers\LabStockController::class, 'updateReagent'])
+        ->middleware('permission:B6.12,edit')->name('laboratory.stock.reagents.update');
+    Route::post('/laboratory/stock/movements', [\App\Http\Controllers\LabStockController::class, 'storeMovement'])
+        ->middleware('permission:B6.12,create')->name('laboratory.stock.movements.store');
 });
 
 require __DIR__.'/auth.php';

@@ -143,9 +143,11 @@ return [
             'B6.1' => 'Lab Order Worklist', 'B6.2' => 'Sample Collection / Phlebotomy',
             'B6.3' => 'Sample Receiving / Accessioning', 'B6.4' => 'Sample Rejection',
             'B6.5' => 'Result Entry', 'B6.6' => 'Result Validation / Approval',
+            'B6.6S' => 'Result Self-Validation (override SoD)',
             'B6.7' => 'Result Printing / Release', 'B6.8' => 'Critical Value Alerts',
             'B6.9' => 'Lab QC Records', 'B6.10' => 'Analyzer Interface Logs',
             'B6.11' => 'Referral Lab Tracking', 'B6.12' => 'Lab Stock / Reagent Consumption',
+            'B6.R' => 'Restricted Lab Data (S-8/S-9 class permission)',
         ]],
         'B7' => ['label' => 'Radiology / Imaging', 'pages' => [
             'B7.1' => 'Imaging Order Worklist', 'B7.2' => 'Scheduling and Performing Study',

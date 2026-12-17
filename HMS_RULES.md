@@ -73,15 +73,63 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > **Enforcement status (Dec 2026).** Dimensions live in the codebase
 > today: **Facility** (= the user's active branch — `TenantContext`
 > global scopes on every tenant model), **Record ownership**
-> (author-only draft edits, C-5), and **Time** (account validity at
-> login). Stored or designed but **not yet enforced**: `Role.data_scope`
-> (the column exists; it does not narrow queries), Department/clinic
-> (the worklist Mine/All toggle is a view choice, not an enforcement),
-> Care relationship, Store/counter, Section/modality, Payer. Effective
-> scope is therefore **own-branch + page capability** — narrower than
-> the model above, so it fails closed. Multi-facility assignment and
-> department lanes are phase-2 work; a slice that needs an unenforced
-> dimension must say so explicitly rather than assume it exists.
+> (author-only draft edits, C-5), **Time** (account validity at
+> login), and **Care relationship** *for restricted lab data only*
+> (`RestrictedLab::careFor`, below — the general clinical-read
+> dimension is still unenforced). Stored or designed but **not yet
+> enforced**: `Role.data_scope` (the column exists; it does not
+> narrow queries), Department/clinic (the worklist Mine/All toggle
+> is a view choice, not an enforcement), Store/counter,
+> Section/modality, Payer, and Care relationship outside the lab.
+> Effective scope is therefore **own-branch + page capability** —
+> narrower than the model above, so it fails closed. Multi-facility
+> assignment and department lanes are phase-2 work; a slice that
+> needs an unenforced dimension must say so explicitly rather than
+> assume it exists.
+>
+> **Laboratory module status (Dec 2026).** Full pipeline live:
+> B5.7 order (with C-11 consent flags — `consent_required` on the
+> test master, `consent_obtained`/`consent_note` per line, enforced
+> at ordering) → B6.1–B6.3 sample lifecycle → B6.5 entry → B6.6
+> validation (SoD; `B6.6S` is the assignable self-validation
+> override) → B6.7 release/print → chart read-back (C-6). Parent
+> order status rolls up from items (`LabOrder::syncFromItems`).
+>
+> **Restricted class:** enforced — `B6.R` view is the class
+> permission; `RestrictedLab` masks names/codes/values on every lab
+> surface incl. the consult chart and tube labels; audit reasons use
+> `[restricted test]` (S-12). **S-9's AND clause** is enforced via
+> `RestrictedLab::careFor` — the relationship is: ordering or
+> treating clinician, an open encounter for the visit, a pending
+> order for the user's section (a lab work cap while the line is in
+> the pipeline), a pipeline actor on the record, or a record-wide
+> (is_system) role. **S-10** break-glass: `POST
+> /laboratory/break-glass` — mandatory reason → audited
+> `BREAK-GLASS` + `security_alerts` row, 15-minute single-record
+> read-only grant; writes always refuse.
+>
+> **Ops pages:** B6.8 critical-alert acknowledge queue (rollup: one
+> open alert per item+analyte — a re-fire on a later version bumps
+> `occurrences` and re-points the snapshot; an acknowledged alert
+> stays closed so each episode needs its own note, C-4), B6.9 QC
+> records, B6.10 analyzer log, B6.11 referrals, B6.12 reagent stock
+> ledger (I-1/I-2/I-3/I-5).
+>
+> **B6.10 ingest:** `POST /api/lab/analyzer-messages` — the V-13
+> machine path, authenticated per message by an A-10
+> `integration_keys` bearer token (SHA-256-hashed, scope-pinned,
+> revocable/rotatable via `php artisan lab:analyzer-key`), throttled
+> 120/min, validated; the analyzer identity comes from the key, not
+> the payload. Failures raise `integration_auth_failed` alerts +
+> generic 401 with a correlation id. **Not built:** frame→result
+> mapping (per-instrument dialects — `markMapped`/`markError` await
+> it) and outbound order frames.
+>
+> **Integrity hardening:** `lab_result_values` are soft-deleted so a
+> draft rewrite can never destroy a raised alert (D-7/C-4); draft
+> rewrites audit the replaced values (U-1); unique index on
+> `(lab_order_item_id, version)` plus `lockForUpdate` guards on every
+> status transition (V-9).
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 

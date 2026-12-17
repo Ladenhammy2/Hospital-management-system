@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { EncounterNotes } from '@/src/components/medical/clinical/encounter-notes';
+import { LabResultBadge } from '@/src/components/medical/laboratory/lab-result-badge';
 import { PriorityBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
@@ -322,16 +323,25 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
 
     const pickTest = (t) => {
         if (pickedTests.some((p) => p.id === t.id)) return;
-        setPickedTests((p) => [...p, { ...t, diagnosis_id: '' }]);
+        setPickedTests((p) => [...p, { ...t, diagnosis_id: '', consent_obtained: false, consent_note: '' }]);
         setLabQuery('');
         setLabOptions([]);
     };
     const dropTest = (id) => setPickedTests((p) => p.filter((t) => t.id !== id));
     const testDx = (id, dx) => setPickedTests((p) => p.map((t) => (t.id === id ? { ...t, diagnosis_id: dx } : t)));
+    const testConsent = (id, patch) => setPickedTests((p) => p.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    // C-11 — a consent-required test blocks the order until its flag
+    // is recorded; the server enforces the same rule.
+    const consentMissing = pickedTests.some((t) => t.consent_required && !t.consent_obtained);
     const submitOrder = () => {
         labForm.transform((d) => ({
             ...d,
-            tests: pickedTests.map((t) => ({ lab_test_id: t.id, diagnosis_id: t.diagnosis_id || null })),
+            tests: pickedTests.map((t) => ({
+                lab_test_id: t.id,
+                diagnosis_id: t.diagnosis_id || null,
+                consent_obtained: !!t.consent_obtained,
+                consent_note: t.consent_note || null,
+            })),
         }));
         labForm.post(url(`visits/${visit.id}/consult/lab-orders`), {
             preserveScroll: true,
@@ -1430,15 +1440,31 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             <div className="flex flex-wrap items-center gap-1.5">
                                                                 <span className={cn('font-medium', i.status === 'cancelled' && 'line-through')}>{i.test}</span>
                                                                 <span className="font-mono text-[10px] text-muted-foreground">{i.code}</span>
+                                                                {i.restricted && <Lock className="h-3 w-3 text-muted-foreground" />}
                                                                 <Badge variant={i.status === 'ordered' ? 'warning' : i.status === 'cancelled' ? 'destructive' : 'success'}
                                                                     className="text-[10px]">{i.status}</Badge>
                                                                 {i.fasting && <Badge variant="outline" className="text-[10px]">fasting</Badge>}
+                                                                {i.consent_obtained && <Badge variant="outline" className="text-[10px] text-emerald-700">consent ✓</Badge>}
                                                             </div>
                                                             <div className="text-[10px] text-muted-foreground">
                                                                 {[i.section, i.specimen, i.indication && `for ${i.indication}`].filter(Boolean).join(' · ')}
                                                             </div>
                                                             {i.cancelled_reason && (
                                                                 <div className="text-[10px] text-red-700">withdrawn: {i.cancelled_reason}</div>
+                                                            )}
+                                                            {i.result && (
+                                                                <div className="mt-1.5 space-y-1 rounded border border-teal-100 bg-teal-50/50 p-2">
+                                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+                                                                        <span className="font-medium text-teal-800">Result — v{i.result.version}</span>
+                                                                        <span>validated by {i.result.validated_by}</span>
+                                                                        <span>released {i.result.released_at} by {i.result.released_by}</span>
+                                                                    </div>
+                                                                    <div className="flex flex-wrap gap-1">
+                                                                        {i.result.values.map((v, k) => (
+                                                                            <LabResultBadge key={k} flag={v.flag} value={v.value} unit={v.unit} />
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
                                                             )}
                                                         </div>
                                                         {o.status === 'ordered' && i.status === 'ordered' && encounterOpen && can('B5.7.edit') && (
@@ -1503,17 +1529,38 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         {pickedTests.length > 0 && (
                                             <div className="space-y-1">
                                                 {pickedTests.map((t) => (
-                                                    <div key={t.id} className="flex items-center gap-2 rounded border bg-white px-2.5 py-1.5">
-                                                        <Badge variant="secondary" className="gap-1 text-xs">{t.name}</Badge>
-                                                        <select className={cn(selectClass, 'h-7 flex-1 text-xs')} value={t.diagnosis_id}
-                                                            onChange={(e) => testDx(t.id, e.target.value)}>
-                                                            <option value="">indication (dx)…</option>
-                                                            {activeDx.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-                                                        </select>
-                                                        <button type="button" onClick={() => dropTest(t.id)}
-                                                            className="text-muted-foreground hover:text-foreground">
-                                                            <X className="h-3.5 w-3.5" />
-                                                        </button>
+                                                    <div key={t.id} className="rounded border bg-white px-2.5 py-1.5">
+                                                        <div className="flex items-center gap-2">
+                                                            <Badge variant="secondary" className="gap-1 text-xs">
+                                                                {t.name}
+                                                                {t.restricted && <Lock className="h-3 w-3" />}
+                                                            </Badge>
+                                                            <select className={cn(selectClass, 'h-7 flex-1 text-xs')} value={t.diagnosis_id}
+                                                                onChange={(e) => testDx(t.id, e.target.value)}>
+                                                                <option value="">indication (dx)…</option>
+                                                                {activeDx.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+                                                            </select>
+                                                            <button type="button" onClick={() => dropTest(t.id)}
+                                                                className="text-muted-foreground hover:text-foreground">
+                                                                <X className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        </div>
+                                                        {t.consent_required && (
+                                                            <div className="mt-1.5 flex items-center gap-2">
+                                                                <label className={cn('flex items-center gap-1.5 text-xs font-medium',
+                                                                    t.consent_obtained ? 'text-emerald-700' : 'text-amber-700')}>
+                                                                    <input type="checkbox" checked={!!t.consent_obtained}
+                                                                        onChange={(e) => testConsent(t.id, { consent_obtained: e.target.checked })} />
+                                                                    Patient consent recorded (C-11)
+                                                                </label>
+                                                                <Input
+                                                                    placeholder="consent note (optional)"
+                                                                    value={t.consent_note}
+                                                                    onChange={(e) => testConsent(t.id, { consent_note: e.target.value })}
+                                                                    className="h-7 flex-1 text-xs"
+                                                                />
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 ))}
                                             </div>
@@ -1536,9 +1583,14 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         {(labForm.errors.tests || labForm.errors.priority) && (
                                             <p className="text-xs text-red-600">{labForm.errors.tests ?? labForm.errors.priority}</p>
                                         )}
+                                        {consentMissing && (
+                                            <p className="text-xs text-amber-700">
+                                                A consent-required test is in the order — record the patient's consent flag first (C-11).
+                                            </p>
+                                        )}
                                         <div className="flex gap-2">
                                             <Button size="sm" onClick={submitOrder}
-                                                disabled={labForm.processing || pickedTests.length === 0}>
+                                                disabled={labForm.processing || pickedTests.length === 0 || consentMissing}>
                                                 Send order ({pickedTests.length})
                                             </Button>
                                             <Button size="sm" variant="outline"
