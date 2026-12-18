@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -26,8 +27,7 @@ import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+
 
 function ActionButton({ label, onClick, href, destructive, children }) {
     const cls = cn(
@@ -229,13 +229,9 @@ export default function Contacts({ patient, contacts, relationshipTypes }) {
                             </FormField>
                             <div className="grid grid-cols-2 gap-4">
                                 <FormField label="Relationship" error={form.errors.relationship_type_id}>
-                                    <select className={selectClass} value={form.data.relationship_type_id}
-                                        onChange={(e) => form.setData('relationship_type_id', e.target.value)}>
-                                        <option value="">—</option>
-                                        {relationshipTypes.map((t) => (
-                                            <option key={t.id} value={t.id}>{t.name}</option>
-                                        ))}
-                                    </select>
+                                    <SearchableSelect value={form.data.relationship_type_id}
+                                        onChange={(v) => form.setData('relationship_type_id', v)}
+                                        options={relationshipTypes.map((t) => ({ value: t.id, label: t.name }))} />
                                 </FormField>
                                 <FormField label="Phone" required error={form.errors.phone}>
                                     <Input value={form.data.phone}

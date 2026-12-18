@@ -46,6 +46,10 @@ The app lives in `htdocs/clinic` and is served under the `/clinic` path:
    local `Section` or inline the class string. Full-width pages are the
    default: no `max-w-*` on page containers (print sheets, dialogs, auth
    cards and artifact-sized pieces like labels/ID cards excepted).
+   **Every dropdown** must use `SearchableSelect` from `ui/dropdowns`
+   (`value`/`onChange(v)`/`options`/`placeholder`/`disabled`/`className`) —
+   options accept `{value,label}`, `{id,name}`, `[value,label]` tuples or
+   primitives. Never write a native `<select>` or a `selectClass` const.
 2. **Defaults for money/dates.** Always use `src/lib/formatters.js`
    (`formatCurrency`, `formatDate`, `formatDateTime`, `formatTime`,
    `formatNumber`) and `<MoneyDisplay>` — never format by hand. Defaults come

@@ -5,12 +5,12 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Textarea } from '@/src/components/ui/inputs';
 import { url } from '@/src/lib/url';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 /** B2.4 — walk-in registration: no slot picking — the patient is
  *  checked in immediately against the doctor's session in progress
@@ -72,16 +72,11 @@ export default function WalkIn({ doctorOptions }) {
                 </FormField>
 
                 <FormField label="Doctor" required error={form.errors.doctor_profile_id}>
-                    <select
-                        className={selectClass}
+                    <SearchableSelect
                         value={form.data.doctor_profile_id}
-                        onChange={(e) => form.setData('doctor_profile_id', e.target.value)}
-                    >
-                        <option value="">—</option>
-                        {doctorOptions.map((d) => (
-                            <option key={d.id} value={d.id}>{d.name}</option>
-                        ))}
-                    </select>
+                        onChange={(v) => form.setData('doctor_profile_id', v)}
+                        options={doctorOptions.map((d) => ({ value: d.id, label: d.name }))}
+                    />
                 </FormField>
 
                 <FormField label="Reason / notes" error={form.errors.reason}>

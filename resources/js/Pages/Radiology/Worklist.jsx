@@ -18,6 +18,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -307,14 +308,13 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
                     <StatCard title="Approved today" value={stats.approved_today} icon={CircleCheck} />
                 </div>
                 <div className="flex items-center gap-2">
-                    <select
+                    <SearchableSelect
                         value={filters.modality ?? ''}
-                        onChange={(e) => applyFilter('modality', e.target.value)}
-                        className="h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                    >
-                        <option value="">All modalities</option>
-                        {modalityOptions.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                    </select>
+                        onChange={(v) => applyFilter('modality', v)}
+                        placeholder="All modalities"
+                        options={modalityOptions}
+                        className="w-44 bg-white"
+                    />
                     <input
                         type="date"
                         value={filters.date ?? ''}

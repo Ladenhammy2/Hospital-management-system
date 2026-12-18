@@ -24,6 +24,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -44,8 +45,7 @@ import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const TYPE_VARIANTS = { appointment: 'secondary', walk_in: 'info', emergency: 'destructive' };
 
@@ -424,16 +424,12 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
                     <div className="space-y-4">
                         <FormField label="Send to" error={sendForm.errors.doctor_profile_id}
                             hint="Any available — the first free doctor picks it up.">
-                            <select
-                                className={selectClass}
+                            <SearchableSelect
                                 value={sendForm.data.doctor_profile_id}
-                                onChange={(e) => sendForm.setData('doctor_profile_id', e.target.value)}
-                            >
-                                <option value="">Any available (OPD pool)</option>
-                                {doctorOptions.map((d) => (
-                                    <option key={d.id} value={d.id}>{d.name}</option>
-                                ))}
-                            </select>
+                                onChange={(v) => sendForm.setData('doctor_profile_id', v)}
+                                placeholder="Any available (OPD pool)"
+                                options={doctorOptions.map((d) => ({ value: d.id, label: d.name }))}
+                            />
                         </FormField>
                         <FormField label="Routing note" error={sendForm.errors.triage_notes}>
                             <Textarea
@@ -468,15 +464,15 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
                     </DialogHeader>
                     <div className="space-y-4">
                         <FormField label="Priority" required error={assessForm.errors.priority}>
-                            <select
-                                className={selectClass}
+                            <SearchableSelect
                                 value={assessForm.data.priority}
-                                onChange={(e) => assessForm.setData('priority', e.target.value)}
-                            >
-                                <option value="routine">Routine — normal queue order</option>
-                                <option value="urgent">Urgent — ahead of routine</option>
-                                <option value="emergency">Emergency — called first</option>
-                            </select>
+                                onChange={(v) => assessForm.setData('priority', v)}
+                                options={[
+                                    { value: 'routine', label: 'Routine — normal queue order' },
+                                    { value: 'urgent', label: 'Urgent — ahead of routine' },
+                                    { value: 'emergency', label: 'Emergency — called first' },
+                                ]}
+                            />
                         </FormField>
                         <FormField label="Clinical reason" error={assessForm.errors.priority_note}>
                             <Textarea

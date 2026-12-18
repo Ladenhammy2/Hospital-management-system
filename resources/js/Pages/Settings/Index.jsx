@@ -3,12 +3,10 @@ import { Save } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
-
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
 function Toggle({ label, hint, checked, onChange, disabled }) {
     return (
@@ -77,6 +75,11 @@ export default function Index({ values, currencies, languages, timezones, dateFo
     const gen = (key) => ({
         value: form.data.general[key],
         onChange: (e) => form.setData(`general.${key}`, e.target.type === 'number' ? e.target.valueAsNumber : e.target.value),
+        disabled: !canEdit,
+    });
+    const sel = (key) => ({
+        value: form.data.general[key],
+        onChange: (v) => form.setData(`general.${key}`, v),
         disabled: !canEdit,
     });
     const err = (key) => form.errors[key];
@@ -151,9 +154,7 @@ export default function Index({ values, currencies, languages, timezones, dateFo
 
                 <Section title="Regional defaults" description="Used for new records and all display formatting." grid>
                     <FormField label="Currency" required error={err('general.currency')}>
-                        <select className={selectClass} {...gen('currency')}>
-                            {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('currency')} options={currencies} />
                     </FormField>
                     <FormField label="Currency symbol" required error={err('general.currency_symbol')}>
                         <Input {...gen('currency_symbol')} maxLength={8} />
@@ -162,24 +163,17 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                         <Input type="number" min={0} max={4} {...gen('currency_decimals')} />
                     </FormField>
                     <FormField label="Language" required error={err('general.language')}>
-                        <select className={selectClass} {...gen('language')}>
-                            {languages.map((l) => <option key={l} value={l}>{LANGUAGE_LABELS[l] ?? l}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('language')}
+                            options={languages.map((l) => ({ value: l, label: LANGUAGE_LABELS[l] ?? l }))} />
                     </FormField>
                     <FormField label="Time zone" required error={err('general.timezone')} className="sm:col-span-2">
-                        <select className={selectClass} {...gen('timezone')}>
-                            {timezones.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('timezone')} options={timezones} />
                     </FormField>
                     <FormField label="Date format" required error={err('general.date_format')}>
-                        <select className={selectClass} {...gen('date_format')}>
-                            {dateFormats.map((f) => <option key={f} value={f}>{f}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('date_format')} options={dateFormats} />
                     </FormField>
                     <FormField label="Date & time format" required error={err('general.datetime_format')}>
-                        <select className={selectClass} {...gen('datetime_format')}>
-                            {datetimeFormats.map((f) => <option key={f} value={f}>{f}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('datetime_format')} options={datetimeFormats} />
                     </FormField>
                 </Section>
 

@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -20,8 +21,7 @@ import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+
 
 const STATUS_VARIANTS = { applied: 'default', pending: 'warning', rejected: 'destructive' };
 
@@ -155,19 +155,15 @@ export default function CategoryHistory({ patient, changes, categories }) {
                         <Section title="Change category">
                         <form onSubmit={submit} className="space-y-4">
                             <FormField label="New category" required error={form.errors.patient_category_id}>
-                                <select className={selectClass} value={form.data.patient_category_id}
-                                    onChange={(e) => form.setData('patient_category_id', e.target.value)}>
-                                    <option value="">—</option>
-                                    {categories
+                                <SearchableSelect value={form.data.patient_category_id}
+                                    onChange={(v) => form.setData('patient_category_id', v)}
+                                    options={categories
                                         .filter((c) => String(c.id) !== String(patient.category_id))
-                                        .map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.name}
-                                                {c.requires_sponsor ? ' (needs sponsor)' : ''}
-                                                {c.requires_approval ? ' (needs approval)' : ''}
-                                            </option>
-                                        ))}
-                                </select>
+                                        .map((c) => ({
+                                            value: c.id,
+                                            label: `${c.name}${c.requires_sponsor ? ' (needs sponsor)' : ''}${c.requires_approval ? ' (needs approval)' : ''}`,
+                                        }))}
+                                />
                             </FormField>
                             {selected?.requires_approval && (
                                 <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">

@@ -4,6 +4,7 @@ import { ArrowLeft, Send, ShieldAlert, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { url } from '@/src/lib/url';
@@ -163,15 +164,13 @@ export default function ResultEntryForm({ item, parameters, draft, amending, rea
                                     </td>
                                     <td className="px-4 py-3">
                                         {p.value_type === 'select' ? (
-                                            <select
+                                            <SearchableSelect
                                                 value={values[p.id] ?? ''}
-                                                onChange={(e) => setValues((v) => ({ ...v, [p.id]: e.target.value }))}
+                                                onChange={(v) => setValues((vals) => ({ ...vals, [p.id]: v }))}
                                                 disabled={read_only}
-                                                className={inputCls(flag)}
-                                            >
-                                                <option value="">—</option>
-                                                {p.options.map((o) => <option key={o} value={o}>{o}</option>)}
-                                            </select>
+                                                options={p.options}
+                                                className={FLAG_STYLE[flag]}
+                                            />
                                         ) : (
                                             <input
                                                 type={p.value_type === 'numeric' ? 'number' : 'text'}

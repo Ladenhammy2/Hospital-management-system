@@ -31,6 +31,7 @@ import { LabResultBadge } from '@/src/components/medical/laboratory/lab-result-b
 import { PriorityBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime } from '@/src/lib/formatters';
@@ -39,8 +40,7 @@ import { cn } from '@/src/lib/utils';
 
 const DX_TYPE_VARIANTS = { primary: 'info', provisional: 'secondary', differential: 'outline' };
 
-const selectClass =
-    'flex h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const addDays = (iso, n) => {
@@ -1066,12 +1066,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                             </div>
                                         )}
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <select className={selectClass} value={dxForm.data.type}
-                                                onChange={(e) => dxForm.setData('type', e.target.value)}>
-                                                <option value="provisional">provisional</option>
-                                                <option value="primary">primary</option>
-                                                <option value="differential">differential</option>
-                                            </select>
+                                            <SearchableSelect value={dxForm.data.type} className="w-36"
+                                                onChange={(v) => dxForm.setData('type', v)}
+                                                options={['provisional', 'primary', 'differential']} />
                                             <Input className="w-28" value={dxForm.data.notes}
                                                 onChange={(e) => dxForm.setData('notes', e.target.value)}
                                                 placeholder="Note (optional)" />
@@ -1314,40 +1311,31 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                             <div className="flex gap-1">
                                                 <Input placeholder="Dose" value={itemForm.data.dose_amount}
                                                     onChange={(e) => itemForm.setData('dose_amount', e.target.value)} />
-                                                <select className={selectClass} value={itemForm.data.dose_unit}
-                                                    onChange={(e) => itemForm.setData('dose_unit', e.target.value)}>
-                                                    {(prescriptionVocab?.dose_units ?? []).map((u) => <option key={u} value={u}>{u}</option>)}
-                                                </select>
+                                                <SearchableSelect value={itemForm.data.dose_unit} className="w-24"
+                                                    onChange={(v) => itemForm.setData('dose_unit', v)}
+                                                    options={prescriptionVocab?.dose_units ?? []} />
                                             </div>
-                                            <select className={selectClass} value={itemForm.data.frequency_id}
-                                                onChange={(e) => itemForm.setData('frequency_id', e.target.value)}>
-                                                <option value="">frequency…</option>
-                                                {(prescriptionVocab?.frequencies ?? []).map((f) => (
-                                                    <option key={f.id} value={f.id}>{f.label}</option>
-                                                ))}
-                                            </select>
-                                            <select className={selectClass} value={itemForm.data.route_id}
-                                                onChange={(e) => itemForm.setData('route_id', e.target.value)}>
-                                                <option value="">route…</option>
-                                                {(prescriptionVocab?.routes ?? []).map((r) => (
-                                                    <option key={r.id} value={r.id}>{r.label}</option>
-                                                ))}
-                                            </select>
+                                            <SearchableSelect value={itemForm.data.frequency_id}
+                                                placeholder="frequency…"
+                                                onChange={(v) => itemForm.setData('frequency_id', v)}
+                                                options={prescriptionVocab?.frequencies ?? []} />
+                                            <SearchableSelect value={itemForm.data.route_id}
+                                                placeholder="route…"
+                                                onChange={(v) => itemForm.setData('route_id', v)}
+                                                options={prescriptionVocab?.routes ?? []} />
                                             <Input placeholder="Days" value={itemForm.data.duration_days}
                                                 onChange={(e) => itemForm.setData('duration_days', e.target.value)} />
                                             <div className="flex gap-1">
                                                 <Input placeholder="Qty" value={itemForm.data.quantity}
                                                     onChange={(e) => itemForm.setData('quantity', e.target.value)} />
-                                                <select className={selectClass} value={itemForm.data.quantity_unit}
-                                                    onChange={(e) => itemForm.setData('quantity_unit', e.target.value)}>
-                                                    {(prescriptionVocab?.quantity_units ?? []).map((u) => <option key={u} value={u}>{u}</option>)}
-                                                </select>
+                                                <SearchableSelect value={itemForm.data.quantity_unit} className="w-24"
+                                                    onChange={(v) => itemForm.setData('quantity_unit', v)}
+                                                    options={prescriptionVocab?.quantity_units ?? []} />
                                             </div>
-                                            <select className={selectClass} value={itemForm.data.diagnosis_id}
-                                                onChange={(e) => itemForm.setData('diagnosis_id', e.target.value)}>
-                                                <option value="">indication (dx)…</option>
-                                                {activeDx.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-                                            </select>
+                                            <SearchableSelect value={itemForm.data.diagnosis_id}
+                                                placeholder="indication (dx)…"
+                                                onChange={(v) => itemForm.setData('diagnosis_id', v)}
+                                                options={activeDx.map((d) => ({ value: d.id, label: d.label }))} />
                                             <div className="col-span-2">
                                                 <Input placeholder="Sig — e.g. after food, at night (optional)"
                                                     value={itemForm.data.sig}
@@ -1522,11 +1510,10 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                 {t.name}
                                                                 {t.restricted && <Lock className="h-3 w-3" />}
                                                             </Badge>
-                                                            <select className={cn(selectClass, 'h-7 flex-1 text-xs')} value={t.diagnosis_id}
-                                                                onChange={(e) => testDx(t.id, e.target.value)}>
-                                                                <option value="">indication (dx)…</option>
-                                                                {activeDx.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-                                                            </select>
+                                                            <SearchableSelect className="h-7 flex-1 text-xs" value={t.diagnosis_id}
+                                                                placeholder="indication (dx)…"
+                                                                onChange={(v) => testDx(t.id, v)}
+                                                                options={activeDx.map((d) => ({ value: d.id, label: d.label }))} />
                                                             <button type="button" onClick={() => dropTest(t.id)}
                                                                 className="text-muted-foreground hover:text-foreground">
                                                                 <X className="h-3.5 w-3.5" />
@@ -1554,12 +1541,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         )}
 
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                            <select className={selectClass} value={labForm.data.priority}
-                                                onChange={(e) => labForm.setData('priority', e.target.value)}>
-                                                <option value="routine">routine</option>
-                                                <option value="urgent">urgent</option>
-                                                <option value="stat">STAT</option>
-                                            </select>
+                                            <SearchableSelect value={labForm.data.priority}
+                                                onChange={(v) => labForm.setData('priority', v)}
+                                                options={[['routine', 'routine'], ['urgent', 'urgent'], ['stat', 'STAT']]} />
                                             <div className="sm:col-span-2">
                                                 <Input placeholder="Clinical note for the lab (optional)"
                                                     value={labForm.data.clinical_note}
@@ -1752,18 +1736,14 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 {pickedStudies.map((t) => (
                                                     <div key={t.id} className="flex items-center gap-2 rounded border bg-white px-2.5 py-1.5">
                                                         <Badge variant="secondary" className="gap-1 text-xs">{t.name}</Badge>
-                                                        <select className={cn(selectClass, 'h-7 w-24 text-xs')} value={t.side}
-                                                            onChange={(e) => studyField(t.id, 'side', e.target.value)}>
-                                                            <option value="">side…</option>
-                                                            <option value="left">left</option>
-                                                            <option value="right">right</option>
-                                                            <option value="bilateral">bilateral</option>
-                                                        </select>
-                                                        <select className={cn(selectClass, 'h-7 flex-1 text-xs')} value={t.diagnosis_id}
-                                                            onChange={(e) => studyField(t.id, 'diagnosis_id', e.target.value)}>
-                                                            <option value="">indication (dx)…</option>
-                                                            {activeDx.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-                                                        </select>
+                                                        <SearchableSelect className="h-7 w-24 text-xs" value={t.side}
+                                                            placeholder="side…"
+                                                            onChange={(v) => studyField(t.id, 'side', v)}
+                                                            options={['left', 'right', 'bilateral']} />
+                                                        <SearchableSelect className="h-7 flex-1 text-xs" value={t.diagnosis_id}
+                                                            placeholder="indication (dx)…"
+                                                            onChange={(v) => studyField(t.id, 'diagnosis_id', v)}
+                                                            options={activeDx.map((d) => ({ value: d.id, label: d.label }))} />
                                                         <button type="button" onClick={() => dropStudy(t.id)}
                                                             className="text-muted-foreground hover:text-foreground">
                                                             <X className="h-3.5 w-3.5" />
@@ -1774,12 +1754,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         )}
 
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                            <select className={selectClass} value={imgForm.data.priority}
-                                                onChange={(e) => imgForm.setData('priority', e.target.value)}>
-                                                <option value="routine">routine</option>
-                                                <option value="urgent">urgent</option>
-                                                <option value="stat">STAT</option>
-                                            </select>
+                                            <SearchableSelect value={imgForm.data.priority}
+                                                onChange={(v) => imgForm.setData('priority', v)}
+                                                options={[['routine', 'routine'], ['urgent', 'urgent'], ['stat', 'STAT']]} />
                                             <div className="sm:col-span-2">
                                                 <Input placeholder="Clinical note for the radiologist (optional)"
                                                     value={imgForm.data.clinical_note}
@@ -1950,20 +1927,14 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                         <Input className="h-7 w-28 text-xs" placeholder="site…"
                                                             value={p.site}
                                                             onChange={(e) => procField(p.id, 'site', e.target.value)} />
-                                                        <select className={cn(selectClass, 'h-7 w-24 text-xs')} value={p.anesthesia}
-                                                            onChange={(e) => procField(p.id, 'anesthesia', e.target.value)}>
-                                                            <option value="">anaesthesia…</option>
-                                                            <option value="none">none</option>
-                                                            <option value="local">local</option>
-                                                            <option value="regional">regional</option>
-                                                            <option value="sedation">sedation</option>
-                                                            <option value="general">general</option>
-                                                        </select>
-                                                        <select className={cn(selectClass, 'h-7 flex-1 text-xs')} value={p.diagnosis_id}
-                                                            onChange={(e) => procField(p.id, 'diagnosis_id', e.target.value)}>
-                                                            <option value="">indication (dx)…</option>
-                                                            {activeDx.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-                                                        </select>
+                                                        <SearchableSelect className="h-7 w-24 text-xs" value={p.anesthesia}
+                                                            placeholder="anaesthesia…"
+                                                            onChange={(v) => procField(p.id, 'anesthesia', v)}
+                                                            options={['none', 'local', 'regional', 'sedation', 'general']} />
+                                                        <SearchableSelect className="h-7 flex-1 text-xs" value={p.diagnosis_id}
+                                                            placeholder="indication (dx)…"
+                                                            onChange={(v) => procField(p.id, 'diagnosis_id', v)}
+                                                            options={activeDx.map((d) => ({ value: d.id, label: d.label }))} />
                                                         <button type="button" onClick={() => dropProc(p.id)}
                                                             className="text-muted-foreground hover:text-foreground">
                                                             <X className="h-3.5 w-3.5" />
@@ -1974,12 +1945,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         )}
 
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                                            <select className={selectClass} value={procForm.data.priority}
-                                                onChange={(e) => procForm.setData('priority', e.target.value)}>
-                                                <option value="routine">routine</option>
-                                                <option value="urgent">urgent</option>
-                                                <option value="stat">STAT</option>
-                                            </select>
+                                            <SearchableSelect value={procForm.data.priority}
+                                                onChange={(v) => procForm.setData('priority', v)}
+                                                options={[['routine', 'routine'], ['urgent', 'urgent'], ['stat', 'STAT']]} />
                                             <Input type="date" value={procForm.data.requested_for}
                                                 onChange={(e) => procForm.setData('requested_for', e.target.value)}
                                                 title="Requested date" />
@@ -2143,22 +2111,17 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         )}
 
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                            <select className={selectClass} value={refForm.data.specialty_id}
-                                                onChange={(e) => refForm.setData('specialty_id', e.target.value)}>
-                                                <option value="">Specialty…</option>
-                                                {referralMeta.specialties.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                                            </select>
-                                            <select className={selectClass} value={refForm.data.urgency}
-                                                onChange={(e) => refForm.setData('urgency', e.target.value)}>
-                                                <option value="routine">routine</option>
-                                                <option value="urgent">urgent</option>
-                                                <option value="emergency">emergency</option>
-                                            </select>
-                                            <select className={selectClass} value={refForm.data.referral_reason_id}
-                                                onChange={(e) => refForm.setData('referral_reason_id', e.target.value)}>
-                                                <option value="">Reason (catalogue)…</option>
-                                                {referralMeta.reasons.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-                                            </select>
+                                            <SearchableSelect value={refForm.data.specialty_id}
+                                                placeholder="Specialty…"
+                                                onChange={(v) => refForm.setData('specialty_id', v)}
+                                                options={referralMeta.specialties.map((s) => ({ value: s.id, label: s.label }))} />
+                                            <SearchableSelect value={refForm.data.urgency}
+                                                onChange={(v) => refForm.setData('urgency', v)}
+                                                options={['routine', 'urgent', 'emergency']} />
+                                            <SearchableSelect value={refForm.data.referral_reason_id}
+                                                placeholder="Reason (catalogue)…"
+                                                onChange={(v) => refForm.setData('referral_reason_id', v)}
+                                                options={referralMeta.reasons.map((r) => ({ value: r.id, label: r.label }))} />
                                         </div>
 
                                         <Input placeholder="Reason detail / own reason (required if no catalogue reason picked)"
@@ -2270,15 +2233,13 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         <div className="text-xs font-medium text-muted-foreground">New certificate</div>
 
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                            <select className={selectClass} value={certForm.data.certificate_template_id}
-                                                onChange={(e) => pickTemplate(e.target.value)}>
-                                                <option value="">Template…</option>
-                                                {certMeta.templates.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                                            </select>
-                                            <select className={selectClass} value={certForm.data.cert_type}
-                                                onChange={(e) => certForm.setData('cert_type', e.target.value)}>
-                                                {certMeta.types.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                                            </select>
+                                            <SearchableSelect value={certForm.data.certificate_template_id}
+                                                placeholder="Template…"
+                                                onChange={(v) => pickTemplate(v)}
+                                                options={certMeta.templates.map((t) => ({ value: t.id, label: t.label }))} />
+                                            <SearchableSelect value={certForm.data.cert_type}
+                                                onChange={(v) => certForm.setData('cert_type', v)}
+                                                options={certMeta.types.map((t) => ({ value: t.id, label: t.label }))} />
                                             <Input placeholder="Certificate title (e.g. Sick Leave Certificate)"
                                                 value={certForm.data.title}
                                                 onChange={(e) => certForm.setData('title', e.target.value)} />
@@ -2395,11 +2356,10 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                             <div className="mt-3 space-y-2 rounded-md border border-teal-200 bg-teal-50/40 p-3">
                                                 <div className="text-xs font-medium text-muted-foreground">Slot the review</div>
                                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                                    <select className={selectClass} value={bookForm.data.doctor_profile_id}
-                                                        onChange={(e) => bookForm.setData('doctor_profile_id', e.target.value)}>
-                                                        <option value="">Doctor…</option>
-                                                        {fuMeta.doctors.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-                                                    </select>
+                                                    <SearchableSelect value={bookForm.data.doctor_profile_id}
+                                                        placeholder="Doctor…"
+                                                        onChange={(v) => bookForm.setData('doctor_profile_id', v)}
+                                                        options={fuMeta.doctors.map((d) => ({ value: d.id, label: d.label }))} />
                                                     <Input type="date" value={bookForm.data.date}
                                                         onChange={(e) => bookForm.setData('date', e.target.value)} />
                                                 </div>
@@ -2472,11 +2432,10 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 onChange={(e) => fuForm.setData((d) => ({ ...d, review_date: e.target.value, interval_days: '' }))} />
                                         </div>
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                            <select className={selectClass} value={fuForm.data.doctor_profile_id}
-                                                onChange={(e) => fuForm.setData('doctor_profile_id', e.target.value)}>
-                                                <option value="">Review with (any doctor)…</option>
-                                                {fuMeta.doctors.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-                                            </select>
+                                            <SearchableSelect value={fuForm.data.doctor_profile_id}
+                                                placeholder="Review with (any doctor)…"
+                                                onChange={(v) => fuForm.setData('doctor_profile_id', v)}
+                                                options={fuMeta.doctors.map((d) => ({ value: d.id, label: d.label }))} />
                                             <Input placeholder="Reason — e.g. wound check, BP review"
                                                 value={fuForm.data.reason}
                                                 onChange={(e) => fuForm.setData('reason', e.target.value)} />

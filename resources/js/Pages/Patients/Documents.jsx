@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -26,8 +27,7 @@ import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+
 
 function ActionButton({ label, onClick, href, destructive, children }) {
     const cls = cn(
@@ -183,13 +183,9 @@ export default function Documents({ patient, documents, docTypes }) {
                             <h2 className="text-sm font-semibold">Attach a document</h2>
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <FormField label="Type" required error={docForm.errors.doc_type}>
-                                    <select className={selectClass} value={docForm.data.doc_type}
-                                        onChange={(e) => docForm.setData('doc_type', e.target.value)}>
-                                        <option value="">—</option>
-                                        {docTypes.map((t) => (
-                                            <option key={t.id} value={t.id}>{t.name}</option>
-                                        ))}
-                                    </select>
+                                    <SearchableSelect value={docForm.data.doc_type}
+                                        onChange={(v) => docForm.setData('doc_type', v)}
+                                        options={docTypes.map((t) => ({ value: t.id, label: t.name }))} />
                                 </FormField>
                                 <FormField label="Title" required error={docForm.errors.title}>
                                     <Input value={docForm.data.title} placeholder="e.g. National ID front"

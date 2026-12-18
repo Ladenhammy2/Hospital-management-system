@@ -9,6 +9,7 @@ import { VisitStatusBadge } from '@/src/components/scheduling';
 import { AppointmentStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -29,8 +30,7 @@ import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const TYPE_VARIANTS = { appointment: 'secondary', walk_in: 'info', emergency: 'destructive' };
 
@@ -255,28 +255,19 @@ export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes 
                                 </div>
                             </FormField>
                             <FormField label="Type" required error={walkIn.errors.visit_type}>
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={walkIn.data.visit_type}
-                                    onChange={(e) => walkIn.setData('visit_type', e.target.value)}
-                                >
-                                    {visitTypes.map((t) => (
-                                        <option key={t} value={t}>{t.replace('_', ' ')}</option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => walkIn.setData('visit_type', v)}
+                                    options={visitTypes.map((t) => ({ value: t, label: t.replace('_', ' ') }))}
+                                />
                             </FormField>
                             <FormField label="Doctor (optional)" error={walkIn.errors.doctor_profile_id}
                                 hint="Leave empty — triage assigns.">
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={walkIn.data.doctor_profile_id}
-                                    onChange={(e) => walkIn.setData('doctor_profile_id', e.target.value)}
-                                >
-                                    <option value="">—</option>
-                                    {doctorOptions.map((d) => (
-                                        <option key={d.id} value={d.id}>{d.name}</option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => walkIn.setData('doctor_profile_id', v)}
+                                    options={doctorOptions.map((d) => ({ value: d.id, label: d.name }))}
+                                />
                             </FormField>
                             <FormField label="Notes" error={walkIn.errors.check_in_notes} className="lg:col-span-3">
                                 <Textarea

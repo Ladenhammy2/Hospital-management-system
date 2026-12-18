@@ -16,6 +16,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -215,14 +216,13 @@ export default function Worklist({
                     <StatCard title="Received" value={stats.received} icon={PackageCheck} />
                     <StatCard title="Rejected today" value={stats.rejected} icon={CircleSlash} />
                 </div>
-                <select
+                <SearchableSelect
                     value={section ?? ''}
-                    onChange={(e) => setSection(e.target.value)}
-                    className="h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                >
-                    <option value="">All sections</option>
-                    {sectionOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                    onChange={(v) => setSection(v)}
+                    placeholder="All sections"
+                    options={sectionOptions}
+                    className="w-44 bg-white"
+                />
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -342,28 +342,23 @@ export default function Worklist({
                             {collectTarget?.group.items.map((i) => i.test).join(' · ')}
                         </div>
                         <FormField label="Collection method" hint="How the specimen is drawn">
-                            <select
+                            <SearchableSelect
                                 value={methodId}
-                                onChange={(e) => setMethodId(e.target.value)}
-                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                            >
-                                <option value="">— choose —</option>
-                                {methodOptions.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                            </select>
+                                onChange={(v) => setMethodId(v)}
+                                placeholder="— choose —"
+                                options={methodOptions}
+                            />
                         </FormField>
                         <FormField label="Container" hint="The tube the draw lands in">
-                            <select
+                            <SearchableSelect
                                 value={containerId}
-                                onChange={(e) => setContainerId(e.target.value)}
-                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                            >
-                                <option value="">— choose —</option>
-                                {containerOptions.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}{c.colour ? ` (${c.colour})` : ''}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(v) => setContainerId(v)}
+                                placeholder="— choose —"
+                                options={containerOptions.map((c) => ({
+                                    value: c.id,
+                                    label: `${c.name}${c.colour ? ` (${c.colour})` : ''}`,
+                                }))}
+                            />
                         </FormField>
                     </div>
                     <DialogFooter>
@@ -386,14 +381,12 @@ export default function Worklist({
                     </DialogHeader>
                     <div className="space-y-4">
                         <FormField label="Rejection reason" required hint="A6.16 — why this specimen is unusable">
-                            <select
+                            <SearchableSelect
                                 value={reasonId}
-                                onChange={(e) => setReasonId(e.target.value)}
-                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                            >
-                                <option value="">— choose —</option>
-                                {rejectionReasonOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                            </select>
+                                onChange={(v) => setReasonId(v)}
+                                placeholder="— choose —"
+                                options={rejectionReasonOptions}
+                            />
                         </FormField>
                         <FormField label="Note" hint="Optional detail for the ordering clinician">
                             <input

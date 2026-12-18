@@ -22,6 +22,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/src/components/ui/dialogs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import {
@@ -234,21 +235,17 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                                 && (i === 0 ? !r[parentKey] : String(r[parentKey]) === String(cascadeChain[i - 1]))
                             );
                             return (
-                                <select
+                                <SearchableSelect
                                     key={i}
-                                    className={selectClass}
                                     value={cascadeChain[i] ?? ''}
-                                    onChange={(e) => {
-                                        const v = e.target.value ? Number(e.target.value) : null;
+                                    placeholder={`— ${levels[i][0].toUpperCase() + levels[i].slice(1)} —`}
+                                    onChange={(raw) => {
+                                        const v = raw ? Number(raw) : null;
                                         setCascadeChain([...cascadeChain.slice(0, i), ...(v ? [v] : [])]);
                                         form.setData(f.name, i === depth - 1 ? v : null);
                                     }}
-                                >
-                                    <option value="">— {levels[i][0].toUpperCase() + levels[i].slice(1)} —</option>
-                                    {opts.map((o) => (
-                                        <option key={o.id} value={o.id}>{o.name}</option>
-                                    ))}
-                                </select>
+                                    options={opts}
+                                />
                             );
                         })}
                         {depth <= 0 && (
@@ -269,11 +266,11 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     || String(o[f.matchKey ?? 'parent_id']) === String(form.data[f.dependsOn]));
             return (
                 <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
-                    <select
-                        className={selectClass}
+                    <SearchableSelect
                         value={common.value}
-                        onChange={(e) => {
-                            form.setData(f.name, e.target.value);
+                        disabled={common.disabled}
+                        onChange={(v) => {
+                            form.setData(f.name, v);
                             // A changed parent clears stale child selections.
                             meta.fields.forEach((g) => {
                                 if (g.dependsOn === f.name) form.setData(g.name, '');
@@ -284,12 +281,8 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                                 form.setData(tree.parentKey, null);
                             }
                         }}
-                    >
-                        <option value="">—</option>
-                        {options.map((o) => (
-                            <option key={o.id} value={o.id}>{o.name}</option>
-                        ))}
-                    </select>
+                        options={options}
+                    />
                 </FormField>
             );
         }
@@ -584,29 +577,26 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 toolbar={
                     <>
                         {tree && (
-                            <select
-                                className={cn(selectClass, 'w-40')}
+                            <SearchableSelect
+                                className="w-40"
                                 value={levelFilter}
-                                onChange={(e) => setLevelFilter(e.target.value)}
-                            >
-                                <option value="">Hierarchy</option>
-                                <option value="all">All levels</option>
-                                {tree.levels.map((l) => (
-                                    <option key={l} value={l}>
-                                        {l[0].toUpperCase() + l.slice(1)}s
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(v) => setLevelFilter(v)}
+                                placeholder="Hierarchy"
+                                options={[
+                                    { value: 'all', label: 'All levels' },
+                                    ...tree.levels.map((l) => ({
+                                        value: l,
+                                        label: `${l[0].toUpperCase() + l.slice(1)}s`,
+                                    })),
+                                ]}
+                            />
                         )}
-                        <select
-                            className={cn(selectClass, 'w-36')}
+                        <SearchableSelect
+                            className="w-36"
                             value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                        >
-                            <option value="all">All statuses</option>
-                            <option value="active">Active</option>
-                            <option value="inactive">Inactive</option>
-                        </select>
+                            onChange={(v) => setStatusFilter(v)}
+                            options={[['all', 'All statuses'], ['active', 'Active'], ['inactive', 'Inactive']]}
+                        />
                     </>
                 }
             />

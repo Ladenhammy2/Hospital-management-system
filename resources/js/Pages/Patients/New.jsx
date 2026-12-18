@@ -4,12 +4,10 @@ import { AlertTriangle } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { url } from '@/src/lib/url';
-
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
 const checkboxClass =
     'h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]';
@@ -32,16 +30,12 @@ function TextField({ label, name, form, required, hint, type = 'text', placehold
 function SelectField({ label, name, form, options, required, hint, placeholder = '—' }) {
     return (
         <FormField label={label} required={required} error={form.errors[name]} hint={hint}>
-            <select
-                className={selectClass}
+            <SearchableSelect
                 value={form.data[name]}
-                onChange={(e) => form.setData(name, e.target.value)}
-            >
-                <option value="">{placeholder}</option>
-                {options.map((o) => (
-                    <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-            </select>
+                onChange={(v) => form.setData(name, v)}
+                options={options}
+                placeholder={placeholder}
+            />
         </FormField>
     );
 }
@@ -110,17 +104,13 @@ export default function New({ patient = null, requiredFields, options, locations
         const opts = i === 0 ? childrenOf(null) : (chain[i - 1] ? childrenOf(chain[i - 1]) : []);
         if (i > 0 && !opts.length) break;
         cascadeSelects.push(
-            <select
+            <SearchableSelect
                 key={i}
-                className={selectClass}
                 value={chain[i] ?? ''}
-                onChange={(e) => pickLocation(i, e.target.value)}
-            >
-                <option value="">— {LEVELS[i][0].toUpperCase() + LEVELS[i].slice(1)} —</option>
-                {opts.map((o) => (
-                    <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-            </select>
+                onChange={(v) => pickLocation(i, v)}
+                options={opts}
+                placeholder={`— ${LEVELS[i][0].toUpperCase() + LEVELS[i].slice(1)} —`}
+            />
         );
     }
 

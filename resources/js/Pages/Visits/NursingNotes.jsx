@@ -5,14 +5,14 @@ import { Section } from '@/src/components/ui/cards';
 import { PriorityBadge, VisitStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const CATEGORY_VARIANTS = {
     observation: 'info',
@@ -96,15 +96,11 @@ export default function NursingNotes({ visit, patient, categories, notes }) {
                     ) : (
                         <form onSubmit={submit} className="space-y-4">
                             <FormField label="Category" required error={form.errors.category}>
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={form.data.category}
-                                    onChange={(e) => form.setData('category', e.target.value)}
-                                >
-                                    {categories.map((c) => (
-                                        <option key={c} value={c}>{categoryLabel(c)}</option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => form.setData('category', v)}
+                                    options={categories.map((c) => ({ value: c, label: categoryLabel(c) }))}
+                                />
                             </FormField>
                             <FormField label="Note" required error={form.errors.note}>
                                 <Textarea

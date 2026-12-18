@@ -5,14 +5,14 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input, Textarea } from '@/src/components/ui/inputs';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 /** B2.1 — appointment booking: patient (scoped search) → doctor →
  *  date → free slot from the live grid. The server re-validates the
@@ -103,19 +103,14 @@ export default function Book({ doctorOptions, sourceOptions }) {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <FormField label="Doctor" required error={form.errors.doctor_profile_id}>
-                        <select
-                            className={selectClass}
+                        <SearchableSelect
                             value={form.data.doctor_profile_id}
-                            onChange={(e) => {
-                                form.setData('doctor_profile_id', e.target.value);
-                                loadSlots(e.target.value, form.data.date);
+                            onChange={(v) => {
+                                form.setData('doctor_profile_id', v);
+                                loadSlots(v, form.data.date);
                             }}
-                        >
-                            <option value="">—</option>
-                            {doctorOptions.map((d) => (
-                                <option key={d.id} value={d.id}>{d.name}</option>
-                            ))}
-                        </select>
+                            options={doctorOptions.map((d) => ({ value: d.id, label: d.name }))}
+                        />
                     </FormField>
                     <FormField label="Date" required error={form.errors.date}>
                         <Input
@@ -171,15 +166,11 @@ export default function Book({ doctorOptions, sourceOptions }) {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <FormField label="Booked via" required error={form.errors.source}>
-                        <select
-                            className={selectClass}
+                        <SearchableSelect
                             value={form.data.source}
-                            onChange={(e) => form.setData('source', e.target.value)}
-                        >
-                            {sourceOptions.map((s) => (
-                                <option key={s} value={s}>{s}</option>
-                            ))}
-                        </select>
+                            onChange={(v) => form.setData('source', v)}
+                            options={sourceOptions}
+                        />
                     </FormField>
                     <FormField label="Reason / notes" error={form.errors.reason}>
                         <Textarea

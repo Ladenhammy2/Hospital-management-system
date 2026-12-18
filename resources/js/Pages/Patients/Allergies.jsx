@@ -13,6 +13,7 @@ import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -37,8 +38,7 @@ const SEVERITY_VARIANTS = {
 const CONDITION_VARIANTS = { active: 'info', controlled: 'secondary', resolved: 'outline' };
 const CATEGORY_VARIANTS = { drug: 'destructive', food: 'warning', environment: 'info', contact: 'secondary', other: 'outline' };
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 
 /** B5.5 — the patient's permanent safety record: active allergies
@@ -291,16 +291,12 @@ export default function Allergies({ patient, allergies, conditions, allergenOpti
                     </DialogHeader>
                     <div className="space-y-4 py-2">
                         <FormField label="Allergen" error={errors?.allergen_id}>
-                            <select
-                                className={selectClass}
+                            <SearchableSelect
                                 value={allergyForm.data.allergen_id}
-                                onChange={(e) => allergyForm.setData('allergen_id', e.target.value)}
-                            >
-                                <option value="">— Other (free text below) —</option>
-                                {allergenOptions.map((a) => (
-                                    <option key={a.id} value={a.id}>{a.name} · {a.category}</option>
-                                ))}
-                            </select>
+                                onChange={(v) => allergyForm.setData('allergen_id', v)}
+                                placeholder="— Other (free text below) —"
+                                options={allergenOptions.map((a) => ({ value: a.id, label: `${a.name} · ${a.category}` }))}
+                            />
                         </FormField>
                         {!allergyForm.data.allergen_id && (
                             <FormField label="Other allergen" required error={errors?.other_allergen}>
@@ -313,16 +309,12 @@ export default function Allergies({ patient, allergies, conditions, allergenOpti
                         )}
                         <div className="grid grid-cols-2 gap-4">
                             <FormField label="Severity" error={errors?.severity_id}>
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={allergyForm.data.severity_id}
-                                    onChange={(e) => allergyForm.setData('severity_id', e.target.value)}
-                                >
-                                    <option value="">Unknown</option>
-                                    {severityOptions.map((s) => (
-                                        <option key={s.id} value={s.id}>{s.name}</option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => allergyForm.setData('severity_id', v)}
+                                    placeholder="Unknown"
+                                    options={severityOptions.map((s) => ({ value: s.id, label: s.name }))}
+                                />
                             </FormField>
                             <FormField label="First noted" error={errors?.noted_on}>
                                 <Input

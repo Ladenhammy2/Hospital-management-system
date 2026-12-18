@@ -5,14 +5,14 @@ import { Section } from '@/src/components/ui/cards';
 import { PriorityBadge, VisitStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const fieldClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const KIND_VARIANTS = { injection: 'info', dressing: 'warning', procedure: 'secondary' };
 const KIND_LABELS = { injection: 'Injection', dressing: 'Dressing', procedure: 'Procedure' };
@@ -132,10 +132,9 @@ export default function Procedures({ visit, patient, kinds, routes, entries }) {
                                     </div>
                                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                         <FormField label="Route" error={form.errors.route}>
-                                            <select className={fieldClass} value={form.data.route}
-                                                onChange={(e) => form.setData('route', e.target.value)}>
-                                                {routes.map((r) => <option key={r} value={r}>{r}</option>)}
-                                            </select>
+                                            <SearchableSelect value={form.data.route}
+                                                onChange={(v) => form.setData('route', v)}
+                                                options={routes} />
                                         </FormField>
                                         <FormField label="Site" error={form.errors.site}>
                                             <Input value={form.data.site}

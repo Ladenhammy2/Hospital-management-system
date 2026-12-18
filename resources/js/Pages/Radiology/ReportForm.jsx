@@ -21,6 +21,7 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -200,13 +201,10 @@ export default function ReportForm({ item, report, versions, templates }) {
                                 {(templates ?? []).length > 0 && (
                                     <div className="flex items-center gap-2 rounded-md border border-teal-100 bg-teal-50/40 px-3 py-2">
                                         <span className="text-xs font-medium text-teal-800">Template</span>
-                                        <select defaultValue="" onChange={(e) => applyTemplate(e.target.value)}
-                                            className="h-8 rounded-md border border-input bg-white px-2 text-xs shadow-sm">
-                                            <option value="" disabled>Start from boilerplate…</option>
-                                            {templates.map((t) => (
-                                                <option key={t.id} value={t.id}>{t.name}</option>
-                                            ))}
-                                        </select>
+                                        <SearchableSelect value="" onChange={(v) => v && applyTemplate(v)}
+                                            placeholder="Start from boilerplate…"
+                                            options={templates.map((t) => ({ value: t.id, label: t.name }))}
+                                            className="h-8 w-56 text-xs" />
                                         <span className="text-[10px] text-muted-foreground">
                                             fills the sections below — edit freely after
                                         </span>

@@ -13,6 +13,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog, DialogContent, DialogDescription,
     DialogHeader, DialogTitle,
@@ -40,7 +41,7 @@ export default function AnalyzerLogs({ messages, filters, analyzerOptions, stats
         { ...filters, [key]: value || undefined },
         { preserveState: true, preserveScroll: true });
 
-    const selectClass = 'h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
     const columns = [
         {
@@ -130,21 +131,15 @@ export default function AnalyzerLogs({ messages, filters, analyzerOptions, stats
             </div>
 
             <div className="mb-4 flex flex-wrap items-center gap-2">
-                <select value={filters.direction ?? ''} onChange={(e) => applyFilter('direction', e.target.value)} className={selectClass}>
-                    <option value="">All directions</option>
-                    <option value="inbound">Inbound</option>
-                    <option value="outbound">Outbound</option>
-                </select>
-                <select value={filters.status ?? ''} onChange={(e) => applyFilter('status', e.target.value)} className={selectClass}>
-                    <option value="">All statuses</option>
-                    {['received', 'mapped', 'applied', 'error', 'sent', 'acknowledged'].map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                    ))}
-                </select>
-                <select value={filters.analyzer ?? ''} onChange={(e) => applyFilter('analyzer', e.target.value)} className={selectClass}>
-                    <option value="">All analyzers</option>
-                    {analyzerOptions.map((a) => <option key={a} value={a}>{a}</option>)}
-                </select>
+                <SearchableSelect value={filters.direction ?? ''} onChange={(v) => applyFilter('direction', v)}
+                    placeholder="All directions" options={[['inbound', 'Inbound'], ['outbound', 'Outbound']]}
+                    className="w-40 bg-white" />
+                <SearchableSelect value={filters.status ?? ''} onChange={(v) => applyFilter('status', v)}
+                    placeholder="All statuses" options={['received', 'mapped', 'applied', 'error', 'sent', 'acknowledged']}
+                    className="w-40 bg-white" />
+                <SearchableSelect value={filters.analyzer ?? ''} onChange={(v) => applyFilter('analyzer', v)}
+                    placeholder="All analyzers" options={analyzerOptions}
+                    className="w-40 bg-white" />
             </div>
 
             <Section title={`Traffic (${messages.length})`}>

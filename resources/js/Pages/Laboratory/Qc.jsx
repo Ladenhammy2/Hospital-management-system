@@ -13,6 +13,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -22,7 +23,6 @@ import { usePermissions } from '@/src/hooks/use-permissions';
 import { url } from '@/src/lib/url';
 
 
-const selectClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 
 const EMPTY = {
@@ -195,16 +195,14 @@ export default function Qc({ records, stats, testOptions, parameterOptions }) {
                     </DialogHeader>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <FormField label="Test" hint="Optional — which assay this control covers">
-                            <select value={form.lab_test_id} onChange={set('lab_test_id')} className={selectClass}>
-                                <option value="">— general —</option>
-                                {testOptions.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}
-                            </select>
+                            <SearchableSelect value={form.lab_test_id} onChange={set('lab_test_id')}
+                                placeholder="— general —"
+                                options={testOptions.map((t) => ({ value: t.id, label: `${t.name} (${t.code})` }))} />
                         </FormField>
                         <FormField label="Parameter" hint="Optional analyte">
-                            <select value={form.lab_test_parameter_id} onChange={set('lab_test_parameter_id')} className={selectClass}>
-                                <option value="">— none —</option>
-                                {parameterOptions.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.code})</option>)}
-                            </select>
+                            <SearchableSelect value={form.lab_test_parameter_id} onChange={set('lab_test_parameter_id')}
+                                placeholder="— none —"
+                                options={parameterOptions.map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))} />
                         </FormField>
                         <FormField label="Control level" required hint="e.g. Level 1, Normal, Pathological">
                             <input value={form.control_level} onChange={set('control_level')} maxLength={60} className={inputClass} />
@@ -222,11 +220,9 @@ export default function Qc({ records, stats, testOptions, parameterOptions }) {
                             <input value={form.observed_value} onChange={set('observed_value')} maxLength={100} className={inputClass} />
                         </FormField>
                         <FormField label="Verdict" hint="Auto when a numeric band is given">
-                            <select value={form.verdict} onChange={set('verdict')} className={selectClass}>
-                                <option value="">— decide from band —</option>
-                                <option value="pass">Pass</option>
-                                <option value="fail">Fail</option>
-                            </select>
+                            <SearchableSelect value={form.verdict} onChange={set('verdict')}
+                                placeholder="— decide from band —"
+                                options={[['pass', 'Pass'], ['fail', 'Fail']]} />
                         </FormField>
                         <FormField label="Notes" className="sm:col-span-2">
                             <input value={form.notes} onChange={set('notes')} maxLength={500} className={inputClass} />

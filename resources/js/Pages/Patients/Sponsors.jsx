@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -26,8 +27,7 @@ import { formatCurrency, formatDate, formatDateTime } from '@/src/lib/formatters
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+
 
 function ActionButton({ label, onClick, href, destructive, children }) {
     const cls = cn(
@@ -214,13 +214,10 @@ export default function Sponsors({ patient, links, sponsors }) {
                     <Section title={editing ? 'Edit coverage' : 'Link a sponsor'} icon={ShieldCheck}>
                         <form onSubmit={submit} className="space-y-4">
                             <FormField label="Sponsor" required error={form.errors.sponsor_id}>
-                                <select className={selectClass} value={form.data.sponsor_id}
-                                    onChange={(e) => form.setData('sponsor_id', e.target.value)}>
-                                    <option value="">—</option>
-                                    {sponsors.map((s) => (
-                                        <option key={s.id} value={s.id}>{s.name} ({s.sponsor_type})</option>
-                                    ))}
-                                </select>
+                                <SearchableSelect value={form.data.sponsor_id}
+                                    onChange={(v) => form.setData('sponsor_id', v)}
+                                    options={sponsors.map((s) => ({ value: s.id, label: `${s.name} (${s.sponsor_type})` }))}
+                                />
                             </FormField>
                             <div className="grid grid-cols-2 gap-4">
                                 <FormField label="Member no." error={form.errors.member_no}>

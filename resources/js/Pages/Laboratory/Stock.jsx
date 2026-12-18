@@ -13,6 +13,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -24,7 +25,6 @@ import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
 const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
-const selectClass = inputClass;
 const EMPTY_REAGENT = { code: '', name: '', unit_of_measure_id: '', reorder_level: '' };
 const EMPTY_MOVE = { lab_reagent_id: '', type: 'receipt', direction: 'in', quantity: '', batch_no: '', expires_at: '', reason: '' };
 
@@ -288,11 +288,10 @@ export default function Stock({ reagents, movements, unitOptions, stats }) {
                                 onChange={(e) => setReagentForm((f) => ({ ...f, name: e.target.value }))} />
                         </FormField>
                         <FormField label="Unit" hint="What a quantity of one means">
-                            <select value={reagentForm.unit_of_measure_id} className={selectClass}
-                                onChange={(e) => setReagentForm((f) => ({ ...f, unit_of_measure_id: e.target.value }))}>
-                                <option value="">— none —</option>
-                                {unitOptions.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                            </select>
+                            <SearchableSelect value={reagentForm.unit_of_measure_id}
+                                placeholder="— none —"
+                                onChange={(v) => setReagentForm((f) => ({ ...f, unit_of_measure_id: v }))}
+                                options={unitOptions} />
                         </FormField>
                         <FormField label="Reorder level" hint="Balance at/below this flags LOW">
                             <input type="number" step="any" min="0" value={reagentForm.reorder_level} className={inputClass}
@@ -329,23 +328,22 @@ export default function Stock({ reagents, movements, unitOptions, stats }) {
                     </DialogHeader>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <FormField label="Reagent" required className="sm:col-span-2">
-                            <select value={moveForm.lab_reagent_id} className={selectClass}
-                                onChange={(e) => setMoveForm((f) => ({ ...f, lab_reagent_id: e.target.value }))}>
-                                <option value="">— choose —</option>
-                                {reagents.filter((r) => r.active).map((r) => (
-                                    <option key={r.id} value={r.id}>
-                                        {r.name} — {formatNumber(r.balance)}{r.unit ? ` ${r.unit}` : ''} on hand
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchableSelect value={moveForm.lab_reagent_id}
+                                placeholder="— choose —"
+                                onChange={(v) => setMoveForm((f) => ({ ...f, lab_reagent_id: v }))}
+                                options={reagents.filter((r) => r.active).map((r) => ({
+                                    value: r.id,
+                                    label: `${r.name} — ${formatNumber(r.balance)}${r.unit ? ` ${r.unit}` : ''} on hand`,
+                                }))} />
                         </FormField>
                         <FormField label="Type" required>
-                            <select value={moveForm.type} className={selectClass}
-                                onChange={(e) => setMoveForm((f) => ({ ...f, type: e.target.value }))}>
-                                <option value="receipt">Receipt — stock in</option>
-                                <option value="usage">Usage — stock out (FEFO)</option>
-                                <option value="adjustment">Adjustment — counted fix</option>
-                            </select>
+                            <SearchableSelect value={moveForm.type}
+                                onChange={(v) => setMoveForm((f) => ({ ...f, type: v }))}
+                                options={[
+                                    ['receipt', 'Receipt — stock in'],
+                                    ['usage', 'Usage — stock out (FEFO)'],
+                                    ['adjustment', 'Adjustment — counted fix'],
+                                ]} />
                         </FormField>
                         <FormField label="Quantity" required>
                             <input type="number" step="any" min="0" value={moveForm.quantity} className={inputClass}
@@ -353,11 +351,9 @@ export default function Stock({ reagents, movements, unitOptions, stats }) {
                         </FormField>
                         {moveForm.type === 'adjustment' && (
                             <FormField label="Direction" required>
-                                <select value={moveForm.direction} className={selectClass}
-                                    onChange={(e) => setMoveForm((f) => ({ ...f, direction: e.target.value }))}>
-                                    <option value="in">In — found stock</option>
-                                    <option value="out">Out — write off</option>
-                                </select>
+                                <SearchableSelect value={moveForm.direction}
+                                    onChange={(v) => setMoveForm((f) => ({ ...f, direction: v }))}
+                                    options={[['in', 'In — found stock'], ['out', 'Out — write off']]} />
                             </FormField>
                         )}
                         <FormField label="Batch no."

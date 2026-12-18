@@ -1,13 +1,13 @@
 import { useForm } from '@inertiajs/react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 function CheckboxGrid({ options, values, onToggle, disabledIds = [] }) {
     return (
@@ -138,14 +138,11 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                             />
                         </FormField>
                         <FormField label="Status" required error={form.errors.status}>
-                            <select
-                                className={selectClass}
+                            <SearchableSelect
                                 value={form.data.status}
-                                onChange={(e) => form.setData('status', e.target.value)}
-                            >
-                                <option value="active">Active</option>
-                                <option value="suspended">Suspended</option>
-                            </select>
+                                onChange={(v) => form.setData('status', v)}
+                                options={[['active', 'Active'], ['suspended', 'Suspended']]}
+                            />
                         </FormField>
                         <div className="grid grid-cols-2 gap-4">
                             <FormField label="Valid from" error={form.errors.valid_from}>
@@ -172,30 +169,20 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                             <FormField label="Primary role" required error={form.errors.primary_role_id}
                                 hint={selectedRole?.requires_mfa ? 'This role requires two-factor authentication.' : undefined}
                             >
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={form.data.primary_role_id}
-                                    onChange={(e) => form.setData('primary_role_id', e.target.value)}
-                                >
-                                    <option value="">Select role…</option>
-                                    {roleOptions.map((r) => (
-                                        <option key={r.id} value={r.id}>
-                                            {r.name} ({r.data_scope})
-                                        </option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => form.setData('primary_role_id', v)}
+                                    options={roleOptions.map((r) => ({ value: r.id, label: `${r.name} (${r.data_scope})` }))}
+                                    placeholder="Select role…"
+                                />
                             </FormField>
                             <FormField label="Home branch" required error={form.errors.branch_id}>
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={form.data.branch_id}
-                                    onChange={(e) => form.setData('branch_id', e.target.value)}
-                                >
-                                    <option value="">Select branch…</option>
-                                    {branchOptions.map((b) => (
-                                        <option key={b.id} value={b.id}>{b.name}</option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => form.setData('branch_id', v)}
+                                    options={branchOptions}
+                                    placeholder="Select branch…"
+                                />
                             </FormField>
                         </div>
                         <FormField label="Additional roles" error={form.errors.role_ids}>
