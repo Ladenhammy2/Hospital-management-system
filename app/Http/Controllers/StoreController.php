@@ -33,7 +33,7 @@ class StoreController extends MasterController
 
     protected function extraKeys(): array
     {
-        return ['store_type', 'parent_id', 'department_id', 'location', 'phone_extension'];
+        return ['store_type', 'parent_id', 'department_id', 'location', 'phone_extension', 'allow_negative'];
     }
 
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
@@ -52,6 +52,7 @@ class StoreController extends MasterController
             'department_id' => ['nullable', 'integer', $deptExists],
             'location' => ['nullable', 'string', 'max:255'],
             'phone_extension' => ['nullable', 'string', 'max:20'],
+            'allow_negative' => ['boolean'],
         ];
     }
 
@@ -163,6 +164,8 @@ class StoreController extends MasterController
                     'placeholder' => 'e.g. 214', 'span' => 'half'],
                 ['name' => 'location', 'label' => 'Location', 'type' => 'text',
                     'placeholder' => 'e.g. Basement, Block A', 'span' => 'half'],
+                ['name' => 'allow_negative', 'label' => 'Allow negative stock', 'type' => 'checkbox',
+                    'hint' => 'I-3 — off by default; enables issuing past zero balance', 'span' => 'inline'],
             ],
             'importColumns' => 'code, name, store_type, parent, department, location, phone_extension, description, display_order, active, facilities',
         ];

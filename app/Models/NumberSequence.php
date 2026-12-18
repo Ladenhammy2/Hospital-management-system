@@ -21,6 +21,9 @@ class NumberSequence extends Model
         'CERT' => ['prefix' => 'CERT-', 'pad_length' => 6],
         'FUP' => ['prefix' => 'FUP-', 'pad_length' => 6],
         'LAB' => ['prefix' => 'LAB-', 'pad_length' => 6],
+        'DSP' => ['prefix' => 'DSP-', 'pad_length' => 6],
+        'INV' => ['prefix' => 'INV-', 'pad_length' => 6],
+        'RCP' => ['prefix' => 'RCP-', 'pad_length' => 6],
     ];
 
     /**

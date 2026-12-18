@@ -204,20 +204,37 @@ class ConsultationController extends Controller
                     'signed_at' => $rx->signed_at?->toIso8601String(),
                     'cancelled_by' => $rx->cancelledBy?->name,
                     'cancelled_reason' => $rx->cancelled_reason,
-                    'items' => $rx->items->map(fn ($i) => [
-                        'id' => $i->id,
-                        'drug' => $i->drugLabel(),
-                        'drug_id' => $i->drug_id,
-                        'other_drug' => $i->other_drug,
-                        'dose' => $i->doseLine(),
-                        'sig' => $i->sig,
-                        'controlled' => (bool) $i->drug?->controlled,
-                        'allergy_conflict' => $i->allergy_conflict,
-                        'pregnancy_flag' => $i->pregnancy_flag,
-                        'unchecked' => $i->unchecked,
-                        'override_reason' => $i->override_reason,
-                        'indication' => $i->diagnosis?->label(),
-                    ])->all(),
+                    'items' => $rx->items->map(function ($i) {
+                        // B8 read-back — what actually left the shelf on
+                        // this line (substitutes show the dispensed drug).
+                        $dispensed = \App\Models\DispensationItem::where('prescription_item_id', $i->id)
+                            ->with('drug:id,name,strength,dosage_form_id', 'drug.dosageForm:id,name')
+                            ->orderByDesc('id')->first();
+
+                        return [
+                            'id' => $i->id,
+                            'drug' => $i->drugLabel(),
+                            'drug_id' => $i->drug_id,
+                            'other_drug' => $i->other_drug,
+                            'dose' => $i->doseLine(),
+                            'sig' => $i->sig,
+                            'controlled' => (bool) $i->drug?->controlled,
+                            'allergy_conflict' => $i->allergy_conflict,
+                            'pregnancy_flag' => $i->pregnancy_flag,
+                            'unchecked' => $i->unchecked,
+                            'override_reason' => $i->override_reason,
+                            'indication' => $i->diagnosis?->label(),
+                            'quantity' => (float) $i->quantity,
+                            'dispensed_qty' => (float) $i->dispensed_qty,
+                            'dispensed' => $dispensed ? [
+                                'drug' => $dispensed->drugLabel(),
+                                'status' => $dispensed->status,
+                                'quantity' => (float) $dispensed->quantity,
+                                'substituted' => $dispensed->substitution_reason !== null,
+                                'counselling_note' => $dispensed->counselling_note,
+                            ] : null,
+                        ];
+                    })->all(),
                 ])->all(),
                 // B5.7 — the lab requisitions and their per-test status.
                 'lab_orders' => $encounter->labOrders->map(fn ($o) => [

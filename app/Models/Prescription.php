@@ -21,7 +21,7 @@ class Prescription extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
 
-    public const STATUSES = ['draft', 'signed', 'cancelled', 'dispensed'];
+    public const STATUSES = ['draft', 'signed', 'part_dispensed', 'dispensed', 'cancelled'];
 
     protected function casts(): array
     {

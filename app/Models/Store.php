@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 #[Fillable([
     'code', 'name', 'description', 'store_type', 'parent_id',
     'department_id', 'location', 'phone_extension', 'display_order', 'active',
+    'allow_negative',
 ])]
 class Store extends Model
 {
@@ -53,7 +54,26 @@ class Store extends Model
 
     protected function casts(): array
     {
-        return ['active' => 'boolean'];
+        return ['active' => 'boolean', 'allow_negative' => 'boolean'];
+    }
+
+    /** The branch's pharmacy store — one pharmacy-type store per branch
+     *  by convention; the first active match wins. I-9's user↔store
+     *  assignment is a documented phase-2 deferral: until then any B8
+     *  user resolves THIS store (fail-closed, own branch only, S-2). */
+    public static function pharmacyForBranch(?int $branchId): ?self
+    {
+        return static::forBranch($branchId)
+            ->where('store_type', 'pharmacy')
+            ->where('active', true)
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->first();
+    }
+
+    public function batches(): HasMany
+    {
+        return $this->hasMany(PharmacyBatch::class);
     }
 
     /** Dropdown feeds: unrestricted rows + rows granted to the facility. */
@@ -67,10 +87,10 @@ class Store extends Model
         );
     }
 
-    /** In-use = sub-stores attached (stock balances hook in with A8.x). */
+    /** In-use = sub-stores attached or stock batches recorded. */
     public function usageCount(): int
     {
-        return $this->children()->count();
+        return $this->children()->count() + $this->batches()->count();
     }
 
     public function isInUse(): bool

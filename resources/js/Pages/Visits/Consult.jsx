@@ -1160,6 +1160,25 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                 {i.dose}
                                                                 {i.indication ? ` — for ${i.indication}` : ''}
                                                             </div>
+                                                            {/* B8 read-back — what actually left the shelf. */}
+                                                            {i.dispensed_qty > 0 && (
+                                                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                                                    <Badge variant={i.dispensed?.status === 'returned' ? 'outline' : 'success'} className="text-[10px]">
+                                                                        dispensed {i.dispensed_qty}/{i.quantity}
+                                                                    </Badge>
+                                                                    {i.dispensed?.substituted && (
+                                                                        <Badge variant="warning" className="text-[10px]">
+                                                                            → {i.dispensed.drug}
+                                                                        </Badge>
+                                                                    )}
+                                                                    {i.dispensed?.status === 'returned' && (
+                                                                        <span className="text-red-700">returned</span>
+                                                                    )}
+                                                                    {i.dispensed?.counselling_note && (
+                                                                        <span className="text-muted-foreground">· {i.dispensed.counselling_note}</span>
+                                                                    )}
+                                                                </div>
+                                                            )}
                                                             {i.override_reason && (
                                                                 <div className="mt-0.5 text-[10px] text-amber-700">
                                                                     Override: {i.override_reason}

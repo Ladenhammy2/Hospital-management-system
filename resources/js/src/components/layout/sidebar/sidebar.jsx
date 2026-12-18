@@ -54,6 +54,7 @@ import {
     Microscope,
     Monitor,
     Network,
+    Package,
     PanelLeftClose,
     PanelLeftOpen,
     PersonStanding,
@@ -77,6 +78,7 @@ import {
     TriangleAlert,
     Tag,
     Ticket,
+    Undo2,
     UserCog,
     UserPlus,
     Users,
@@ -121,6 +123,14 @@ const MAIN_MENU = [
     ] },
     { label: 'Radiology', href: 'radiology', icon: Radiation, children: [
         { label: 'Worklist', href: 'radiology', icon: ScanLine, permission: 'B7.1.view' },
+    ] },
+    { label: 'Pharmacy', href: 'pharmacy', icon: Pill, children: [
+        { label: 'Queue & Returns', href: 'pharmacy', icon: ListOrdered, permission: 'B8.1.view' },
+        { label: 'Counter Sale', href: 'pharmacy/sale', icon: PillBottle, permission: 'B8.3.view' },
+        { label: 'Stock', href: 'pharmacy/stock', icon: Boxes, permission: 'B8.6.view' },
+        { label: 'Expiry Alerts', href: 'pharmacy/expiry', icon: TriangleAlert, permission: 'B8.7.view' },
+        { label: 'Controlled Register', href: 'pharmacy/controlled-register', icon: ShieldCheck, permission: 'B8.6.view' },
+        { label: 'Drug Prices', href: 'pharmacy/prices', icon: Tag, permission: 'A8.24.view' },
     ] },
     { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
     { label: 'HRM', href: 'hr', icon: Briefcase, children: [
@@ -198,6 +208,9 @@ const DRUG_MASTER_MENU = [
     { label: 'Dosage Forms', href: 'masters/dosage-forms', icon: Tablets, permission: 'A8.6.view' },
     { label: 'Routes of Administration', href: 'masters/administration-routes', icon: Route, permission: 'A8.7.view' },
     { label: 'Frequencies', href: 'masters/frequencies', icon: Repeat, permission: 'A8.9.view' },
+    { label: 'Suppliers', href: 'masters/suppliers', icon: Package, permission: 'A8.14.view' },
+    { label: 'Adjustment Reasons', href: 'masters/stock-adjustment-reasons', icon: ListChecks, permission: 'A8.22.view' },
+    { label: 'Return Reasons', href: 'masters/stock-return-reasons', icon: Undo2, permission: 'A8.23.view' },
 ];
 
 const OTHER_MENU = [

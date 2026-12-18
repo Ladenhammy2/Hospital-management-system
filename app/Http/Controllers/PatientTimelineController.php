@@ -260,6 +260,20 @@ class PatientTimelineController extends Controller
                         'visit' => $ctx,
                     ]);
                 }
+                // B8 read-back — dispensing events on this encounter's Rxs.
+                foreach (\App\Models\Dispensation::where('encounter_id', $e->id)
+                    ->with(['items', 'pharmacist:id,name'])->get() as $d) {
+                    $events->push([
+                        'at' => $d->created_at?->toIso8601String(),
+                        'kind' => 'dispense',
+                        'title' => "Dispensed — {$d->dispensation_number} ({$d->items->count()} item(s))",
+                        'detail' => $d->items->map(fn ($i) => $i->drugLabel()
+                            .($i->substitution_reason ? ' (substituted)' : ''))->take(3)->implode(', '),
+                        'status' => $d->status,
+                        'actor' => $d->pharmacist?->name,
+                        'visit' => $ctx,
+                    ]);
+                }
                 foreach ($e->labOrders as $o) {
                     $events->push([
                         'at' => $o->created_at?->toIso8601String(),

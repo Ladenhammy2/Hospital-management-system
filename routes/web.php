@@ -112,6 +112,10 @@ Route::middleware('auth')->group(function () {
         'dosage-forms' => [\App\Http\Controllers\DosageFormController::class, 'A8.6'],
         'administration-routes' => [\App\Http\Controllers\AdministrationRouteController::class, 'A8.7'],
         'frequencies' => [\App\Http\Controllers\FrequencyController::class, 'A8.9'],
+        // A8.14/A8.22/A8.23 — the pharmacy-support masters B8 stock ops reference.
+        'suppliers' => [\App\Http\Controllers\SupplierController::class, 'A8.14'],
+        'stock-adjustment-reasons' => [\App\Http\Controllers\StockAdjustmentReasonController::class, 'A8.22'],
+        'stock-return-reasons' => [\App\Http\Controllers\StockReturnReasonController::class, 'A8.23'],
         // A6.x — the lab catalogue B5.7 orders against + the result-side
         // masters the B6 pipeline records against.
         'lab-sections' => [\App\Http\Controllers\LabSectionController::class, 'A6.2'],
@@ -763,6 +767,57 @@ Route::middleware('auth')->group(function () {
     // visibility gate as the chart read-back).
     Route::get('/radiology/reports/{report}/print', [\App\Http\Controllers\RadiologyPrintController::class, 'show'])
         ->middleware('permission:B7.5,view')->name('radiology.reports.print');
+
+    // B8.x — pharmacy dispensing: signed-Rx queue → dispense desk (FEFO
+    // batch picks, partial issue, controlled double-signature, allergy
+    // re-check, per-dispense pay-first|dispense-first choice) → counter
+    // sales, returns, stock ledger, expiry alerts, controlled register.
+    // One pharmacy store per branch, resolved server-side (S-2/I-9);
+    // stock movements + charge post in one transaction (I-4); the ledger
+    // is append-only and balances are derived (I-1).
+    Route::get('/pharmacy', [\App\Http\Controllers\PharmacyController::class, 'queue'])
+        ->middleware('permission:B8.1,view')->name('pharmacy.queue');
+    Route::get('/pharmacy/prescriptions/{rx}', [\App\Http\Controllers\PharmacyController::class, 'dispensePage'])
+        ->middleware('permission:B8.2,view')->name('pharmacy.dispense');
+    Route::post('/pharmacy/prescriptions/{rx}/dispense', [\App\Http\Controllers\PharmacyController::class, 'dispense'])
+        ->middleware('permission:B8.2,create')->name('pharmacy.dispense.store');
+    Route::get('/pharmacy/sale', [\App\Http\Controllers\PharmacyController::class, 'salePage'])
+        ->middleware('permission:B8.3,view')->name('pharmacy.sale');
+    Route::get('/pharmacy/sale/search', [\App\Http\Controllers\PharmacyController::class, 'salePatientSearch'])
+        ->middleware('permission:B8.3,view')->name('pharmacy.sale.search');
+    Route::post('/pharmacy/sale', [\App\Http\Controllers\PharmacyController::class, 'sale'])
+        ->middleware('permission:B8.3,create')->name('pharmacy.sale.store');
+    Route::post('/pharmacy/items/{item}/return', [\App\Http\Controllers\PharmacyController::class, 'returnItem'])
+        ->middleware('permission:B8.5,create')->name('pharmacy.items.return');
+    Route::post('/pharmacy/items/{item}/counselling', [\App\Http\Controllers\PharmacyController::class, 'counsel'])
+        ->middleware('permission:B8.8,create')->name('pharmacy.items.counsel');
+    Route::post('/pharmacy/dispensations/{dispensation}/cancel', [\App\Http\Controllers\PharmacyController::class, 'cancelDispensation'])
+        ->middleware('permission:B8.2,void')->name('pharmacy.dispensations.cancel');
+    Route::get('/pharmacy/stock', [\App\Http\Controllers\PharmacyController::class, 'stock'])
+        ->middleware('permission:B8.6,view')->name('pharmacy.stock');
+    Route::post('/pharmacy/stock/receive', [\App\Http\Controllers\PharmacyController::class, 'receiveStock'])
+        ->middleware('permission:B8.6,create')->name('pharmacy.stock.receive');
+    Route::post('/pharmacy/stock/adjust', [\App\Http\Controllers\PharmacyController::class, 'adjustStock'])
+        ->middleware('permission:B8.6,edit')->name('pharmacy.stock.adjust');
+    Route::post('/pharmacy/batches/{batch}/quarantine', [\App\Http\Controllers\PharmacyController::class, 'quarantineBatch'])
+        ->middleware('permission:B8.6,edit')->name('pharmacy.batches.quarantine');
+    Route::get('/pharmacy/expiry', [\App\Http\Controllers\PharmacyController::class, 'expiry'])
+        ->middleware('permission:B8.7,view')->name('pharmacy.expiry');
+    Route::post('/pharmacy/batches/{batch}/write-off', [\App\Http\Controllers\PharmacyController::class, 'writeOff'])
+        ->middleware('permission:B8.7,edit')->name('pharmacy.batches.writeoff');
+    Route::get('/pharmacy/controlled-register', [\App\Http\Controllers\PharmacyController::class, 'controlledRegister'])
+        ->middleware('permission:B8.6,view')->name('pharmacy.controlled');
+    Route::get('/pharmacy/controlled-register-export', [\App\Http\Controllers\PharmacyController::class, 'controlledRegisterExport'])
+        ->middleware('permission:B8.6,export')->name('pharmacy.controlled.export');
+    // A8.24 — effective-dated drug prices with Z-4 approval.
+    Route::get('/pharmacy/prices', [\App\Http\Controllers\DrugPriceController::class, 'index'])
+        ->middleware('permission:A8.24,view')->name('pharmacy.prices');
+    Route::post('/pharmacy/prices', [\App\Http\Controllers\DrugPriceController::class, 'store'])
+        ->middleware('permission:A8.24,create')->name('pharmacy.prices.store');
+    Route::post('/pharmacy/prices/{price}/approve', [\App\Http\Controllers\DrugPriceController::class, 'approve'])
+        ->middleware('permission:A8.24,approve')->name('pharmacy.prices.approve');
+    Route::delete('/pharmacy/prices/{price}', [\App\Http\Controllers\DrugPriceController::class, 'destroy'])
+        ->middleware('permission:A8.24,void')->name('pharmacy.prices.destroy');
 });
 
 require __DIR__.'/auth.php';

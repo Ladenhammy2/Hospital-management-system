@@ -53,6 +53,9 @@ class SettingsUpdateRequest extends FormRequest
             'general.datetime_format' => ['required', Rule::in(self::DATETIME_FORMATS)],
             // Finance
             'finance.year_start' => ['required', 'date'],
+            // Pharmacy — dispense flow mandate (per-dispense payment
+            // stays optional under dispense_first; pay_first requires it).
+            'pharmacy.dispense_flow' => ['required', Rule::in(['dispense_first', 'pay_first'])],
         ];
     }
 

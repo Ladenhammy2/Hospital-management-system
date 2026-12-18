@@ -162,6 +162,44 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > `display_order` on any shared-master save now coalesces to the
 > column default — previously an explicit NULL violated the NOT NULL
 > column (surfaced first on A7.4).
+>
+> **Pharmacy module status (Dec 2026).** Full dispensing pipeline
+> live: B8.1 queue (branch-signed Rxs, allergy/pregnancy/controlled
+> flags) → B8.2 desk (per-line partial issue against remaining
+> quantities, FEFO auto-picks, manual batch overrides requiring a
+> reason, live substitution with reason — invoiced at the dispensed
+> drug's price, audited old→new) → B8.3 counter sale (optional
+> registered patient or free-text buyer) → B8.5 returns (A8.23
+> `restock` reasons re-shelf into pick batches, others write off) →
+> B8.6 stock view (derived balances, batch cards, quarantine toggles,
+> cost columns gated B8.6.edit per I-8) + reasoned receipts/issues/
+> adjustments (A8.22 masters; `requires_approval` reasons need a
+> different approver — Z-4) → B8.7 expiry alerts (expired/≤30d/≤90d
+> with reasoned write-offs) → B8.8 counselling notes per line →
+> I-10 append-only controlled register with running `balance_after`
+> and CSV export. Stock is ledger-only (I-1): `pharmacy_stock_movements`
+> rows are the truth, batch balances derive by SUM; outward moves
+> reject expired/quarantined batches (I-2) and can't oversell unless
+> `stores.allow_negative` (I-3). Dispensing posts movements + invoice
+> lines in ONE transaction (I-4) — `invoices`/`invoice_items`/
+> `payments` are the B9 seed. `pharmacy.dispense_flow` picks the
+> house flow (`dispense_first` default posts an unpaid invoice;
+> `pay_first` requires a covering payment in the same call) — either
+> way a per-dispense payment can attach. Controlled drugs force a
+> verified second signature: a different active company user whose
+> password must check (Z-4 — the denied audit is recorded outside
+> the transaction so it survives rollback). A8.24 prices are
+> effective-dated and land `pending` until a *different* user
+> approves (M-6/Z-4); unresolved prices post 0.00 flagged
+> `price_unresolved`, never blocking the med. Voiding a dispensation
+> counter-moves stock to its pick batches, rolls Rx lines back and
+> cancels the invoice — refused once payments exist (refund instead).
+>
+> **Not built (documented):** I-9 user↔store assignment (one
+> pharmacy store per branch resolves server-side — phase-2, same
+> family as S-9); B10 procurement (suppliers master exists);
+> B9.3 payment collection UI (invoices post but settle nowhere yet);
+> inter-store transfers (B10.7).
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 
