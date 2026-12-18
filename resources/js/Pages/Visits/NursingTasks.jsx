@@ -4,6 +4,7 @@ import {
     AlarmClock, CheckCircle2, CirclePlus, SkipForward,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { PriorityBadge, VisitStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
@@ -227,23 +228,21 @@ export default function NursingTasks({ pending, resolved, stats }) {
                 <Stat label="Skipped today" value={stats.skipped_today} />
             </div>
 
-            <section className="mb-6 rounded-lg border bg-white p-6 shadow-sm">
-                <h2 className="mb-4 text-sm font-semibold">Pending ({pending.length})</h2>
+            <Section title="Pending" count={pending.length} className="mb-6">
                 <DataTable
                     columns={pendingColumns}
                     data={pending}
                     searchPlaceholder="Search task or patient…"
                 />
-            </section>
+            </Section>
 
-            <section className="rounded-lg border bg-white p-6 shadow-sm">
-                <h2 className="mb-4 text-sm font-semibold">Resolved today ({resolved.length})</h2>
+            <Section title="Resolved today" count={resolved.length}>
                 <DataTable
                     columns={resolvedColumns}
                     data={resolved}
                     searchPlaceholder="Search resolved…"
                 />
-            </section>
+            </Section>
 
             {/* New task */}
             <Dialog open={creating} onOpenChange={setCreating}>

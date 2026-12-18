@@ -16,6 +16,7 @@ import {
     Users,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import {
@@ -41,14 +42,6 @@ function Row({ label, value }) {
     );
 }
 
-function Section({ title, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B1.3 — Patient Profile: banner + full demographics + change
  *  history. Actions are capability-gated (edit / deactivate / void). */
@@ -157,7 +150,7 @@ export default function Show({ patient, locationPath, history }) {
             )}
 
             {/* Banner — name, age, sex, MRN, category, alert icons (spec). */}
-            <section className="mb-6 rounded-lg border bg-white p-6 shadow-sm">
+            <Section className="mb-6">
                 <div className="flex items-center gap-4">
                     <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[#0d4f43]/10 text-[#0d4f43]">
                         {p.has_photo ? (
@@ -191,7 +184,7 @@ export default function Show({ patient, locationPath, history }) {
                         </p>
                     </div>
                 </div>
-            </section>
+            </Section>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <Section title="Contact & identification">

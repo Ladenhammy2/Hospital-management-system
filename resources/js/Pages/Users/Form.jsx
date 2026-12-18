@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
@@ -82,9 +83,8 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
             }
             breadcrumbs={[{ label: 'Users', href: route('users.index') }]}
         >
-            <form onSubmit={submit} className="max-w-3xl space-y-6">
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Account</h2>
+            <form onSubmit={submit} className="space-y-6">
+                <Section title="Account">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FormField label="Full name" required error={form.errors.name}>
                             <Input
@@ -112,10 +112,9 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                             />
                         </FormField>
                     </div>
-                </section>
+                </Section>
 
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Security</h2>
+                <Section title="Security">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FormField
                             label={editing ? 'New password' : 'Temporary password'}
@@ -165,10 +164,9 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                             </FormField>
                         </div>
                     </div>
-                </section>
+                </Section>
 
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Access</h2>
+                <Section title="Access">
                     <div className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <FormField label="Primary role" required error={form.errors.primary_role_id}
@@ -230,7 +228,7 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                             />
                         </FormField>
                     </div>
-                </section>
+                </Section>
 
                 <div className="flex items-center gap-3">
                     <Button type="submit" disabled={form.processing}>

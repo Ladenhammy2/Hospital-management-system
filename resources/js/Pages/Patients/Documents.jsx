@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Camera, Download, FileText, Trash2, Upload } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
@@ -144,10 +145,9 @@ export default function Documents({ patient, documents, docTypes }) {
                 </div>
             )}
 
-            <div className="grid max-w-5xl grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {/* Photo */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Profile photo</h2>
+                <Section title="Profile photo">
                     <div className="mb-4 flex h-36 w-36 items-center justify-center overflow-hidden rounded-lg bg-[#0d4f43]/10">
                         {patient.has_photo ? (
                             <img
@@ -174,10 +174,10 @@ export default function Documents({ patient, documents, docTypes }) {
                     ) : !patient.has_photo && (
                         <p className="text-xs text-muted-foreground">No photo on file.</p>
                     )}
-                </section>
+                </Section>
 
                 {/* Upload + list */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm lg:col-span-2">
+                <Section className="lg:col-span-2">
                     {can('B1.7.create') && (
                         <form onSubmit={uploadDoc} className="mb-6 space-y-4 border-b pb-6">
                             <h2 className="text-sm font-semibold">Attach a document</h2>
@@ -217,7 +217,7 @@ export default function Documents({ patient, documents, docTypes }) {
                     <DataTable columns={columns} data={documents}
                         searchPlaceholder="Search documents…"
                         emptyTitle="No documents" emptyDescription="Attach a document above." />
-                </section>
+                </Section>
             </div>
 
             <Dialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>

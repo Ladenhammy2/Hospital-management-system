@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Ban, Footprints, LogIn, Siren } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { VisitStatusBadge } from '@/src/components/scheduling';
@@ -33,14 +34,6 @@ const selectClass =
 
 const TYPE_VARIANTS = { appointment: 'secondary', walk_in: 'info', emergency: 'destructive' };
 
-function Section({ title, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B3.1 — the check-in desk: today's expected bookings get queued
  *  with one action; walk-ins/emergencies register without a booking;

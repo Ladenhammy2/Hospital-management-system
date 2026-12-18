@@ -5,6 +5,7 @@ import {
     Send, XCircle,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { Badge } from '@/src/components/ui/badges';
@@ -246,13 +247,13 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
                 ))}
             </div>
 
-            <section className="rounded-lg border bg-white p-6 shadow-sm">
+            <Section>
                 <DataTable
                     columns={columns}
                     data={rows}
                     searchPlaceholder="Search number, patient, facility…"
                 />
-            </section>
+            </Section>
 
             {/* New referral */}
             <Dialog open={creating} onOpenChange={setCreating}>

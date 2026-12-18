@@ -9,6 +9,7 @@ import {
     TriangleAlert,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
@@ -25,14 +26,6 @@ import { cn } from '@/src/lib/utils';
 const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'outline' };
 const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 
-function Section({ title, children, className }) {
-    return (
-        <section className={cn('rounded-lg border bg-white p-6 shadow-sm', className)}>
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B6.11 — send-out tracking. Three lanes: received samples that can
  *  ship, live send-outs (overdue flag on expected-back), and the

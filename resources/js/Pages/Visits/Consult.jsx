@@ -25,6 +25,7 @@ import {
     X,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { EncounterNotes } from '@/src/components/medical/clinical/encounter-notes';
 import { LabResultBadge } from '@/src/components/medical/laboratory/lab-result-badge';
 import { PriorityBadge } from '@/src/components/scheduling';
@@ -90,20 +91,6 @@ function CancelBox({ form, onConfirm, onClose, required = false }) {
     );
 }
 
-function Section({ title, icon: Icon, count, children, empty }) {
-    return (
-        <section className="rounded-lg border bg-white p-5 shadow-sm">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                {Icon && <Icon className="h-4 w-4 text-teal-600" />}
-                {title}
-                {count != null && (
-                    <Badge variant="outline" className="text-[10px]">{count}</Badge>
-                )}
-            </h2>
-            {children ?? <p className="text-xs text-muted-foreground">{empty}</p>}
-        </section>
-    );
-}
 
 /** B5.2 — the consultation chart: patient banner + the complete
  *  context rail of everything the lane produced (vitals with

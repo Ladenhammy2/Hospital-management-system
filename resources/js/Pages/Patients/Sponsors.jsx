@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Building2, Pencil, ShieldCheck, Star, Trash2 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
@@ -208,14 +209,10 @@ export default function Sponsors({ patient, links, sponsors }) {
                 </div>
             )}
 
-            <div className="grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {(editing ? canEdit : can('B1.8.create')) && (
-                    <section>
-                        <form onSubmit={submit} className="space-y-4 rounded-lg border bg-white p-6 shadow-sm">
-                            <h2 className="flex items-center gap-2 text-sm font-semibold">
-                                <ShieldCheck className="h-4 w-4 text-[#0d4f43]" />
-                                {editing ? 'Edit coverage' : 'Link a sponsor'}
-                            </h2>
+                    <Section title={editing ? 'Edit coverage' : 'Link a sponsor'} icon={ShieldCheck}>
+                        <form onSubmit={submit} className="space-y-4">
                             <FormField label="Sponsor" required error={form.errors.sponsor_id}>
                                 <select className={selectClass} value={form.data.sponsor_id}
                                     onChange={(e) => form.setData('sponsor_id', e.target.value)}>
@@ -272,19 +269,16 @@ export default function Sponsors({ patient, links, sponsors }) {
                                 )}
                             </div>
                         </form>
-                    </section>
+                    </Section>
                 )}
 
-                <section className={cn('rounded-lg border bg-white p-6 shadow-sm',
-                    (editing ? canEdit : can('B1.8.create')) ? 'lg:col-span-2' : 'lg:col-span-3')}>
-                    <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
-                        <Building2 className="h-4 w-4 text-[#0d4f43]" /> Coverage
-                    </h2>
+                <Section title="Coverage" icon={Building2}
+                    className={(editing ? canEdit : can('B1.8.create')) ? 'lg:col-span-2' : 'lg:col-span-3'}>
                     <DataTable columns={columns} data={links}
                         searchPlaceholder="Search coverage…"
                         emptyTitle="No sponsors linked"
                         emptyDescription="Link an insurer, employer or scheme that pays for this patient." />
-                </section>
+                </Section>
             </div>
 
             <Dialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>

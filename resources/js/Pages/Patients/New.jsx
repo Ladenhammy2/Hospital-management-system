@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
@@ -45,14 +46,6 @@ function SelectField({ label, name, form, options, required, hint, placeholder =
     );
 }
 
-function Section({ title, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B1.1 — New Patient Registration / B1.3 — Edit demographics (same
  *  form; `patient` prop switches it to edit mode). The MRN is generated
@@ -168,7 +161,7 @@ export default function New({ patient = null, requiredFields, options, locations
                     : [{ label: 'Patients' }, { label: 'New patient' }]
             }
         >
-            <form onSubmit={submit} className="max-w-3xl space-y-6">
+            <form onSubmit={submit} className="space-y-6">
                 {flash?.success && (
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                         {flash.success}

@@ -6,6 +6,7 @@ import {
     Send, Stamp, Stethoscope, Ticket, TriangleAlert,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { Badge } from '@/src/components/ui/badges';
 import { EmptyState } from '@/src/components/ui/feedback';
@@ -108,19 +109,19 @@ export default function Timeline({ patient, events, stats }) {
                 </div>
 
                 {/* Patient picker — same widget as B3.5's ledger. */}
-                <section className="rounded-lg border bg-white p-4 shadow-sm">
+                <Section className="p-4">
                     <PatientSearch
                         onSearch={search}
                         results={results}
                         onSelect={openPatient}
                         placeholder="Search patient by MRN, name or phone…"
                     />
-                </section>
+                </Section>
 
                 {patient && (
                     <>
                         {/* Header — identity + the warnings the record orbits (C-1). */}
-                        <section className="rounded-lg border bg-white p-6 shadow-sm">
+                        <Section>
                             <div className="flex flex-wrap items-start justify-between gap-4">
                                 <div>
                                     <div className="text-lg font-semibold">{patient.name}</div>
@@ -151,7 +152,7 @@ export default function Timeline({ patient, events, stats }) {
                                     ))}
                                 </div>
                             )}
-                        </section>
+                        </Section>
 
                         {/* Kind filter — quick narrowing without leaving the spine. */}
                         <div className="flex flex-wrap gap-1.5">

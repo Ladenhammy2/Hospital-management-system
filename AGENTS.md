@@ -40,6 +40,12 @@ The app lives in `htdocs/clinic` and is served under the `/clinic` path:
    `resources/js/src/` — especially `DataTable` for every list view,
    `AppLayout`/`DashboardLayout`/`AuthLayout` for page shells, `PageHeader`,
    `StatCard`, `Badge`, `Button`, `FormField`, `Dialog`, etc.
+   **Titled card panels** (`rounded-lg border bg-white p-6 shadow-sm` + `<h2>`)
+   must come from `Section` in `ui/cards` (`title`/`icon`/`count`/
+   `description`/`actions`/`empty`/`grid`/`className`) — never define a
+   local `Section` or inline the class string. Full-width pages are the
+   default: no `max-w-*` on page containers (print sheets, dialogs, auth
+   cards and artifact-sized pieces like labels/ID cards excepted).
 2. **Defaults for money/dates.** Always use `src/lib/formatters.js`
    (`formatCurrency`, `formatDate`, `formatDateTime`, `formatTime`,
    `formatNumber`) and `<MoneyDisplay>` — never format by hand. Defaults come

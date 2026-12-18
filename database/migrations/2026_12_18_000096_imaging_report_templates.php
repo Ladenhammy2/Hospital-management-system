@@ -38,11 +38,17 @@ return new class extends Migration
 
         Schema::create('imaging_report_template_branch', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('imaging_report_template_id')
-                ->constrained('imaging_report_templates')->cascadeOnDelete();
-            $table->foreignId('branch_id')->constrained('branches')->cascadeOnDelete();
+            // Explicit index names — the auto-generated
+            // `imaging_report_template_branch_imaging_report_template_id_foreign`
+            // is 69 chars, over MySQL's 64-char identifier limit.
+            $table->foreignId('imaging_report_template_id');
+            $table->foreignId('branch_id');
             $table->timestamps();
 
+            $table->foreign('imaging_report_template_id', 'irt_branch_template_fk')
+                ->references('id')->on('imaging_report_templates')->cascadeOnDelete();
+            $table->foreign('branch_id', 'irt_branch_branch_fk')
+                ->references('id')->on('branches')->cascadeOnDelete();
             $table->unique(['imaging_report_template_id', 'branch_id'], 'imaging_report_template_branch_unique');
         });
     }

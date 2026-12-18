@@ -9,6 +9,7 @@ import {
     ShieldAlert,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
@@ -39,17 +40,6 @@ const CATEGORY_VARIANTS = { drug: 'destructive', food: 'warning', environment: '
 const selectClass =
     'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
-function Section({ title, icon: Icon, tone = 'border bg-white', children }) {
-    return (
-        <section className={`rounded-lg border p-6 shadow-sm ${tone}`}>
-            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
-                {Icon && <Icon className="h-4 w-4 text-teal-600" />}
-                {title}
-            </h2>
-            {children}
-        </section>
-    );
-}
 
 /** B5.5 — the patient's permanent safety record: active allergies
  *  (red — these light the chart banner and the C-2 check) plus the

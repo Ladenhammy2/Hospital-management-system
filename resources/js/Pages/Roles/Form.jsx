@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
@@ -42,12 +43,8 @@ export default function Form({ role, scopes }) {
             description="Roles group page permissions and set how much data a user can reach."
             breadcrumbs={[{ label: 'Roles', href: route('roles.index') }]}
         >
-            <form onSubmit={submit} className="max-w-2xl space-y-6">
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <div className="mb-4 flex items-center gap-2">
-                        <h2 className="text-sm font-semibold">Role details</h2>
-                        {role?.is_system && <Badge variant="secondary">system-predefined</Badge>}
-                    </div>
+            <form onSubmit={submit} className="space-y-6">
+                <Section title={<>Role details {role?.is_system && <Badge variant="secondary">system-predefined</Badge>}</>}>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FormField label="Name" required error={form.errors.name}>
                             <Input
@@ -105,7 +102,7 @@ export default function Form({ role, scopes }) {
                             Active
                         </label>
                     </div>
-                </section>
+                </Section>
 
                 <div className="flex items-center gap-3">
                     <Button type="submit" disabled={form.processing}>

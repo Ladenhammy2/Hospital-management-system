@@ -1,6 +1,7 @@
 import { usePage, useForm, Link } from '@inertiajs/react';
 import { ArrowLeft, HeartPulse, NotebookPen, Syringe, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { VisitStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
@@ -119,13 +120,8 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
             <div className="grid gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
                     {/* Capture */}
-                    <section className="rounded-lg border bg-white p-6 shadow-sm">
-                        <div className="mb-4 flex items-center justify-between">
-                            <h2 className="flex items-center gap-2 text-sm font-semibold">
-                                <HeartPulse className="h-4 w-4 text-[#0d4f43]" /> Record vitals
-                            </h2>
-                            <VisitStatusBadge status={visit.status} />
-                        </div>
+                    <Section title="Record vitals" icon={HeartPulse}
+                        actions={<VisitStatusBadge status={visit.status} />}>
 
                         {!visit.can_record ? (
                             <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
@@ -214,12 +210,11 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                                 </Button>
                             </form>
                         )}
-                    </section>
+                    </Section>
                 </div>
 
                 {/* Prior readings */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Earlier readings — this visit</h2>
+                <Section title="Earlier readings — this visit">
                     {readings.length === 0 ? (
                         <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
                             No vitals recorded yet on this visit.
@@ -249,7 +244,7 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                             ))}
                         </div>
                     )}
-                </section>
+                </Section>
             </div>
         </AppLayout>
     );

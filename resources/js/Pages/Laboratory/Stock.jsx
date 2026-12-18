@@ -8,6 +8,7 @@ import {
     TriangleAlert,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
@@ -27,14 +28,6 @@ const selectClass = inputClass;
 const EMPTY_REAGENT = { code: '', name: '', unit_of_measure_id: '', reorder_level: '' };
 const EMPTY_MOVE = { lab_reagent_id: '', type: 'receipt', direction: 'in', quantity: '', batch_no: '', expires_at: '', reason: '' };
 
-function Section({ title, children, className }) {
-    return (
-        <section className={cn('rounded-lg border bg-white p-6 shadow-sm', className)}>
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B6.12 — the reagent ledger. Balances are sums of movements
  *  (I-1): receipts add stock (batch+expiry, I-2), usage draws FEFO

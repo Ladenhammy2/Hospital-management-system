@@ -42,7 +42,7 @@ export default function WalkIn({ doctorOptions }) {
                 </Button>
             }
         >
-            <form onSubmit={submit} className="max-w-3xl space-y-6">
+            <form onSubmit={submit} className="space-y-6">
                 <FormField label="Patient" required error={form.errors.patient_id}
                     hint="Search by name, MRN or phone — patients of this facility only.">
                     <div className="space-y-2">

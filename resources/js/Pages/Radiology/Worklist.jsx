@@ -13,6 +13,7 @@ import {
     Syringe,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
@@ -24,7 +25,7 @@ import {
 import { FormField } from '@/src/components/ui/forms';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { url } from '@/src/lib/url';
-import { cn } from '@/src/lib/utils';
+
 
 const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'outline' };
 const STATUS_LABEL = {
@@ -36,14 +37,6 @@ const STATUS_VARIANT = {
     reported: 'outline', approved: 'success', cancelled: 'destructive',
 };
 
-function Section({ title, children, className }) {
-    return (
-        <section className={cn('rounded-lg border bg-white p-6 shadow-sm', className)}>
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 function SafetyFlags({ item }) {
     return (

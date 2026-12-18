@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Pencil, Shield, Star, Trash2, UserPlus, Users } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
@@ -197,13 +198,10 @@ export default function Contacts({ patient, contacts, relationshipTypes }) {
                 </div>
             )}
 
-            <div className="grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {/* Primary NOK + form */}
                 <section className="space-y-6">
-                    <div className="rounded-lg border bg-white p-6 shadow-sm">
-                        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                            <Shield className="h-4 w-4 text-[#0d4f43]" /> Primary next of kin
-                        </h2>
+                    <Section title="Primary next of kin" icon={Shield}>
                         {patient.nok ? (
                             <div className="space-y-1 text-sm">
                                 <div className="font-medium">{patient.nok.name}</div>
@@ -220,14 +218,11 @@ export default function Contacts({ patient, contacts, relationshipTypes }) {
                                 No next of kin recorded. Add a contact and mark it primary.
                             </p>
                         )}
-                    </div>
+                    </Section>
 
                     {(editing ? canEdit : can('B1.5.create')) && (
-                        <form onSubmit={submit} className="space-y-4 rounded-lg border bg-white p-6 shadow-sm">
-                            <h2 className="flex items-center gap-2 text-sm font-semibold">
-                                <UserPlus className="h-4 w-4 text-[#0d4f43]" />
-                                {editing ? `Edit “${editing.name}”` : 'Add a contact'}
-                            </h2>
+                        <Section title={editing ? `Edit “${editing.name}”` : 'Add a contact'} icon={UserPlus}>
+                        <form onSubmit={submit} className="space-y-4">
                             <FormField label="Full name" required error={form.errors.name}>
                                 <Input value={form.data.name}
                                     onChange={(e) => form.setData('name', e.target.value)} />
@@ -280,18 +275,16 @@ export default function Contacts({ patient, contacts, relationshipTypes }) {
                                 )}
                             </div>
                         </form>
+                        </Section>
                     )}
                 </section>
 
                 {/* Contacts table */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm lg:col-span-2">
-                    <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
-                        <Users className="h-4 w-4 text-[#0d4f43]" /> All contacts
-                    </h2>
+                <Section title="All contacts" icon={Users} className="lg:col-span-2">
                     <DataTable columns={columns} data={contacts}
                         searchPlaceholder="Search contacts…"
                         emptyTitle="No contacts" emptyDescription="Add a next of kin, guardian or guarantor." />
-                </section>
+                </Section>
             </div>
 
             <Dialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>

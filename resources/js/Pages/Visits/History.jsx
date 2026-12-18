@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { ArrowRight, History as HistoryIcon, Ticket } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { VisitStatusBadge } from '@/src/components/scheduling';
@@ -22,14 +23,6 @@ const TOKEN_TONES = {
     no_answer: 'bg-rose-50 text-rose-600',
 };
 
-function Section({ title, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 function Stat({ label, value }) {
     return (
@@ -154,7 +147,7 @@ export default function History({ patient, visits, stats }) {
 
                 {patient ? (
                     <>
-                        <section className="rounded-lg border bg-white p-6 shadow-sm">
+                        <Section>
                             <div className="flex flex-wrap items-center justify-between gap-4">
                                 <div className="flex items-center gap-3">
                                     <HistoryIcon className="h-5 w-5 text-[#0d4f43]" />
@@ -181,7 +174,7 @@ export default function History({ patient, visits, stats }) {
                                     </div>
                                 )}
                             </div>
-                        </section>
+                        </Section>
 
                         <Section title="Encounters">
                             <DataTable

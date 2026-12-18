@@ -8,6 +8,7 @@ import {
     TriangleAlert,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
@@ -24,14 +25,6 @@ import { cn } from '@/src/lib/utils';
 const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'outline' };
 const FLAG_LABEL = { critical_low: 'CRIT LOW', critical_high: 'CRIT HIGH', panic: 'PANIC' };
 
-function Section({ title, children, className }) {
-    return (
-        <section className={cn('rounded-lg border bg-white p-6 shadow-sm', className)}>
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B6.8 — the critical-value queue. Every C-4 alert sits here,
  *  oldest first, until a human acknowledges it with a note — the

@@ -18,6 +18,7 @@ import {
     Upload,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import {
@@ -189,15 +190,11 @@ export default function ReportForm({ item, report, versions, templates }) {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
                 <div className="space-y-6 lg:col-span-3">
                     {/* Dictation — editable while it's my draft. */}
-                    <section className="rounded-lg border bg-white p-6 shadow-sm">
-                        <div className="mb-4 flex items-center justify-between">
-                            <h2 className="text-sm font-semibold">Report body</h2>
-                            {report && (
-                                <span className="text-xs text-muted-foreground">
-                                    dictated by {report.reported_by_name} {report.reported_at}
-                                </span>
-                            )}
-                        </div>
+                    <Section title="Report body" actions={report && (
+                        <span className="text-xs text-muted-foreground">
+                            dictated by {report.reported_by_name} {report.reported_at}
+                        </span>
+                    )}>
                         {isDraftEditable ? (
                             <div className="space-y-4">
                                 {(templates ?? []).length > 0 && (
@@ -302,13 +299,12 @@ export default function ReportForm({ item, report, versions, templates }) {
                                 </Button>
                             </div>
                         )}
-                    </section>
+                    </Section>
                 </div>
 
                 {/* C-5 — the version rail. */}
                 <div className="space-y-6">
-                    <section className="rounded-lg border bg-white p-6 shadow-sm">
-                        <h2 className="mb-4 text-sm font-semibold"><History className="mr-1 inline h-4 w-4" /> Versions</h2>
+                    <Section title="Versions" icon={History}>
                         {versions.length === 0 ? (
                             <p className="text-xs text-muted-foreground">No versions yet.</p>
                         ) : (
@@ -340,14 +336,11 @@ export default function ReportForm({ item, report, versions, templates }) {
                                 ))}
                             </div>
                         )}
-                    </section>
+                    </Section>
 
                     {/* B7.4 — attached images (strict allow-list, private disk). */}
                     {report && (
-                        <section className="rounded-lg border bg-white p-6 shadow-sm">
-                            <h2 className="mb-4 text-sm font-semibold">
-                                <ImageIcon className="mr-1 inline h-4 w-4" /> Images
-                            </h2>
+                        <Section title="Images" icon={ImageIcon}>
                             {(report.images ?? []).length === 0 ? (
                                 <p className="text-xs text-muted-foreground">
                                     No images attached. Attachments are metadata on this version —
@@ -391,7 +384,7 @@ export default function ReportForm({ item, report, versions, templates }) {
                                     </Button>
                                 </div>
                             )}
-                        </section>
+                        </Section>
                     )}
                 </div>
             </div>

@@ -1,6 +1,7 @@
 import { usePage, useForm, Link } from '@inertiajs/react';
 import { ArrowLeft, HeartPulse, NotebookPen, Syringe } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { PriorityBadge, VisitStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
@@ -81,16 +82,8 @@ export default function NursingNotes({ visit, patient, categories, notes }) {
 
             <div className="grid gap-6 lg:grid-cols-3">
                 {/* New note */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm lg:col-span-2">
-                    <div className="mb-4 flex items-center justify-between">
-                        <h2 className="flex items-center gap-2 text-sm font-semibold">
-                            <NotebookPen className="h-4 w-4 text-[#0d4f43]" /> Add a note
-                        </h2>
-                        <span className="flex gap-1">
-                            <PriorityBadge priority={visit.priority} />
-                            <VisitStatusBadge status={visit.status} />
-                        </span>
-                    </div>
+                <Section title="Add a note" icon={NotebookPen} className="lg:col-span-2"
+                    actions={<><PriorityBadge priority={visit.priority} /><VisitStatusBadge status={visit.status} /></>}>
 
                     {!visit.is_open ? (
                         <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
@@ -130,13 +123,10 @@ export default function NursingNotes({ visit, patient, categories, notes }) {
                             </p>
                         </form>
                     )}
-                </section>
+                </Section>
 
                 {/* Timeline */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">
-                        This visit ({notes.length})
-                    </h2>
+                <Section title="This visit" count={notes.length}>
                     {notes.length === 0 ? (
                         <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
                             No nursing notes yet on this visit.
@@ -164,7 +154,7 @@ export default function NursingNotes({ visit, patient, categories, notes }) {
                             ))}
                         </div>
                     )}
-                </section>
+                </Section>
             </div>
         </AppLayout>
     );

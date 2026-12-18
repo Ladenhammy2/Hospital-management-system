@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { Save } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
@@ -27,15 +28,6 @@ function Toggle({ label, hint, checked, onChange, disabled }) {
     );
 }
 
-function Section({ title, description, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="text-sm font-semibold">{title}</h2>
-            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>
-        </section>
-    );
-}
 
 const LANGUAGE_LABELS = { en: 'English', sw: 'Kiswahili', fr: 'French' };
 
@@ -99,8 +91,8 @@ export default function Index({ values, currencies, languages, timezones, dateFo
             title="Settings"
             description="Global security rules and system defaults."
         >
-            <form onSubmit={submit} className="max-w-3xl space-y-6">
-                <Section title="Password policy" description="Applied at the next password set or reset.">
+            <form onSubmit={submit} className="space-y-6">
+                <Section title="Password policy" description="Applied at the next password set or reset." grid>
                     <FormField label="Minimum length" required error={err('security.password_min_length')}>
                         <Input type="number" min={6} max={64} {...sec('password_min_length')} />
                     </FormField>
@@ -132,7 +124,7 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                     </div>
                 </Section>
 
-                <Section title="Login & sessions" description="Lockout and session lifetimes, in minutes.">
+                <Section title="Login & sessions" description="Lockout and session lifetimes, in minutes." grid>
                     <FormField label="Max failed attempts" required error={err('security.max_failed_attempts')}
                         hint="Account locks after this many failures.">
                         <Input type="number" min={1} max={20} {...sec('max_failed_attempts')} />
@@ -157,7 +149,7 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                     </div>
                 </Section>
 
-                <Section title="Regional defaults" description="Used for new records and all display formatting.">
+                <Section title="Regional defaults" description="Used for new records and all display formatting." grid>
                     <FormField label="Currency" required error={err('general.currency')}>
                         <select className={selectClass} {...gen('currency')}>
                             {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -191,7 +183,7 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                     </FormField>
                 </Section>
 
-                <Section title="Financial" description="Used by billing and reports.">
+                <Section title="Financial" description="Used by billing and reports." grid>
                     <FormField label="Financial year start" required error={err('finance.year_start')}>
                         <Input type="date" value={form.data.finance.year_start}
                             onChange={(e) => form.setData('finance.year_start', e.target.value)}
