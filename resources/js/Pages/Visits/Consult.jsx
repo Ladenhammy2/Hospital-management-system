@@ -1428,6 +1428,13 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                         <span className="font-medium text-teal-800">Result — v{i.result.version}</span>
                                                                         <span>validated by {i.result.validated_by}</span>
                                                                         <span>released {i.result.released_at} by {i.result.released_by}</span>
+                                                                        {can('B6.7.view') && (
+                                                                            <Button size="sm" variant="ghost" className="ml-auto h-6 px-2 text-[10px]" asChild>
+                                                                                <a href={url(`laboratory/results/${i.result.id}/print`)} target="_blank" rel="noreferrer">
+                                                                                    <Printer className="h-3 w-3" /> Report
+                                                                                </a>
+                                                                            </Button>
+                                                                        )}
                                                                     </div>
                                                                     <div className="flex flex-wrap gap-1">
                                                                         {i.result.values.map((v, k) => (
@@ -1652,6 +1659,13 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                         <span className="font-medium text-teal-800">Report — v{i.report.version}</span>
                                                                         <span>by {i.report.reported_by}</span>
                                                                         <span>approved {i.report.approved_at} by {i.report.approved_by}</span>
+                                                                        {can('B7.5.view') && (
+                                                                            <Button size="sm" variant="ghost" className="ml-auto h-6 px-2 text-[10px]" asChild>
+                                                                                <a href={url(`radiology/reports/${i.report.id}/print`)} target="_blank" rel="noreferrer">
+                                                                                    <Printer className="h-3 w-3" /> Report
+                                                                                </a>
+                                                                            </Button>
+                                                                        )}
                                                                     </div>
                                                                     {i.report.technique && (
                                                                         <p className="text-[11px]"><span className="font-medium text-muted-foreground">Technique:</span> {i.report.technique}</p>

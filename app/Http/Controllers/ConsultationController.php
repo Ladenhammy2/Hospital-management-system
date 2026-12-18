@@ -254,6 +254,7 @@ class ConsultationController extends Controller
                         'cancelled_reason' => $i->cancelled_reason,
                         // C-6 — only released versions are clinician-visible.
                         'result' => $canRestricted && ($r = $i->releasedResult()) ? [
+                            'id' => $r->id,
                             'version' => $r->version,
                             'released_at' => $r->released_at?->format('d/m H:i'),
                             'released_by' => $r->releasedBy?->name,
@@ -297,6 +298,7 @@ class ConsultationController extends Controller
                         // is clinician-visible; earlier statuses show the
                         // pipeline position, never report body.
                         'report' => ($r = $i->currentReport()) && $r->isApproved() ? [
+                            'id' => $r->id,
                             'version' => $r->version,
                             'approved_at' => $r->approved_at?->format('d/m/Y H:i'),
                             'approved_by' => $r->approvedBy?->name,

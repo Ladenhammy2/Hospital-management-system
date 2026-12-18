@@ -130,6 +130,10 @@ class LabWorklistController extends Controller
 
         $bench = LabSample::query()
             ->whereIn('status', ['collected', 'received'])
+            // A tube leaves the bench once every covered item is
+            // resulted/verified/cancelled — downstream steps (validation,
+            // release) live on the B6.5/B6.7 queues, not the bench.
+            ->whereHas('items', fn ($q) => $q->whereIn('status', ['ordered', 'collected', 'received']))
             ->with(['items.test:id,name,restricted', 'specimenType:id,name', 'container:id,name,colour',
                 'collectionMethod:id,name', 'collectedBy:id,name', 'receivedBy:id,name',
                 'order.encounter.visit:id,visit_number,patient_id',

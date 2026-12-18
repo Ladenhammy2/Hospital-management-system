@@ -41,8 +41,10 @@ class DatabaseSeeder extends Seeder
 
         $this->call(SecuritySeeder::class);
         $this->call(ClinicalCatalogueSeeder::class);
+        $this->call(DiagnosisCodeSeeder::class);
         $this->call(SpecialtySeeder::class);
         $this->call(ProfessionalCouncilSeeder::class);
+        $this->call(DesignationSeeder::class);
         $this->call(DepartmentSeeder::class);
         $this->call(ClinicSeeder::class);
         $this->call(CostCenterSeeder::class);

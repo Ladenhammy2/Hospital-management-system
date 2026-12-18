@@ -112,7 +112,7 @@ class SecuritySeeder extends Seeder
             'security.password_require_lowercase' => '1',
             'security.password_require_number' => '1',
             'security.password_require_symbol' => '1',
-            'security.password_check_breached' => '1',
+            'security.password_check_breached' => '0',
             'security.password_expiry_days' => '0',
             'security.password_history' => '5',
             'security.max_failed_attempts' => '5',

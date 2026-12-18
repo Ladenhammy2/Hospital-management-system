@@ -14,7 +14,7 @@ return [
     'password_require_lowercase' => env('SECURITY_PASSWORD_LOWERCASE', true),
     'password_require_number' => env('SECURITY_PASSWORD_NUMBER', true),
     'password_require_symbol' => env('SECURITY_PASSWORD_SYMBOL', true),
-    'password_check_breached' => env('SECURITY_PASSWORD_CHECK_BREACHED', true),
+    'password_check_breached' => env('SECURITY_PASSWORD_CHECK_BREACHED', false),
     'password_expiry_days' => (int) env('SECURITY_PASSWORD_EXPIRY_DAYS', 0), // 0 = never
     'password_history' => (int) env('SECURITY_PASSWORD_HISTORY', 5),
 
