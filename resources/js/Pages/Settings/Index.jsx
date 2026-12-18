@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useForm } from '@inertiajs/react';
 import { Save } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
@@ -6,6 +7,7 @@ import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
 
 function Toggle({ label, hint, checked, onChange, disabled }) {
@@ -37,6 +39,7 @@ export default function Index({ values, currencies, languages, timezones, dateFo
     const { can } = usePermissions();
     const canEdit = can('A1.6.edit');
 
+    const notifications = useNotifications();
     const form = useForm({
         security: {
             password_min_length: values['security.password_min_length'] ?? 8,
@@ -83,6 +86,8 @@ export default function Index({ values, currencies, languages, timezones, dateFo
         disabled: !canEdit,
     });
     const err = (key) => form.errors[key];
+
+    useEffect(() => { form.recentlySuccessful && notifications.success('Settings saved.'); }, [form.recentlySuccessful]);
 
     const submit = (e) => {
         e.preventDefault();
@@ -190,9 +195,8 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                         <Button type="submit" disabled={form.processing}>
                             <Save className="h-4 w-4" /> Save settings
                         </Button>
-                        {form.recentlySuccessful && (
-                            <span className="text-sm text-emerald-600">Saved.</span>
-                        )}
+
+
                     </div>
                 )}
             </form>

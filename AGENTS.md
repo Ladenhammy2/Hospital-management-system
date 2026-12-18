@@ -50,6 +50,14 @@ The app lives in `htdocs/clinic` and is served under the `/clinic` path:
    (`value`/`onChange(v)`/`options`/`placeholder`/`disabled`/`className`) —
    options accept `{value,label}`, `{id,name}`, `[value,label]` tuples or
    primitives. Never write a native `<select>` or a `selectClass` const.
+   **All transient messages are toasts** (sonner, top-right, richColors:
+   success green / error red / warning yellow) — `flash.*` and every
+   `props.errors` value auto-bridge via `useNotifications()`, called inside
+   both layouts. Pages fire `useNotifications()`'s returned API for
+   client-side events. NEVER render inline success/error/warning banners
+   (`flash?.success` blocks, `errorText`/`bg-*-50` message boxes) —
+   persistent state panels (allergy flags, break-glass, superseded
+   markers) and per-field `FormField error=`/`InputError` stay inline.
 2. **Defaults for money/dates.** Always use `src/lib/formatters.js`
    (`formatCurrency`, `formatDate`, `formatDateTime`, `formatTime`,
    `formatNumber`) and `<MoneyDisplay>` — never format by hand. Defaults come

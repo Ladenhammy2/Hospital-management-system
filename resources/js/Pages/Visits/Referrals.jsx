@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import {
     ArrowDownLeft, ArrowUpRight, Ban, CheckCircle2, CirclePlus,
     Send, XCircle,
@@ -43,8 +43,7 @@ function Stat({ label, value, tone }) {
  *  us, and what came back. The letter itself is B5.10 — this is the
  *  tracking record with a D-9 status workflow. */
 export default function Referrals({ rows, stats, direction, referrerOptions, specialtyOptions, urgencies }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const [creating, setCreating] = useState(false);
     const [results, setResults] = useState([]);
@@ -220,11 +219,6 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
                 </Button>
             )}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
             <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <Stat label="Outgoing today" value={stats.out_today} />

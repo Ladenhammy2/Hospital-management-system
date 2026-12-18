@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import {
     BellRing,
     CheckCheck,
@@ -31,9 +31,9 @@ const FLAG_LABEL = { critical_low: 'CRIT LOW', critical_high: 'CRIT HIGH', panic
  *  note is the proof the ward was told. Restricted alerts keep their
  *  severity but hide the analyte and the value without B6.R (S-9). */
 export default function Alerts({ open, acknowledged, stats }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+        const { can } = usePermissions();
+
+
 
     const [ackTarget, setAckTarget] = useState(null);
     const [note, setNote] = useState('');
@@ -180,16 +180,8 @@ export default function Alerts({ open, acknowledged, stats }) {
             description={`${stats.open} open — a critical value cannot be silently dismissed.`}
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'Critical Alerts' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <StatCard title="Open alerts" value={stats.open} icon={BellRing} />

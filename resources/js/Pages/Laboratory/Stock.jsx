@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import {
     Boxes,
     Pencil,
@@ -34,9 +34,9 @@ const EMPTY_MOVE = { lab_reagent_id: '', type: 'receipt', direction: 'in', quant
  *  and can never oversell (I-3), adjustments carry a mandatory reason
  *  (I-5). Low rows flag against reorder_level. */
 export default function Stock({ reagents, movements, unitOptions, stats }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+        const { can } = usePermissions();
+
+
 
     const [reagentDialog, setReagentDialog] = useState(null); // {mode:'new'|'edit', row?}
     const [reagentForm, setReagentForm] = useState(EMPTY_REAGENT);
@@ -208,16 +208,8 @@ export default function Stock({ reagents, movements, unitOptions, stats }) {
             description="Reagents and consumables — every balance is the sum of its ledger movements."
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'Stock' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <StatCard title="Reagents" value={stats.reagents} icon={Boxes} />

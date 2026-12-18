@@ -38,9 +38,10 @@ const REPORT_STATUS = { draft: 'outline', final: 'warning', amended: 'destructiv
  *  unless the role holds B7.3S), and an approved report amends into a
  *  fresh version (C-5). approved_at is the chart/print gate. */
 export default function ReportForm({ item, report, versions, templates }) {
-    const { flash, errors, auth } = usePage().props;
+    const { auth } = usePage().props;
     const { can } = usePermissions();
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
     const me = auth?.user?.id;
 
     const [form, setForm] = useState({
@@ -116,16 +117,8 @@ export default function ReportForm({ item, report, versions, templates }) {
                 { label: `Report — ${item.study}` },
             ]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             {/* C-1 — the identification banner every report carries. */}
             <div className="mb-4 rounded-lg border bg-white p-4 shadow-sm">

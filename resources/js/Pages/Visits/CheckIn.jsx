@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { Ban, Footprints, LogIn, Siren } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -39,8 +39,7 @@ const TYPE_VARIANTS = { appointment: 'secondary', walk_in: 'info', emergency: 'd
  *  with one action; walk-ins/emergencies register without a booking;
  *  arrivals list shows the live queue with triage tokens. */
 export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [patient, setPatient] = useState(null);
     const [patientResults, setPatientResults] = useState([]);
     const [cancelling, setCancelling] = useState(null);
@@ -208,11 +207,6 @@ export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes 
             description={`${formatDate(new Date())} — ${expected.length} expected · ${arrivals.length} arrived at this facility.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Check-in desk' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
             <div className="space-y-6">
                 <Section title="Expected today — booked patients">

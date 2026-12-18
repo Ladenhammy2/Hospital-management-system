@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import {
     Ban,
@@ -46,8 +46,7 @@ function Row({ label, value }) {
 /** B1.3 — Patient Profile: banner + full demographics + change
  *  history. Actions are capability-gated (edit / deactivate / void). */
 export default function Show({ patient, locationPath, history }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [confirmDelete, setConfirmDelete] = useState(false);
 
     const p = patient;
@@ -138,16 +137,8 @@ export default function Show({ patient, locationPath, history }) {
                 </div>
             }
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errors?.delete && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errors.delete}
-                </div>
-            )}
+
+
 
             {/* Banner — name, age, sex, MRN, category, alert icons (spec). */}
             <Section className="mb-6">

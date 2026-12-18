@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { Building2, Pencil, ShieldCheck, Star, Trash2 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -54,8 +54,7 @@ const emptyLink = {
 /** B1.8 — patient ↔ sponsor coverage links. A "current" link satisfies
  *  sponsor-gated categories (B1.9) and feeds billing's payer pick. */
 export default function Sponsors({ patient, links, sponsors }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [editing, setEditing] = useState(null);
     const [deleting, setDeleting] = useState(null);
 
@@ -198,16 +197,8 @@ export default function Sponsors({ patient, links, sponsors }) {
                 { label: 'Sponsors' },
             ]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {form.errors.sponsor_id && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {form.errors.sponsor_id}
-                </div>
-            )}
+
+
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {(editing ? canEdit : can('B1.8.create')) && (

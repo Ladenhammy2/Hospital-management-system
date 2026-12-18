@@ -1,9 +1,13 @@
 import { Link, useForm } from '@inertiajs/react';
+import { useEffect } from 'react';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import { Button } from '@/src/components/ui/buttons';
 import AuthLayout from '@/src/components/layout/auth-layout/auth-layout';
 
 export default function VerifyEmail({ status }) {
     const { post, processing } = useForm({});
+    const notifications = useNotifications();
+    useEffect(() => { status === 'verification-link-sent' && notifications.success('A new verification link has been sent.'); }, [status]);
 
     const submit = (e) => {
         e.preventDefault();
@@ -18,11 +22,7 @@ export default function VerifyEmail({ status }) {
                 another.
             </p>
 
-            {status === 'verification-link-sent' && (
-                <div className="mb-4 w-full max-w-xs rounded-md bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
-                    A new verification link has been sent.
-                </div>
-            )}
+
 
             <form onSubmit={submit} className="w-full max-w-xs space-y-4">
                 <Button

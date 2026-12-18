@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
     Ban,
     CircleSlash,
@@ -38,8 +38,7 @@ export default function Worklist({
     orders, bench, rejectedToday, stats, section,
     sectionOptions, methodOptions, containerOptions, rejectionReasonOptions,
 }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const [collectTarget, setCollectTarget] = useState(null); // {order, group}
     const [methodId, setMethodId] = useState('');
@@ -49,7 +48,8 @@ export default function Worklist({
     const [rejectNote, setRejectNote] = useState('');
     const [accession, setAccession] = useState('');
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
 
     const openCollect = (order, group) => {
         setCollectTarget({ order, group });
@@ -198,16 +198,8 @@ export default function Worklist({
             description={`${formatDate(new Date())} — ${stats.to_collect} test(s) awaiting collection · ${stats.received} received at the bench.`}
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'Worklist' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-4">

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { ArrowLeft, Send, ShieldAlert, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Badge } from '@/src/components/ui/badges';
@@ -38,7 +38,8 @@ function previewFlag(raw, range) {
  *  author's draft; amendment mode (B6.6) prefills the verified values
  *  and demands a reason — the old version is preserved (C-5). */
 export default function ResultEntryForm({ item, parameters, draft, amending, read_only = false }) {
-    const { errors } = usePage().props;
+
+
     const { can } = usePermissions();
 
     const preset = useMemo(() => {
@@ -51,7 +52,8 @@ export default function ResultEntryForm({ item, parameters, draft, amending, rea
     const [reason, setReason] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
     const filled = parameters.filter((p) => (values[p.id] ?? '') !== '').length;
     const anyCritical = parameters.some((p) => previewFlag(values[p.id] ?? '', p.range).startsWith('critical'));
 
@@ -123,11 +125,8 @@ export default function ResultEntryForm({ item, parameters, draft, amending, rea
                 )}
             </div>
 
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
             {anyCritical && (
                 <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
                     <TriangleAlert className="h-4 w-4" />

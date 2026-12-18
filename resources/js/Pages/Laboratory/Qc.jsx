@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import {
     Ban,
     FlaskConical,
@@ -37,9 +37,9 @@ const EMPTY = {
  *  (the "verdict" select only matters for non-numeric reads). Wrong
  *  entries are voided with a reason — never edited (D-7). */
 export default function Qc({ records, stats, testOptions, parameterOptions }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+        const { can } = usePermissions();
+
+
 
     const [recordOpen, setRecordOpen] = useState(false);
     const [form, setForm] = useState(EMPTY);
@@ -147,16 +147,8 @@ export default function Qc({ records, stats, testOptions, parameterOptions }) {
             description="Control runs — the bench proves the analysers read true before patient results go out."
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'QC Records' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <StatCard title="Runs today" value={stats.today} icon={FlaskConical} />

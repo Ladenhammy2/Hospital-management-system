@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     BellRing,
@@ -21,6 +22,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/src/components/ui/tooltips';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -70,8 +72,13 @@ function ConsultCard({ token, tone, children }) {
  *  mine/unassigned scope, and the one-click Start that opens the
  *  encounter and lands on the chart. */
 export default function Worklist({ waiting, called, inService, noAnswer, seenToday, stats, scope, hasProfile }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
+    const notifications = useNotifications();
+
+    useEffect(() => {
+        if (!hasProfile && scope === 'mine') notifications.warning(
+            "Your login isn't linked to a doctor profile — \"Mine\" shows only the unassigned pool. Link one under Doctors → Staff.");
+    }, [hasProfile, scope]);
 
     const start = (t) =>
         router.post(url(`consultations/tokens/${t.id}/start`), {}, { preserveScroll: false });
@@ -79,7 +86,8 @@ export default function Worklist({ waiting, called, inService, noAnswer, seenTod
     const setScope = (s) =>
         router.get(url('consultations'), { scope: s }, { preserveState: true, preserveScroll: true });
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
 
     const waitingColumns = [
         {
@@ -196,16 +204,8 @@ export default function Worklist({ waiting, called, inService, noAnswer, seenTod
             description={`${formatDate(new Date())} — ${stats.waiting} waiting · ${stats.in_service} in consultation · ${stats.done} seen.`}
             breadcrumbs={[{ label: 'Consultations' }, { label: 'Worklist' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-5">
@@ -233,12 +233,8 @@ export default function Worklist({ waiting, called, inService, noAnswer, seenTod
                 </div>
             </div>
 
-            {!hasProfile && scope === 'mine' && (
-                <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                    Your login isn't linked to a doctor profile — "Mine" shows only the unassigned pool.
-                    Link one under Doctors → Staff to see patients routed to you.
-                </div>
-            )}
+
+
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">

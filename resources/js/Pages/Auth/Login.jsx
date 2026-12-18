@@ -2,13 +2,16 @@ import Checkbox from '@/Components/Checkbox';
 import InputError from '@/Components/InputError';
 import { Link, useForm } from '@inertiajs/react';
 import { Eye, EyeOff } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import { Button } from '@/src/components/ui/buttons';
 import { Input } from '@/src/components/ui/inputs';
 import AuthLayout from '@/src/components/layout/auth-layout/auth-layout';
 
 export default function Login({ status, canResetPassword }) {
     const [showPassword, setShowPassword] = useState(false);
+    const notifications = useNotifications();
+    useEffect(() => { status && notifications.success(status); }, [status]);
     const { data, setData, post, processing, errors, reset } = useForm({
         email: '',
         password: '',
@@ -24,11 +27,7 @@ export default function Login({ status, canResetPassword }) {
 
     return (
         <AuthLayout title="Login" subtitle="LOGIN">
-            {status && (
-                <div className="mb-4 w-full max-w-xs rounded-md bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
-                    {status}
-                </div>
-            )}
+
 
             <form onSubmit={submit} className="w-full max-w-xs space-y-4">
                 <div>

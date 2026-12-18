@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import {
     Ban,
     Building2,
@@ -32,9 +32,9 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text
  *  returned/cancelled history. The item's own pipeline is untouched —
  *  returned values are keyed through Result Entry like any other. */
 export default function Referrals({ sendable, live, history, stats }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+        const { can } = usePermissions();
+
+
 
     const [sendTarget, setSendTarget] = useState(null);
     const [sendForm, setSendForm] = useState({ referred_to: '', reference: '', expected_back_on: '', notes: '' });
@@ -210,16 +210,8 @@ export default function Referrals({ sendable, live, history, stats }) {
             description="Samples shipped to outside laboratories — out, expected back, returned."
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'Referrals' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <StatCard title="Out now" value={stats.out} icon={Send} />

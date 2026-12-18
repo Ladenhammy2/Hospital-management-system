@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useForm, usePage, Link } from '@inertiajs/react';
+import { useForm, Link } from '@inertiajs/react';
 import {
     AlarmClock, CheckCircle2, CirclePlus, SkipForward,
 } from 'lucide-react';
@@ -37,8 +37,7 @@ function Stat({ label, value, tone }) {
  *  completing or skipping a task takes an optional note and the row
  *  stays on the board for the rest of the day (D-7). */
 export default function NursingTasks({ pending, resolved, stats }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const [creating, setCreating] = useState(false);
     const [acting, setActing] = useState(null); // {task, to: 'complete'|'skip'}
@@ -214,11 +213,6 @@ export default function NursingTasks({ pending, resolved, stats }) {
                 </Button>
             )}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
             <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <Stat label="Pending" value={stats.pending} />

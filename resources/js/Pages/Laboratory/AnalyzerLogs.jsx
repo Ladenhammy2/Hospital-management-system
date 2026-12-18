@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import {
     ArrowDownToLine,
     ArrowUpFromLine,
@@ -32,8 +32,8 @@ const STATUS_VARIANT = {
  *  and drills into the raw frame for forensics. Inbound rows still
  *  `received` are unmapped — they want attention. */
 export default function AnalyzerLogs({ messages, filters, analyzerOptions, stats }) {
-    const { flash, errors } = usePage().props;
-    const errorText = Object.values(errors ?? {}).flat().join('');
+    
+
     const [viewing, setViewing] = useState(null);
 
     const applyFilter = (key, value) => router.get(
@@ -113,16 +113,8 @@ export default function AnalyzerLogs({ messages, filters, analyzerOptions, stats
             description="Machine traffic — every frame in or out of the bench analyzers, V-13."
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'Analyzer Logs' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <StatCard title="Messages today" value={stats.today} icon={Cable} />

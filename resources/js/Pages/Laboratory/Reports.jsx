@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
     FileText,
     Lock,
@@ -26,9 +26,9 @@ const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'out
  *  releaser stamps them — only then are they chart-visible and
  *  printable. The released lane is the print shelf. */
 export default function Reports({ releasable, released, stats }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+        const { can } = usePermissions();
+
+
 
     const [glassTarget, setGlassTarget] = useState(null);
 
@@ -152,16 +152,8 @@ export default function Reports({ releasable, released, stats }) {
             description={`${formatDate(new Date())} — ${stats.releasable} awaiting release · ${stats.released_today} released today.`}
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'Result Reports' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <StatCard title="Awaiting release" value={stats.releasable} icon={Send} />

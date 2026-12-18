@@ -30,9 +30,10 @@ const FLAG_TEXT = { low: 'text-amber-700', high: 'text-amber-700', critical_low:
  *  greyed-out — the service refuses them too. Verified results carry
  *  an Amend action that writes a new version (C-5). */
 export default function Validation({ pending, verified, stats }) {
-    const { flash, errors, auth } = usePage().props;
+    const { auth } = usePage().props;
     const { can } = usePermissions();
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
     const myId = auth?.user?.id;
 
     // {kind:'item'|'result', id, dest} — the S-10 dialog and where it leads.
@@ -217,16 +218,8 @@ export default function Validation({ pending, verified, stats }) {
             description={`${formatDate(new Date())} — ${stats.pending} awaiting a second signature · ${stats.mine} entered by you.`}
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'Validation' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <StatCard title="Awaiting signature" value={stats.pending} icon={Stamp} />

@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
     BellRing,
     CheckCircle2,
@@ -59,8 +59,7 @@ function TokenCard({ token, tone, children }) {
  *  park no-answers, recall them, and end service (which walks the
  *  visit to its next state — triage done joins the doctor's queue). */
 export default function QueueDesk({ servicePoint, servicePoints, waiting, called, inService, noAnswer, stats }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const act = (token, action) =>
         router.post(url(`visits/queue/tokens/${token.id}/${action}`), {}, { preserveScroll: true });
@@ -68,7 +67,8 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
     const callNext = () =>
         router.post(url('visits/queue/call-next'), { service_point: servicePoint }, { preserveScroll: true });
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
 
     const waitingColumns = [
         {
@@ -143,16 +143,8 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
             description={`${formatDate(new Date())} — ${servicePoints.find((p) => p.key === servicePoint)?.label ?? servicePoint} queue · ${stats.waiting} waiting.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Queue desk' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             {/* Service-point tabs — the desk is generic over points. */}
             <div className="mb-4 flex flex-wrap items-center gap-2">

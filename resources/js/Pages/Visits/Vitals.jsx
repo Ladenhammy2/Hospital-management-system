@@ -1,4 +1,4 @@
-import { usePage, useForm, Link } from '@inertiajs/react';
+import { useForm, Link } from '@inertiajs/react';
 import { ArrowLeft, HeartPulse, NotebookPen, Syringe, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -16,8 +16,7 @@ import { cn } from '@/src/lib/utils';
  *  grid is catalog-driven (A5.9) — kinds shape the inputs (number /
  *  bp pair / text); normal ranges flag abnormal values, never block. */
 export default function Vitals({ visit, patient, types, latest, readings }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const form = useForm({
         readings: types.map((t) => ({
@@ -101,11 +100,6 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                 </div>
             }
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
             {form.errors.readings && (
                 <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
                     {form.errors.readings}

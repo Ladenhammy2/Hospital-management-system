@@ -30,6 +30,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/src/components/ui/tooltips';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { TAG_COLOURS } from '@/src/lib/constants';
 import { formatCurrency, formatDateTime } from '@/src/lib/formatters';
@@ -77,6 +78,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const key = meta.pageKey;
     const canEdit = can(`${key}.edit`);
     const canVoid = can(`${key}.void`);
+    const notifications = useNotifications();
 
     const [statusFilter, setStatusFilter] = useState('all');
     const [dialog, setDialog] = useState(null);
@@ -89,7 +91,6 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const [importOpen, setImportOpen] = useState(false);
     const [importRows, setImportRows] = useState(null);
     const [importBusy, setImportBusy] = useState(false);
-    const [importError, setImportError] = useState(null);
     const fileRef = useRef(null);
 
     const extraFields = meta.fields ?? [];
@@ -166,14 +167,15 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
 
     const submitImport = (dryRun) => {
         const file = fileRef.current?.files?.[0];
-        if (!file) { setImportError('Choose a CSV file first.'); return; }
+        if (!file) { notifications.error('Choose a CSV file first.'); return; }
 
         const body = new FormData();
         body.append('file', file);
         body.append('dry_run', dryRun ? '1' : '0');
 
         setImportBusy(true);
-        setImportError(null);
+
+
         fetch(meta.routes.import, {
             method: 'POST',
             headers: { 'X-XSRF-TOKEN': csrfToken(), Accept: 'application/json' },
@@ -182,7 +184,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             .then(async (res) => {
                 const json = await res.json();
                 if (!res.ok) {
-                    setImportError(json.message ?? 'Import failed.');
+                    notifications.error(json.message ?? 'Import failed.');
                     if (json.rows) setImportRows(json.rows);
                     return;
                 }
@@ -195,7 +197,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     router.reload({ only: ['rows'] });
                 }
             })
-            .catch(() => setImportError('Import request failed.'))
+            .catch(() => notifications.error('Import request failed.'))
             .finally(() => setImportBusy(false));
     };
 
@@ -525,7 +527,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     )}
                     {can(`${key}.create`) && (
                         <>
-                            <Button variant="outline" onClick={() => { setImportRows(null); setImportError(null); setImportOpen(true); }}>
+                            <Button variant="outline" onClick={() => { setImportRows(null); setImportOpen(true); }}>
                                 <Upload className="h-4 w-4" /> Import CSV
                             </Button>
                             <Button onClick={openCreate}>
@@ -692,7 +694,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             </Dialog>
 
             {/* CSV import with row-by-row preview */}
-            <Dialog open={importOpen} onOpenChange={(open) => { if (!open) { setImportOpen(false); setImportRows(null); setImportError(null); } }}>
+            <Dialog open={importOpen} onOpenChange={(open) => { if (!open) { setImportOpen(false); setImportRows(null); } }}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>Import {meta.singular.toLowerCase()} rows from CSV</DialogTitle>
@@ -704,7 +706,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
 
                     <div className="space-y-3">
                         <input ref={fileRef} type="file" accept=".csv,text/csv" className="text-sm" />
-                        {importError && <p className="text-sm font-medium text-destructive">{importError}</p>}
+
 
                         {importRows && (
                             <div className="max-h-72 overflow-y-auto rounded-md border">

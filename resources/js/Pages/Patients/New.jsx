@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useForm, usePage } from '@inertiajs/react';
+import { useForm } from '@inertiajs/react';
 import { AlertTriangle } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -46,8 +46,7 @@ function SelectField({ label, name, form, options, required, hint, placeholder =
  *  on save; the server runs the duplicate check and returns matches
  *  under `duplicates` for confirmation. */
 export default function New({ patient = null, requiredFields, options, locations }) {
-    const { flash } = usePage().props;
-    const req = (f) => requiredFields.includes(f);
+        const req = (f) => requiredFields.includes(f);
     const editing = Boolean(patient);
 
     const [estimateAge, setEstimateAge] = useState(Boolean(patient?.dob_estimated));
@@ -152,11 +151,6 @@ export default function New({ patient = null, requiredFields, options, locations
             }
         >
             <form onSubmit={submit} className="space-y-6">
-                {flash?.success && (
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                        {flash.success}
-                    </div>
-                )}
 
                 {duplicates.length > 0 && (
                     <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -320,11 +314,8 @@ export default function New({ patient = null, requiredFields, options, locations
                     </div>
                 </Section>
 
-                {form.errors.facility && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                        {form.errors.facility}
-                    </div>
-                )}
+
+
 
                 <div className="flex items-center gap-3">
                     <Button type="submit" disabled={form.processing}>

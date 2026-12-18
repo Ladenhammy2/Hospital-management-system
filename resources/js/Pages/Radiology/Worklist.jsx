@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
     Baby,
     CalendarClock,
@@ -63,8 +63,7 @@ function SafetyFlags({ item }) {
  *  dictated → approved. The desk books and runs (B7.2); the
  *  radiologist dictates and the approver signs (B7.3). */
 export default function Worklist({ lanes, stats, filters, modalityOptions }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const [scheduleTarget, setScheduleTarget] = useState(null);
     const [slot, setSlot] = useState('');
@@ -73,7 +72,8 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
     const [performTarget, setPerformTarget] = useState(null);
     const [performNote, setPerformNote] = useState('');
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
 
     const applyFilter = (key, value) => router.get(
         url('radiology'),
@@ -288,16 +288,8 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
             description={`${stats.unscheduled} unscheduled · ${stats.booked} booked · ${stats.awaiting_report} to report · ${stats.awaiting_approval} to approve.`}
             breadcrumbs={[{ label: 'Radiology' }, { label: 'Worklist' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-5">

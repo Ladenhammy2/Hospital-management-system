@@ -1,4 +1,4 @@
-import { usePage, useForm, Link } from '@inertiajs/react';
+import { useForm, Link } from '@inertiajs/react';
 import { ArrowLeft, HeartPulse, NotebookPen, Syringe } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -21,8 +21,7 @@ const KIND_LABELS = { injection: 'Injection', dressing: 'Dressing', procedure: '
  *  site), dressings (site + detail) and small procedures on an open
  *  visit. Append-only — a wrong entry is corrected with a new one. */
 export default function Procedures({ visit, patient, kinds, routes, entries }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const form = useForm({
         kind: 'injection',
@@ -73,11 +72,6 @@ export default function Procedures({ visit, patient, kinds, routes, entries }) {
                 </div>
             }
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
             {(form.errors.kind || form.errors.visit) && (
                 <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
                     {form.errors.kind ?? form.errors.visit}

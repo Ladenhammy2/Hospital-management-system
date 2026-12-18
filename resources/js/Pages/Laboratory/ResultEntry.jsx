@@ -28,9 +28,10 @@ const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'out
  *  numbers, plus the tech's own preliminary drafts (only the author
  *  re-opens a draft — record-ownership). Stat work floats first. */
 export default function ResultEntry({ queue, recentReleased, stats }) {
-    const { flash, errors, auth } = usePage().props;
+    const { auth } = usePage().props;
     const { can } = usePermissions();
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
     const [glassTarget, setGlassTarget] = useState(null);
 
 
@@ -141,16 +142,8 @@ export default function ResultEntry({ queue, recentReleased, stats }) {
             description={`${formatDate(new Date())} — ${stats.awaiting} awaiting entry · ${stats.drafts} draft(s) in progress.`}
             breadcrumbs={[{ label: 'Laboratory' }, { label: 'Result Entry' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <StatCard title="Awaiting entry" value={stats.awaiting} icon={FlaskConical} />

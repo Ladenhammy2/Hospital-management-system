@@ -98,7 +98,7 @@ function CancelBox({ form, onConfirm, onClose, required = false }) {
  *  the dock B5.3 SOAP / B5.4 diagnoses / orders plug into — for now
  *  it carries the encounter + the handoff the doctor reads first. */
 export default function Consult({ visit, patient, doctor, encounter, context, prescriptionVocab, referralMeta: referralMetaProp, certificateMeta: certMetaProp, followUpMeta: fuMetaProp }) {
-    const { flash, auth } = usePage().props;
+    const { auth } = usePage().props;
     const { can } = usePermissions();
 
     const latestVitals = context.vitals[0] ?? null;
@@ -637,11 +637,6 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
             description={`${visit.visit_number} · ${visit.token ? `token ${visit.token} · ` : ''}${String(visit.status).replace('_', ' ')}`}
             breadcrumbs={[{ label: 'Consultations', href: url('consultations') }, { label: visit.visit_number }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
             {/* ── Patient banner — C-1 identification up front ── */}
             <div className="mb-4 rounded-lg border bg-white p-5 shadow-sm">

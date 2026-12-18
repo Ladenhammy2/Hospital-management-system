@@ -1,4 +1,4 @@
-import { usePage, useForm, Link } from '@inertiajs/react';
+import { useForm, Link } from '@inertiajs/react';
 import { ArrowLeft, HeartPulse, NotebookPen, Syringe } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -28,8 +28,7 @@ const categoryLabel = (c) => (c || '').replace(/_/g, ' ');
  *  visit. Entries are timestamped + authored and never edited — a
  *  correction is written as a new note so the trail stays honest. */
 export default function NursingNotes({ visit, patient, categories, notes }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const form = useForm({ category: 'observation', note: '' });
 
@@ -74,11 +73,6 @@ export default function NursingNotes({ visit, patient, categories, notes }) {
                 </div>
             }
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
             <div className="grid gap-6 lg:grid-cols-3">
                 {/* New note */}

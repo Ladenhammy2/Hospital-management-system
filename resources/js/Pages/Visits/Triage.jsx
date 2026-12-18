@@ -93,7 +93,7 @@ function TokenCard({ token, tone, children }) {
  *  start the assessment, park no-answers, and send the patient on to
  *  the doctor's queue with routing + a handoff note. */
 export default function Triage({ waiting, called, inService, noAnswer, sentToday, stats, doctorOptions }) {
-    const { flash, errors } = usePage().props;
+    const { errors } = usePage().props;
     const { can } = usePermissions();
     const [sending, setSending] = useState(null);
     const [leaving, setLeaving] = useState(null);
@@ -135,7 +135,8 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
             onSuccess: () => { setAssessing(null); assessForm.reset(); },
         });
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
 
     const waitingColumns = [
         {
@@ -250,16 +251,8 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
             description={`${formatDate(new Date())} — ${stats.waiting} waiting · ${stats.in_service} with the nurse · ${stats.done} sent to doctor.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Triage lane' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 flex items-center justify-between gap-4">
                 <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-5">

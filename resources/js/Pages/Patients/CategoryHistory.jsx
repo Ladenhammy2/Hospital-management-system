@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { ArrowRight, Check, History, Tag, X } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -29,8 +29,7 @@ const STATUS_VARIANTS = { applied: 'default', pending: 'warning', rejected: 'des
  *  (requires_sponsor) or queue for approval (requires_approval); every
  *  attempt is an append-only history row. */
 export default function CategoryHistory({ patient, changes, categories }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [rejecting, setRejecting] = useState(null);
 
     const form = useForm({ patient_category_id: '', reason: '' });
@@ -130,16 +129,8 @@ export default function CategoryHistory({ patient, changes, categories }) {
                 { label: 'Category history' },
             ]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {form.errors.patient_category_id && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {form.errors.patient_category_id}
-                </div>
-            )}
+
+
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <section className="space-y-6">

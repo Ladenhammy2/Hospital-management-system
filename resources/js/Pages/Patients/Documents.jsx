@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { Camera, Download, FileText, Trash2, Upload } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -54,8 +54,7 @@ const fmtSize = (bytes) =>
 /** B1.7 — patient photo + attached documents. Files are private;
  *  the view/download routes are the only way bytes leave the disk. */
 export default function Documents({ patient, documents, docTypes }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [deleting, setDeleting] = useState(null);
 
     const photoForm = useForm({ photo: null });
@@ -139,11 +138,6 @@ export default function Documents({ patient, documents, docTypes }) {
                 { label: 'Documents' },
             ]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {/* Photo */}

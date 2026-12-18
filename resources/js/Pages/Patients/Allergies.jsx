@@ -45,7 +45,7 @@ const CATEGORY_VARIANTS = { drug: 'destructive', food: 'warning', environment: '
  *  (red — these light the chart banner and the C-2 check) plus the
  *  chronic condition list. Entries resolve, never delete. */
 export default function Allergies({ patient, allergies, conditions, allergenOptions, severityOptions }) {
-    const { flash, errors } = usePage().props;
+    const { errors } = usePage().props;
     const { can } = usePermissions();
 
     const [addingAllergy, setAddingAllergy] = useState(false);
@@ -90,7 +90,8 @@ export default function Allergies({ patient, allergies, conditions, allergenOpti
             onSuccess: () => { setMovingCondition(null); moveForm.reset(); },
         });
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
 
     const allergyColumns = [
         {
@@ -215,16 +216,8 @@ export default function Allergies({ patient, allergies, conditions, allergenOpti
                 </Button>
             }
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             {/* The strip every clinical surface warns with. */}
             <div className={`mb-6 rounded-lg border px-4 py-3 text-sm ${activeAllergies.length > 0 ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-muted-foreground'}`}>
