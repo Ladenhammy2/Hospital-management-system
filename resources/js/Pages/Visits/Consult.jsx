@@ -1680,6 +1680,24 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             {i.cancelled_reason && (
                                                                 <div className="text-[10px] text-red-700">withdrawn: {i.cancelled_reason}</div>
                                                             )}
+                                                            {i.report && (
+                                                                <div className="mt-1.5 space-y-1 rounded border border-teal-100 bg-teal-50/50 p-2">
+                                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+                                                                        <span className="font-medium text-teal-800">Report — v{i.report.version}</span>
+                                                                        <span>by {i.report.reported_by}</span>
+                                                                        <span>approved {i.report.approved_at} by {i.report.approved_by}</span>
+                                                                    </div>
+                                                                    {i.report.technique && (
+                                                                        <p className="text-[11px]"><span className="font-medium text-muted-foreground">Technique:</span> {i.report.technique}</p>
+                                                                    )}
+                                                                    {i.report.findings && (
+                                                                        <p className="whitespace-pre-wrap text-[11px]"><span className="font-medium text-muted-foreground">Findings:</span> {i.report.findings}</p>
+                                                                    )}
+                                                                    {i.report.impression && (
+                                                                        <p className="whitespace-pre-wrap text-[11px] font-medium"><span className="text-muted-foreground">Impression:</span> {i.report.impression}</p>
+                                                                    )}
+                                                                </div>
+                                                            )}
                                                         </div>
                                                         {o.status === 'ordered' && i.status === 'ordered' && encounterOpen && can('B5.8.edit') && (
                                                             <button type="button" onClick={() => setCancelFor(`imgitem-${i.id}`)}

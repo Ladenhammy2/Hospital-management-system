@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\BelongsToCompany;
+use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -62,9 +63,59 @@ class ImagingOrder extends Model
         return $this->status === 'ordered';
     }
 
+    /** Still open for radiology work — studies keep landing. */
+    public function isOpen(): bool
+    {
+        return in_array($this->status, ['ordered', 'in_progress'], true);
+    }
+
     /** Every line still pre-scheduling — the whole order can withdraw. */
     public function allItemsPending(): bool
     {
         return $this->items()->whereNotIn('status', ['ordered', 'cancelled'])->doesntExist();
+    }
+
+    /** Roll the order status up from its items (D-9's enforced list):
+     *  every line cancelled → cancelled; every live line approved →
+     *  completed; any line past `ordered` → in_progress. Audited like
+     *  a write — call inside the transaction that changed the item. */
+    public function syncFromItems(User $actor, string $pageKey): void
+    {
+        // Always the last lock taken — items/reports are locked before
+        // the order everywhere, so no deadlock cycle (V-9).
+        $fresh = static::whereKey($this->id)->lockForUpdate()->firstOrFail();
+        if ($fresh->status === 'cancelled') {
+            return;
+        }
+
+        $statuses = $fresh->items()->pluck('status');
+        $live = $statuses->reject(fn ($s) => $s === 'cancelled')->values();
+
+        $new = 'ordered';
+        if ($statuses->isNotEmpty() && $live->isEmpty()) {
+            $new = 'cancelled';
+        } elseif ($live->isNotEmpty() && $live->every(fn ($s) => $s === 'approved')) {
+            $new = 'completed';
+        } elseif ($live->contains(fn ($s) => $s !== 'ordered')) {
+            $new = 'in_progress';
+        }
+
+        if ($new === $fresh->status) {
+            return;
+        }
+
+        $old = $fresh->status;
+        $fields = ['status' => $new];
+        if ($new === 'cancelled') {
+            $fields += ['cancelled_by' => $actor->id, 'cancelled_at' => now(),
+                'cancelled_reason' => 'All study lines withdrawn'];
+        }
+        $fresh->update($fields);
+        $this->status = $new;
+
+        AuditLogger::record('update', $fresh,
+            old: ['status' => $old], new: $fields,
+            module: 'radiology', pageKey: $pageKey,
+            reason: "Imaging order #{$fresh->id} {$old} → {$new}");
     }
 }

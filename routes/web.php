@@ -127,6 +127,8 @@ Route::middleware('auth')->group(function () {
         'imaging-modalities' => [\App\Http\Controllers\ImagingModalityController::class, 'A7.1'],
         'body-regions' => [\App\Http\Controllers\BodyRegionController::class, 'A7.3'],
         'imaging-tests' => [\App\Http\Controllers\ImagingTestController::class, 'A7.2'],
+        // A7.4 — dictation boilerplate feeding the B7.3 report desk.
+        'imaging-report-templates' => [\App\Http\Controllers\ImagingReportTemplateController::class, 'A7.4'],
         // A5.6 — the procedure catalogue B5.9 orders against.
         'procedure-catalogue' => [\App\Http\Controllers\ProcedureCatalogueController::class, 'A5.6'],
         // A5.14 — the referral reason vocabulary B5.10 links.
@@ -723,6 +725,44 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B6.12,edit')->name('laboratory.stock.reagents.update');
     Route::post('/laboratory/stock/movements', [\App\Http\Controllers\LabStockController::class, 'storeMovement'])
         ->middleware('permission:B6.12,create')->name('laboratory.stock.movements.store');
+
+    // B7.x — the radiology desk: worklist lanes → book/drop slots →
+    // perform → dictate (draft → submit) → second-signature approval
+    // (Z-4; B7.3S is the assignable self-approval override) → C-5
+    // amendments. `approved_at` is the visibility gate — the chart
+    // and print only ever see approved versions.
+    Route::get('/radiology', [\App\Http\Controllers\RadiologyWorklistController::class, 'index'])
+        ->middleware('permission:B7.1,view')->name('radiology.worklist');
+    Route::post('/radiology/items/{item}/schedule', [\App\Http\Controllers\RadiologyReportController::class, 'schedule'])
+        ->middleware('permission:B7.2,edit')->name('radiology.items.schedule');
+    Route::post('/radiology/items/{item}/unschedule', [\App\Http\Controllers\RadiologyReportController::class, 'unschedule'])
+        ->middleware('permission:B7.2,edit')->name('radiology.items.unschedule');
+    Route::post('/radiology/items/{item}/perform', [\App\Http\Controllers\RadiologyReportController::class, 'perform'])
+        ->middleware('permission:B7.2,edit')->name('radiology.items.perform');
+    Route::get('/radiology/items/{item}/report', [\App\Http\Controllers\RadiologyReportController::class, 'report'])
+        ->middleware('permission:B7.3,view')->name('radiology.items.report');
+    Route::post('/radiology/items/{item}/report', [\App\Http\Controllers\RadiologyReportController::class, 'storeReport'])
+        ->middleware('permission:B7.3,create')->name('radiology.items.report.store');
+    Route::post('/radiology/reports/{report}/finalize', [\App\Http\Controllers\RadiologyReportController::class, 'finalize'])
+        ->middleware('permission:B7.3,edit')->name('radiology.reports.finalize');
+    Route::post('/radiology/reports/{report}/approve', [\App\Http\Controllers\RadiologyReportController::class, 'approve'])
+        ->middleware('permission:B7.3,approve')->name('radiology.reports.approve');
+    Route::post('/radiology/reports/{report}/reject', [\App\Http\Controllers\RadiologyReportController::class, 'reject'])
+        ->middleware('permission:B7.3,approve')->name('radiology.reports.reject');
+    Route::post('/radiology/reports/{report}/amend', [\App\Http\Controllers\RadiologyReportController::class, 'amend'])
+        ->middleware('permission:B7.3,edit')->name('radiology.reports.amend');
+    // B7.4 — report attachments: strict allow-list, private disk,
+    // downloads always through this scoped route (S-4).
+    Route::post('/radiology/reports/{report}/images', [\App\Http\Controllers\RadiologyImageController::class, 'store'])
+        ->middleware('permission:B7.4,create')->name('radiology.reports.images.store');
+    Route::get('/radiology/images/{image}', [\App\Http\Controllers\RadiologyImageController::class, 'show'])
+        ->middleware('permission:B7.4,view')->name('radiology.images.show');
+    Route::delete('/radiology/images/{image}', [\App\Http\Controllers\RadiologyImageController::class, 'destroy'])
+        ->middleware('permission:B7.4,edit')->name('radiology.images.destroy');
+    // B7.5 — the printable report: approved versions only (the same
+    // visibility gate as the chart read-back).
+    Route::get('/radiology/reports/{report}/print', [\App\Http\Controllers\RadiologyPrintController::class, 'show'])
+        ->middleware('permission:B7.5,view')->name('radiology.reports.print');
 });
 
 require __DIR__.'/auth.php';

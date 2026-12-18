@@ -293,6 +293,18 @@ class ConsultationController extends Controller
                         'status' => $i->status,
                         'indication' => $i->diagnosis?->label(),
                         'cancelled_reason' => $i->cancelled_reason,
+                        // C-6 analogue — only the approved report version
+                        // is clinician-visible; earlier statuses show the
+                        // pipeline position, never report body.
+                        'report' => ($r = $i->currentReport()) && $r->isApproved() ? [
+                            'version' => $r->version,
+                            'approved_at' => $r->approved_at?->format('d/m/Y H:i'),
+                            'approved_by' => $r->approvedBy?->name,
+                            'reported_by' => $r->reportedBy?->name,
+                            'technique' => $r->technique,
+                            'findings' => $r->findings,
+                            'impression' => $r->impression,
+                        ] : null,
                     ])->all(),
                 ])->all(),
                 // B5.9 — the procedure requisitions: site + anesthesia

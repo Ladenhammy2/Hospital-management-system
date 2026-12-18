@@ -151,7 +151,9 @@ return [
         ]],
         'B7' => ['label' => 'Radiology / Imaging', 'pages' => [
             'B7.1' => 'Imaging Order Worklist', 'B7.2' => 'Scheduling and Performing Study',
-            'B7.3' => 'Report Entry and Approval', 'B7.4' => 'Image Upload / PACS Link',
+            'B7.3' => 'Report Entry and Approval',
+            'B7.3S' => 'Report Self-Approval (override SoD)',
+            'B7.4' => 'Image Upload / PACS Link',
             'B7.5' => 'Report Printing',
         ]],
         'B8' => ['label' => 'Pharmacy (Dispensing)', 'pages' => [

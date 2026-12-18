@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Auth;
  *  cancelled — the doctor writes ordered/cancelled, B7 owns the rest.
  *  `side` sharpens the region (left/right/bilateral); the stamped
  *  safety flags tell the radiographer what to check first. */
-#[Fillable(['imaging_order_id', 'imaging_test_id', 'side', 'status', 'contrast_flag', 'pregnancy_flag', 'diagnosis_id', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
+#[Fillable(['imaging_order_id', 'imaging_test_id', 'side', 'status', 'contrast_flag', 'pregnancy_flag', 'diagnosis_id', 'scheduled_for', 'scheduled_by', 'performed_by', 'performed_at', 'perform_note', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
 class ImagingOrderItem extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
@@ -30,6 +31,8 @@ class ImagingOrderItem extends Model
         return [
             'contrast_flag' => 'boolean',
             'pregnancy_flag' => 'boolean',
+            'scheduled_for' => 'datetime',
+            'performed_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
     }
@@ -55,6 +58,21 @@ class ImagingOrderItem extends Model
         return $this->belongsTo(Diagnosis::class);
     }
 
+    public function reports(): HasMany
+    {
+        return $this->hasMany(ImagingReport::class);
+    }
+
+    public function scheduledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'scheduled_by');
+    }
+
+    public function performedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'performed_by');
+    }
+
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
@@ -63,5 +81,17 @@ class ImagingOrderItem extends Model
     public function isOrdered(): bool
     {
         return $this->status === 'ordered';
+    }
+
+    /** Still moving through the desk — not done, not cancelled. */
+    public function isOpen(): bool
+    {
+        return ! in_array($this->status, ['approved', 'cancelled'], true);
+    }
+
+    /** The current report — highest version wins (C-5 chain head). */
+    public function currentReport(): ?ImagingReport
+    {
+        return $this->reports()->orderByDesc('version')->first();
     }
 }

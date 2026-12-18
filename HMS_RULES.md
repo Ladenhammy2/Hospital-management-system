@@ -130,6 +130,38 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > rewrites audit the replaced values (U-1); unique index on
 > `(lab_order_item_id, version)` plus `lockForUpdate` guards on every
 > status transition (V-9).
+>
+> **Radiology module status (Dec 2026).** Full pipeline live: B5.8
+> requisition (per-line `side` + stamped `contrast_flag`/
+> `pregnancy_flag` safety markers) → B7.1 worklist lanes
+> (unscheduled/booked/awaiting_report/awaiting_approval; modality and
+> slot-date filters are a *view* choice, not an access rule) → B7.2
+> book/drop/perform (C-9 radiographer stamp; walk-in performs stamp an
+> implicit slot) → B7.3 dictate draft → submit → second-signature
+> approval (Z-4 SoD; `B7.3S` is the assignable self-approval override)
+> → C-5 amendments (new version, mandatory reason, prior version
+> frozen — print shows both AMENDED/SUPERSEDED banners) → B7.4
+> attachments (strict extension allow-list jpg/png/webp/dcm/pdf,
+> 20 MB cap, private `local` disk, downloads only through the scoped
+> route, detach soft-deletes the row) → B7.5 print → chart read-back.
+> `approved_at` is the single visibility gate — the consult chart and
+> B7.5 print only ever render approved versions. Parent order rolls
+> `ordered → in_progress → completed` via `ImagingOrder::syncFromItems`
+> (items lock before the order everywhere, V-9; unique
+> `(imaging_order_item_id, version)` backstops the amend chain).
+> A7.4 report templates feed the dictation desk (modality-bound or
+> generic boilerplate, copied into the draft — no FK back, so
+> template edits can't rewrite signed history).
+>
+> **Not built (documented):** S-9 modality scoping for radiology
+> (user↔modality assignment — phase-2, same shape as the lab's
+> outside care-relationship deferral); the PACS/DICOM *link* half of
+> B7.4 (file attachments only); room/resource booking (the slot is a
+> timestamp on the item); a formal contrast pre-checklist (spec
+> question). Platform fix landed with this module: blank
+> `display_order` on any shared-master save now coalesces to the
+> column default — previously an explicit NULL violated the NOT NULL
+> column (surfaced first on A7.4).
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 

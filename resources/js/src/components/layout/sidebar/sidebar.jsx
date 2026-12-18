@@ -119,6 +119,9 @@ const MAIN_MENU = [
         { label: 'Referrals', href: 'laboratory/referrals', icon: Send, permission: 'B6.11.view' },
         { label: 'Lab Stock', href: 'laboratory/stock', icon: Boxes, permission: 'B6.12.view' },
     ] },
+    { label: 'Radiology', href: 'radiology', icon: Radiation, children: [
+        { label: 'Worklist', href: 'radiology', icon: ScanLine, permission: 'B7.1.view' },
+    ] },
     { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
     { label: 'HRM', href: 'hr', icon: Briefcase, children: [
         { label: 'Staff / Employees', href: 'hr/staff', icon: Users, permission: 'A3.1.view' },
@@ -187,6 +190,7 @@ const IMAGING_MENU = [
     { label: 'Imaging Modalities', href: 'masters/imaging-modalities', icon: ScanLine, permission: 'A7.1.view' },
     { label: 'Body Regions', href: 'masters/body-regions', icon: PersonStanding, permission: 'A7.3.view' },
     { label: 'Imaging Tests', href: 'masters/imaging-tests', icon: Bone, permission: 'A7.2.view' },
+    { label: 'Report Templates', href: 'masters/imaging-report-templates', icon: FileText, permission: 'A7.4.view' },
 ];
 
 const DRUG_MASTER_MENU = [

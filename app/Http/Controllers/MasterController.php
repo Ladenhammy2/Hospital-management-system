@@ -117,6 +117,9 @@ abstract class MasterController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate($this->rules($request));
+        // Blank = "no explicit order" → the column default; the shared
+        // column is NOT NULL, so a null would violate the constraint.
+        $data['display_order'] ??= 0;
 
         $model = $this->modelClass()::create(collect($data)->except($this->exceptKeys())->all());
         $model->facilities()->sync($data['facility_ids'] ?? []);
@@ -132,6 +135,7 @@ abstract class MasterController extends Controller
         $model = $this->resolveModel($master);
 
         $data = $request->validate($this->rules($request, $model));
+        $data['display_order'] ??= 0;
 
         $old = $this->audited($model);
 
@@ -376,7 +380,7 @@ abstract class MasterController extends Controller
             'code' => trim((string) ($row['code'] ?? '')),
             'name' => trim((string) ($row['name'] ?? '')),
             'description' => trim((string) ($row['description'] ?? '')) ?: null,
-            'display_order' => trim((string) ($row['display_order'] ?? '')) !== '' ? (int) $row['display_order'] : null,
+            'display_order' => trim((string) ($row['display_order'] ?? '')) !== '' ? (int) $row['display_order'] : 0,
             'active' => ! in_array(strtolower(trim((string) ($row['active'] ?? '1'))), ['0', 'no', 'false'], true),
             ...$this->importExtras($row, $errors),
         ], $errors];
