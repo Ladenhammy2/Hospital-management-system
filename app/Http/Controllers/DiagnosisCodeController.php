@@ -56,7 +56,7 @@ class DiagnosisCodeController extends MasterController
             $uniqueCode->ignore($ignoreId);
         }
 
-        $rules['code'] = ['required', 'string', 'regex:/^[A-Za-z0-9.\-]+$/', 'max:30', $uniqueCode];
+        $rules['code'] = ['nullable', 'string', 'regex:/^[A-Za-z0-9.\-]+$/', 'max:30', $uniqueCode];
 
         return $rules;
     }

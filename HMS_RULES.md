@@ -34,7 +34,7 @@
 - **D-7** Soft state, not hard deletion: clinical, financial, stock, audit and master records are never physically deleted once used. They are deactivated, voided, reversed or amended.
 - **D-8** Transactions copy what they need at the moment they happen (price, drug name and strength, test name, reference range used, tariff applied). Later master changes MUST NOT alter past records.
 - **D-9** Status fields use controlled lists from the specification, with enforced transitions. Illegal transitions are rejected server-side.
-- **D-10** Number sequences (MRN, visit, receipt, invoice, lab number, token, GRN, PO) are generated atomically in the database, never reused, never client-generated, and are unique per rule in the Number Sequence master.
+- **D-10** Number sequences (MRN, visit, receipt, invoice, lab number, token, GRN, PO) are generated atomically in the database, never reused, never client-generated, and are unique per rule in the Number Sequence master. Master `code` fields follow the same rule: a blank Code on any shared-master form (or CSV row) mints `<PREFIX><NNNN>` from the master's own `MC-<table>` sequence inside the save transaction — prefix defaults to the model's initials (`Drug`→`DRU`, `DosageForm`→`DF`, overridable via `codePrefix()`), pad 4; typed codes still validate unique and a blank code on edit keeps the existing value.
 - **D-11** Schema changes only through reviewed, reversible migrations. The application database account MUST NOT have schema-change rights.
 - **D-12** Dropdown values come from masters, never hard-coded lists, except fixed status lists defined in the specification.
 

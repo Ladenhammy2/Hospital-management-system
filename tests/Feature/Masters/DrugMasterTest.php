@@ -78,6 +78,51 @@ class DrugMasterTest extends TestCase
         $this->assertSame(0, DrugPrice::count());
     }
 
+    // D-10 — blank code mints from the master's MC-* number sequence
+    // (prefix + zero-padded counter, per company).
+    public function test_blank_code_auto_generates_sequenced_codes(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create']]);
+
+        foreach (['First Drug', 'Second Drug'] as $name) {
+            $this->actingAs($user)
+                ->post(route('masters.drugs.store'), $this->payload([
+                    'code' => '', 'name' => $name,
+                ]))
+                ->assertRedirect();
+        }
+
+        $codes = Drug::orderBy('id')->pluck('code')->all();
+        $this->assertSame(['DRU0001', 'DRU0002'], $codes);
+    }
+
+    public function test_typed_code_still_used_when_given(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create']]);
+
+        $this->actingAs($user)
+            ->post(route('masters.drugs.store'), $this->payload(['code' => 'MY-OWN']))
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('drugs', ['code' => 'MY-OWN']);
+    }
+
+    public function test_blank_code_on_edit_keeps_existing_code(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit']]);
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+
+        $this->actingAs($user)
+            ->put(route('masters.drugs.update', $drug), $this->payload([
+                'code' => '', 'name' => $drug->name,
+            ]))->assertRedirect();
+
+        $this->assertSame($drug->code, $drug->fresh()->code);
+    }
+
     public function test_create_drug_with_price_posts_pending_price_row(): void
     {
         $user = $this->makeUser();

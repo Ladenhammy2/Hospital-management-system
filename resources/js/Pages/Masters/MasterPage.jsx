@@ -630,7 +630,8 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     </DialogHeader>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <FormField label="Code" required error={form.errors.code} hint="Short unique code for imports and reports">
+                        <FormField label="Code" required={!meta.codeAuto} error={form.errors.code}
+                            hint={meta.codeAuto ? `Leave blank to auto-generate (e.g. ${meta.codeExample})` : 'Short unique code for imports and reports'}>
                             <Input value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} />
                         </FormField>
                         {extraFields.filter((f) => f.span === 'half').map(fieldControl)}

@@ -118,9 +118,10 @@ class GenderMasterTest extends TestCase
             ->post('/masters/genders', $this->payload(['name' => 'Taken']))
             ->assertSessionHasErrors('name');
 
+        // Blank code is valid — it mints from the MC-* sequence (D-10).
         $this->actingAs($user)
             ->post('/masters/genders', $this->payload(['code' => '', 'standard_code' => '', 'name' => '']))
-            ->assertSessionHasErrors(['code', 'standard_code', 'name']);
+            ->assertSessionHasErrors(['standard_code', 'name']);
     }
 
     public function test_create_persists_facility_scope_and_audits(): void
@@ -240,7 +241,8 @@ class GenderMasterTest extends TestCase
         $rows = collect($response->json('rows'));
         $this->assertTrue($rows->firstWhere('code', 'G1')['valid']);
         $this->assertFalse($rows->firstWhere('code', 'DUP')['valid']);
-        $this->assertFalse($rows->firstWhere('code', '')['valid']);
+        // Blank code is valid — it allocates from the MC-* sequence at commit.
+        $this->assertTrue($rows->firstWhere('code', '')['valid']);
         $this->assertDatabaseMissing('genders', ['code' => 'G1']); // preview wrote nothing
     }
 
@@ -267,7 +269,7 @@ class GenderMasterTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, 'A4.1', ['view', 'create']);
 
-        $csv = "code,standard_code,name\nB1,O,Good\n,O,Bad\n";
+        $csv = "code,standard_code,name\nB1,O,Good\nB2,,Bad\n";
 
         $response = $this->actingAs($user)->post('/masters/genders-import', [
             'file' => UploadedFile::fake()->createWithContent('g.csv', $csv),

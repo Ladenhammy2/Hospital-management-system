@@ -279,7 +279,7 @@ class BloodGroupMasterTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, 'A4.4', ['view', 'create']);
 
-        $csv = "code,name,abo_group,rh_factor\nz1,Good,O,Positive\n,No code,A,Negative\n";
+        $csv = "code,name,abo_group,rh_factor\nz1,Good,O,Positive\nz2,,A,Negative\n";
 
         $this->actingAs($user)->post('/masters/blood-groups-import', [
             'file' => UploadedFile::fake()->createWithContent('b.csv', $csv),

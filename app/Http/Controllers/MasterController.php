@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\NumberSequence;
 use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -54,6 +56,45 @@ abstract class MasterController extends Controller
     /** Runs after create/update — sync extra relations from $data. */
     protected function afterSave(Model $model, array $data): void
     {
+    }
+
+    /** D-10 — prefix for auto-generated codes when the form's Code
+     *  field is left blank (e.g. DRU0001). Default: the model's
+     *  uppercase initials (DosageForm → DF) or its first 3 letters
+     *  (Drug → DRU). Override per master for a custom prefix; the
+     *  format lives on the MC-* number_sequences row, reconfigurable
+     *  under A1.9. */
+    protected function codePrefix(): string
+    {
+        $name = class_basename($this->modelClass());
+        $initials = preg_replace('/[^A-Z]/', '', $name) ?? '';
+
+        return strlen($initials) >= 2
+            ? substr($initials, 0, 4)
+            : strtoupper(substr($name, 0, 3));
+    }
+
+    /** Allocate the next auto code inside the caller's transaction.
+     *  Retries on collision — an existing row (incl. soft-deleted,
+     *  which still holds its code) skips that number. */
+    protected function nextCode(?int $companyId): string
+    {
+        if (! $companyId) {
+            throw ValidationException::withMessages(['code' => 'The code field is required.']);
+        }
+        $class = $this->modelClass();
+        $type = 'MC-'.substr((new $class)->getTable(), 0, 24);
+
+        for ($i = 0; $i < 5; $i++) {
+            $candidate = NumberSequence::next($companyId, $type,
+                ['prefix' => $this->codePrefix(), 'pad_length' => 4]);
+
+            if (! $class::withTrashed()->where('company_id', $companyId)->where('code', $candidate)->exists()) {
+                return $candidate;
+            }
+        }
+
+        throw ValidationException::withMessages(['code' => 'Could not allocate a unique code — enter one manually.']);
     }
 
     /** Extra values captured in the audit diff beyond extraKeys. */
@@ -101,6 +142,8 @@ abstract class MasterController extends Controller
         return Inertia::render('Masters/'.$this->component(), [
             'meta' => $this->meta() + [
                 'pageKey' => $this->pageKey(),
+                'codeAuto' => true,
+                'codeExample' => $this->codePrefix().'0001',
                 'routes' => [
                     'index' => route($this->routeBase()),
                     'store' => route($this->routeBase().'.store'),
@@ -123,10 +166,18 @@ abstract class MasterController extends Controller
         // Blank = "no explicit order" → the column default; the shared
         // column is NOT NULL, so a null would violate the constraint.
         $data['display_order'] ??= 0;
+        $companyId = $request->user()->company_id;
 
-        $model = $this->modelClass()::create(collect($data)->except($this->exceptKeys())->all());
-        $model->facilities()->sync($data['facility_ids'] ?? []);
-        $this->afterSave($model, $data);
+        // D-10 — the code sequence's row lock must live inside the
+        // transaction that writes the record.
+        $model = DB::transaction(function () use ($data, $companyId) {
+            $data['code'] = blank($data['code'] ?? null) ? $this->nextCode($companyId) : $data['code'];
+            $model = $this->modelClass()::create(collect($data)->except($this->exceptKeys())->all());
+            $model->facilities()->sync($data['facility_ids'] ?? []);
+            $this->afterSave($model, $data);
+
+            return $model;
+        });
 
         AuditLogger::record('create', $model, new: $this->audited($model), module: $this->module, pageKey: $this->pageKey());
 
@@ -139,6 +190,9 @@ abstract class MasterController extends Controller
 
         $data = $request->validate($this->rules($request, $model));
         $data['display_order'] ??= 0;
+        if (blank($data['code'] ?? null)) {
+            unset($data['code']); // blank on edit = keep the current code, never renumber.
+        }
 
         $old = $this->audited($model);
 
@@ -234,7 +288,8 @@ abstract class MasterController extends Controller
         ]);
 
         $rows = $this->parseCsv($request->file('file')->getRealPath());
-        $report = $this->validateRows($rows, $request->user()->company_id);
+        $companyId = $request->user()->company_id;
+        $report = $this->validateRows($rows, $companyId);
 
         if ($request->boolean('dry_run')) {
             return response()->json(['rows' => $report]);
@@ -249,8 +304,10 @@ abstract class MasterController extends Controller
             ], 422);
         }
 
-        $created = DB::transaction(function () use ($report) {
-            return collect($report)->map(function (array $row) {
+        $created = DB::transaction(function () use ($report, $companyId) {
+            return collect($report)->map(function (array $row) use ($companyId) {
+                $row['data']['code'] = blank($row['data']['code'] ?? null)
+                    ? $this->nextCode($companyId) : $row['data']['code'];
                 $model = $this->modelClass()::create(
                     collect($row['data'])->except($this->exceptKeys())->except('facility_names')->all()
                 );
@@ -304,7 +361,8 @@ abstract class MasterController extends Controller
         }
 
         return [
-            'code' => ['required', 'string', 'alpha_dash', 'max:30', $uniqueCode],
+            // Nullable — a blank code mints from the master's MC-* sequence.
+            'code' => ['nullable', 'string', 'alpha_dash', 'max:30', $uniqueCode],
             'name' => ['required', 'string', 'max:100', $uniqueName],
             'description' => ['nullable', 'string', 'max:1000'],
             'display_order' => ['nullable', 'integer', 'min:0', 'max:65535'],

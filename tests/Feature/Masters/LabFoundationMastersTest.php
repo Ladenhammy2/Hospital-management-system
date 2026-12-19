@@ -158,7 +158,7 @@ class LabFoundationMastersTest extends TestCase
             $this->assertDatabaseHas('audit_entries', ['action' => 'export', 'page_key' => $pageKey]);
 
             // Import — dry run flags the bad row; commit refuses the file.
-            $csv = "code,name\nim-ok,Imported\n,No code\n";
+            $csv = "code,name\nim-ok,Imported\nim-bad,\n";
             $this->actingAs($user)->post("/masters/{$slug}-import", [
                 'file' => UploadedFile::fake()->createWithContent('m.csv', $csv),
                 'dry_run' => '1',
