@@ -84,7 +84,7 @@ export default function Prices({ rows, drugOptions, categoryOptions, routes }) {
                     <div className="flex justify-end gap-1">
                         {can('A8.24.approve') && (
                             <Button size="sm" variant="outline" onClick={() => approve(r.id)}
-                                title={r.created_by_id === auth.user.id ? 'You created this row — another user must approve (Z-4)' : 'Approve price'}>
+                                title={r.created_by_id === auth.user.id && !can('A8.24S.approve') ? 'You created this row — another user must approve (Z-4)' : 'Approve price'}>
                                 <CircleCheck className="h-4 w-4" /> Approve
                             </Button>
                         )}

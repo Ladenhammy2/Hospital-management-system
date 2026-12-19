@@ -4,6 +4,7 @@ import {
     Ban,
     ChevronRight,
     Download,
+    History,
     Pencil,
     Plus,
     RotateCcw,
@@ -38,6 +39,10 @@ import { cn } from '@/src/lib/utils';
 
 const selectClass =
     'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
+/** Whitelisted icons for meta.rowActions entries — extend as masters
+ *  add row links. */
+const ROW_ACTION_ICONS = { history: History };
 
 function ActionButton({ label, onClick, href, destructive, children }) {
     const cls = cn(
@@ -350,6 +355,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 <Input
                     type={['number', 'date', 'time'].includes(f.type) ? f.type : 'text'}
                     min={f.type === 'number' ? '0' : undefined}
+                    step={f.step}
                     value={common.value}
                     placeholder={f.placeholder}
                     onChange={(e) => form.setData(f.name, e.target.value)}
@@ -478,6 +484,14 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 const r = row.original;
                 return (
                     <div className="flex items-center gap-1">
+                        {(meta.rowActions ?? []).map((a) => {
+                            const Icon = ROW_ACTION_ICONS[a.icon] ?? History;
+                            return !r.deleted_at && (
+                                <ActionButton key={a.label} label={a.label} href={route(a.href, r.id)}>
+                                    <Icon className="h-4 w-4" />
+                                </ActionButton>
+                            );
+                        })}
                         {!r.deleted_at && canEdit && (
                             <ActionButton label="Edit" onClick={() => openEdit(r)}>
                                 <Pencil className="h-4 w-4" />

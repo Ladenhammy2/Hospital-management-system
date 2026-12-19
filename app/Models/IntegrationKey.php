@@ -20,7 +20,7 @@ class IntegrationKey extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
 
-    public const SCOPES = ['lab_analyzer'];
+    public const SCOPES = ['lab_analyzer', 'pacs'];
 
     protected function casts(): array
     {

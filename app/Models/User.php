@@ -52,6 +52,18 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsToMany(Department::class, 'department_user');
     }
 
+    /** I-9 — stores the account may act on (stock/dispense writes). */
+    /** S-9 phase-2 — modalities this radiology user may act on. */
+    public function assignedModalities(): BelongsToMany
+    {
+        return $this->belongsToMany(ImagingModality::class, 'imaging_modality_user')->withTimestamps();
+    }
+
+    public function assignedStores(): BelongsToMany
+    {
+        return $this->belongsToMany(Store::class, 'store_user')->withTimestamps();
+    }
+
     public function passwordHistories(): HasMany
     {
         return $this->hasMany(PasswordHistory::class);

@@ -3,8 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\LabAnalyzerMessage;
+use App\Models\LabOrder;
 use App\Services\AuditLogger;
+use App\Services\LabAnalyzerMappingService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -65,5 +69,38 @@ class LabAnalyzerLogController extends Controller
                     ->where('status', 'received')->count(),
             ],
         ]);
+    }
+
+    /** Reprocess a stuck frame (received | error) — the operator fixes
+     *  the cause (sample received late, missing analyte alias) then
+     *  re-runs the mapping pipeline. B6.10 edit. */
+    public function reprocess(Request $request, LabAnalyzerMessage $message, LabAnalyzerMappingService $mapper): RedirectResponse
+    {
+        try {
+            $message = $mapper->reprocess($message, $request->user());
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with(
+            $message->status === 'mapped' ? 'success' : 'error',
+            $message->status === 'mapped'
+                ? 'Frame reprocessed — result entered.'
+                : 'Still unmappable: '.$message->error_detail);
+    }
+
+    /** Dispatch an outbound order frame to an analyzer (the ORM half
+     *  of V-13). B6.10 edit. */
+    public function dispatch(Request $request, LabOrder $order, LabAnalyzerMappingService $mapper): RedirectResponse
+    {
+        $data = $request->validate(['analyzer_name' => ['required', 'string', 'max:80']]);
+
+        try {
+            $mapper->dispatchOrder($order, $data['analyzer_name'], $request->user());
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success', "Order #{$order->id} dispatched to {$data['analyzer_name']}.");
     }
 }

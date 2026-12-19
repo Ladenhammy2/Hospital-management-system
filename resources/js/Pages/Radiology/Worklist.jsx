@@ -4,6 +4,8 @@ import {
     Baby,
     CalendarClock,
     CircleCheck,
+    ClipboardCheck,
+    ExternalLink,
     FileText,
     FlaskConical,
     Play,
@@ -62,15 +64,18 @@ function SafetyFlags({ item }) {
 /** B7.1 — the radiology desk: studies flowing booked → performed →
  *  dictated → approved. The desk books and runs (B7.2); the
  *  radiologist dictates and the approver signs (B7.3). */
-export default function Worklist({ lanes, stats, filters, modalityOptions }) {
+export default function Worklist({ lanes, stats, filters, modalityOptions, roomOptions = [] }) {
         const { can } = usePermissions();
 
     const [scheduleTarget, setScheduleTarget] = useState(null);
     const [slot, setSlot] = useState('');
+    const [roomId, setRoomId] = useState('');
     const [unscheduleTarget, setUnscheduleTarget] = useState(null);
     const [dropReason, setDropReason] = useState('');
     const [performTarget, setPerformTarget] = useState(null);
     const [performNote, setPerformNote] = useState('');
+    const [checklistTarget, setChecklistTarget] = useState(null);
+    const [checklist, setChecklist] = useState({ allergy: false, renal: false, consent: false, notes: '' });
 
 
 
@@ -83,11 +88,35 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
     const openSchedule = (item) => {
         setScheduleTarget(item);
         setSlot(item.scheduled_for ?? '');
+        setRoomId(item.room_id ?? '');
     };
     const submitSchedule = () => router.post(
         url(`radiology/items/${scheduleTarget.id}/schedule`),
-        { scheduled_for: slot },
+        { scheduled_for: slot, room_id: roomId || undefined },
         { preserveScroll: true, onSuccess: () => setScheduleTarget(null) });
+
+    // Rooms this study can take: its modality's rooms + shared ones.
+    const roomsFor = (item) => roomOptions.filter(
+        (r) => r.modality_id === null || r.modality_id === item?.modality_id);
+
+    const openChecklist = (item) => {
+        setChecklistTarget(item);
+        setChecklist({
+            allergy: item.checklist?.allergy ?? false,
+            renal: item.checklist?.renal ?? false,
+            consent: item.checklist?.consent ?? false,
+            notes: item.checklist?.notes ?? '',
+        });
+    };
+    const submitChecklist = () => router.post(
+        url(`radiology/items/${checklistTarget.id}/contrast-checklist`),
+        {
+            allergy_checked: checklist.allergy,
+            renal_function_checked: checklist.renal,
+            consent_obtained: checklist.consent,
+            notes: checklist.notes || null,
+        },
+        { preserveScroll: true, onSuccess: () => setChecklistTarget(null) });
 
     const submitUnschedule = () => router.post(
         url(`radiology/items/${unscheduleTarget.id}/unschedule`),
@@ -122,6 +151,12 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
                 {i.modality}{i.region ? ` · ${i.region}` : ''}{i.code ? ` · ${i.code}` : ''}
             </span>
             <span className="mt-0.5"><SafetyFlags item={i} /></span>
+            {i.pacs_url && (
+                <a href={i.pacs_url} target="_blank" rel="noreferrer"
+                    className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-teal-700 hover:underline">
+                    <ExternalLink className="h-2.5 w-2.5" /> PACS {i.pacs_study_uid ? `· ${i.pacs_study_uid.slice(0, 18)}…` : ''}
+                </a>
+            )}
         </div>
     );
 
@@ -155,6 +190,14 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
                                 <CalendarClock className="h-4 w-4" /> Book
                             </Button>
                         )}
+                        {can('B7.2.edit') && i.uses_contrast && (
+                            <Button size="sm" variant={i.checklist?.complete ? 'outline' : 'default'}
+                                title="Contrast pre-checklist (gates performing)"
+                                onClick={() => openChecklist(i)}>
+                                <ClipboardCheck className="h-4 w-4" />
+                                {i.checklist?.complete ? 'Checklist ✓' : 'Checklist'}
+                            </Button>
+                        )}
                         {can('B7.2.edit') && (
                             <Button size="sm" variant="outline" onClick={() => setPerformTarget(i)}>
                                 <Play className="h-4 w-4" /> Walk-in
@@ -182,8 +225,17 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
                 const i = row.original;
                 return (
                     <div className="flex flex-wrap justify-end gap-1.5">
+                        {can('B7.2.edit') && i.uses_contrast && !i.checklist?.complete && (
+                            <Button size="sm" variant="default"
+                                title="Contrast pre-checklist required before performing"
+                                onClick={() => openChecklist(i)}>
+                                <ClipboardCheck className="h-4 w-4" /> Checklist
+                            </Button>
+                        )}
                         {can('B7.2.edit') && (
-                            <Button size="sm" onClick={() => setPerformTarget(i)}>
+                            <Button size="sm" onClick={() => setPerformTarget(i)}
+                                variant={i.uses_contrast && !i.checklist?.complete ? 'outline' : 'default'}
+                                title={i.uses_contrast && !i.checklist?.complete ? 'Pre-checklist required first' : ''}>
                                 <Play className="h-4 w-4" /> Perform
                             </Button>
                         )}
@@ -347,6 +399,15 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
                             className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                         />
                     </FormField>
+                    <FormField label="Room" hint="Optional — modality-bound or shared rooms; slot overlaps are refused">
+                        <SearchableSelect
+                            value={roomId === '' ? '' : String(roomId)}
+                            onChange={(v) => setRoomId(v === '' ? '' : Number(v))}
+                            placeholder="No room"
+                            options={roomsFor(scheduleTarget).map((r) => [String(r.id), `${r.name}${r.modality ? ` (${r.modality})` : ''}`])}
+                            className="w-full bg-white"
+                        />
+                    </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setScheduleTarget(null)}>Cancel</Button>
                         <Button disabled={!slot} onClick={submitSchedule}>
@@ -404,6 +465,50 @@ export default function Worklist({ lanes, stats, filters, modalityOptions }) {
                         <Button variant="outline" onClick={() => setPerformTarget(null)}>Cancel</Button>
                         <Button onClick={submitPerform}>
                             <ScanLine className="h-4 w-4" /> Mark performed
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Phase-2 — contrast pre-checklist (gates perform) */}
+            <Dialog open={!!checklistTarget} onOpenChange={(v) => !v && setChecklistTarget(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Contrast pre-checklist — {checklistTarget?.study}</DialogTitle>
+                        <DialogDescription>
+                            {checklistTarget?.patient?.name} · {checklistTarget?.patient?.mrn} — all three
+                            gates must be verified before the study can be performed.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-2">
+                        {[
+                            ['allergy', 'Contrast allergy history screened'],
+                            ['renal', 'Renal function reviewed (eGFR / creatinine)'],
+                            ['consent', 'Contrast consent obtained'],
+                        ].map(([key, label]) => (
+                            <label key={key} className="flex items-center gap-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={checklist[key]}
+                                    onChange={(e) => setChecklist({ ...checklist, [key]: e.target.checked })}
+                                    className="h-4 w-4 rounded border-input"
+                                />
+                                {label}
+                            </label>
+                        ))}
+                    </div>
+                    <FormField label="Notes" hint="Optional — e.g. eGFR value, consent form ref">
+                        <input
+                            value={checklist.notes}
+                            onChange={(e) => setChecklist({ ...checklist, notes: e.target.value })}
+                            maxLength={500}
+                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
+                        />
+                    </FormField>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setChecklistTarget(null)}>Cancel</Button>
+                        <Button onClick={submitChecklist}>
+                            <ClipboardCheck className="h-4 w-4" /> Save checklist
                         </Button>
                     </DialogFooter>
                 </DialogContent>

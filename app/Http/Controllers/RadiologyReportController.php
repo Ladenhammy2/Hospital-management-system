@@ -22,10 +22,16 @@ class RadiologyReportController extends Controller
     public function schedule(ImagingOrderItem $item, Request $request, ImagingReportService $service): RedirectResponse
     {
         abort_unless(ImagingOrderItem::whereKey($item->id)->exists(), 404);
-        $data = $request->validate(['scheduled_for' => ['required', 'string', 'max:60']]);
+        $data = $request->validate([
+            'scheduled_for' => ['required', 'string', 'max:60'],
+            'room_id' => ['nullable', 'integer',
+                \Illuminate\Validation\Rule::exists('imaging_rooms', 'id')
+                    ->where('company_id', $request->user()->company_id)],
+        ]);
 
         try {
-            $service->schedule($item, $data['scheduled_for'], $request->user());
+            $service->schedule($item, $data['scheduled_for'], $request->user(),
+                isset($data['room_id']) ? (int) $data['room_id'] : null);
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         }
@@ -59,6 +65,48 @@ class RadiologyReportController extends Controller
         }
 
         return back()->with('success', "Performed {$item->test?->name} — ready for dictation.");
+    }
+
+    /** The contrast pre-checklist (phase-2): three gates — allergy,
+     *  renal function, consent — before a contrast study performs. */
+    public function checklist(ImagingOrderItem $item, Request $request, ImagingReportService $service): RedirectResponse
+    {
+        abort_unless(ImagingOrderItem::whereKey($item->id)->exists(), 404);
+        $data = $request->validate([
+            'allergy_checked' => ['boolean'],
+            'renal_function_checked' => ['boolean'],
+            'consent_obtained' => ['boolean'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $service->completeChecklist($item, $data, $request->user());
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success', 'Contrast pre-checklist saved.');
+    }
+
+    /** Manual PACS link — B7.4's other half when the PACS node isn't
+     *  wired to push (the `pacs` integration endpoint is the other
+     *  path). Relinking overwrites with the old values audited. */
+    public function linkPacs(ImagingOrderItem $item, Request $request, ImagingReportService $service): RedirectResponse
+    {
+        abort_unless(ImagingOrderItem::whereKey($item->id)->exists(), 404);
+        $data = $request->validate([
+            'study_uid' => ['required', 'string', 'max:128'],
+            'pacs_url' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $service->linkPacs($item, $data['study_uid'], $data['pacs_url'] ?? null,
+                $request->user(), 'manual link');
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success', 'PACS study linked.');
     }
 
     /** The dictation/approval page — the draft editor for the
@@ -129,6 +177,8 @@ class RadiologyReportController extends Controller
                 'performed_by' => $item->performedBy?->name,
                 'performed_at' => $item->performed_at?->format('d/m/Y H:i'),
                 'perform_note' => $item->perform_note,
+                'pacs_study_uid' => $item->pacs_study_uid,
+                'pacs_url' => $item->pacs_url,
             ],
             'report' => $current ? [
                 'id' => $current->id,

@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\ImagingContrastChecklist;
 use App\Models\ImagingOrderItem;
 use App\Models\ImagingReport;
+use App\Models\ImagingRoom;
 use App\Models\User;
+use App\Support\ImagingScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -43,33 +46,52 @@ use Illuminate\Validation\ValidationException;
  *                 chain. */
 class ImagingReportService
 {
-    /** Book (or re-book) the study's slot. */
-    public function schedule(ImagingOrderItem $item, string $when, User $actor, string $pageKey = 'B7.2'): ImagingOrderItem
+    /** Book (or re-book) the study's slot, optionally on a room. */
+    public function schedule(ImagingOrderItem $item, string $when, User $actor, ?int $roomId = null, string $pageKey = 'B7.2'): ImagingOrderItem
     {
+        ImagingScope::assertDesk($actor, $item, $pageKey);
         $at = $this->parseWhen($when);
+        $room = $roomId ? ImagingRoom::find($roomId) : null;
+        if ($roomId && ! $room) {
+            throw ValidationException::withMessages(['room_id' => 'That room does not exist here.']);
+        }
+        if ($room && ! $room->accepts($item->test?->imaging_modality_id)) {
+            throw ValidationException::withMessages([
+                'room_id' => "{$room->name} hosts {$room->modality?->name} studies, not {$item->test?->modality?->name}.",
+            ]);
+        }
 
-        return DB::transaction(function () use ($item, $at, $actor, $pageKey) {
+        return DB::transaction(function () use ($item, $at, $actor, $pageKey, $room) {
             $item = ImagingOrderItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
             if (! in_array($item->status, ['ordered', 'scheduled'], true)) {
                 throw ValidationException::withMessages([
                     'item' => "This study is {$item->status} — only a pending or booked study can be scheduled.",
                 ]);
             }
+            if ($room) {
+                $this->assertRoomFree($room, $item, $at);
+            }
 
-            $old = ['status' => $item->status, 'scheduled_for' => $item->scheduled_for?->toIso8601String()];
+            $old = [
+                'status' => $item->status,
+                'scheduled_for' => $item->scheduled_for?->toIso8601String(),
+                'room' => $item->room?->name,
+            ];
             $reschedule = $item->status === 'scheduled';
             $item->update([
                 'status' => 'scheduled',
                 'scheduled_for' => $at,
                 'scheduled_by' => $actor->id,
+                'imaging_room_id' => $room?->id,
             ]);
             $item->order?->syncFromItems($actor, $pageKey);
 
             AuditLogger::record('update', $item,
                 old: $old,
-                new: ['status' => 'scheduled', 'scheduled_for' => $at->toIso8601String()],
+                new: ['status' => 'scheduled', 'scheduled_for' => $at->toIso8601String(), 'room' => $room?->name],
                 module: 'radiology', pageKey: $pageKey,
-                reason: ($reschedule ? 'Rescheduled' : 'Scheduled')." {$item->test?->name} → {$at->toIso8601String()}");
+                reason: ($reschedule ? 'Rescheduled' : 'Scheduled')." {$item->test?->name} → {$at->toIso8601String()}"
+                    .($room ? " in {$room->name}" : ''));
 
             return $item;
         });
@@ -78,6 +100,8 @@ class ImagingReportService
     /** Drop a booked slot — back to the unscheduled lane. */
     public function unschedule(ImagingOrderItem $item, User $actor, ?string $reason, string $pageKey = 'B7.2'): ImagingOrderItem
     {
+        ImagingScope::assertDesk($actor, $item, $pageKey);
+
         return DB::transaction(function () use ($item, $actor, $reason, $pageKey) {
             $item = ImagingOrderItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
             if ($item->status !== 'scheduled') {
@@ -91,6 +115,7 @@ class ImagingReportService
                 'status' => 'ordered',
                 'scheduled_for' => null,
                 'scheduled_by' => null,
+                'imaging_room_id' => null,
             ]);
             $item->order?->syncFromItems($actor, $pageKey);
 
@@ -103,14 +128,23 @@ class ImagingReportService
         });
     }
 
-    /** The radiographer runs the study — scheduled or walk-in. */
+    /** The radiographer runs the study — scheduled or walk-in. A
+     *  contrast study refuses to start without its completed
+     *  pre-checklist (C-2 hardening). */
     public function perform(ImagingOrderItem $item, ?string $note, User $actor, string $pageKey = 'B7.2'): ImagingOrderItem
     {
+        ImagingScope::assertDesk($actor, $item, $pageKey);
+
         return DB::transaction(function () use ($item, $note, $actor, $pageKey) {
             $item = ImagingOrderItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
             if (! in_array($item->status, ['ordered', 'scheduled'], true)) {
                 throw ValidationException::withMessages([
                     'item' => "This study is {$item->status} — only a pending or booked study can be performed.",
+                ]);
+            }
+            if ($item->test?->uses_contrast && ! $item->contrastChecklist?->isComplete()) {
+                throw ValidationException::withMessages([
+                    'checklist' => 'Contrast study — complete the pre-checklist (allergy, renal function, consent) before performing.',
                 ]);
             }
 
@@ -407,6 +441,116 @@ class ImagingReportService
 
             return $new;
         });
+    }
+
+    /** Record (or refresh) the contrast pre-checklist on a contrast
+     *  study — desk verb, audited; the completed gates are what
+     *  `perform` checks. */
+    public function completeChecklist(ImagingOrderItem $item, array $data, User $actor, string $pageKey = 'B7.2'): ImagingContrastChecklist
+    {
+        ImagingScope::assertDesk($actor, $item, $pageKey);
+
+        if (! $item->test?->uses_contrast) {
+            throw ValidationException::withMessages([
+                'item' => 'This study does not use contrast — no checklist needed.',
+            ]);
+        }
+        if (! in_array($item->status, ['ordered', 'scheduled'], true)) {
+            throw ValidationException::withMessages([
+                'item' => "This study is {$item->status} — the checklist closes before performing.",
+            ]);
+        }
+
+        return DB::transaction(function () use ($item, $data, $actor, $pageKey) {
+            $item = ImagingOrderItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+
+            $checklist = $item->contrastChecklist()->firstOrNew([
+                'imaging_order_item_id' => $item->id,
+            ]);
+            $old = $checklist->exists
+                ? $checklist->only(['allergy_checked', 'renal_function_checked', 'consent_obtained'])
+                : null;
+
+            $checklist->fill([
+                'allergy_checked' => (bool) ($data['allergy_checked'] ?? false),
+                'renal_function_checked' => (bool) ($data['renal_function_checked'] ?? false),
+                'consent_obtained' => (bool) ($data['consent_obtained'] ?? false),
+                'notes' => isset($data['notes']) ? mb_substr(trim((string) $data['notes']), 0, 500) : null,
+            ]);
+            $checklist->completed_at = $checklist->isComplete() ? ($checklist->completed_at ?? now()) : null;
+            $checklist->completed_by = $checklist->isComplete() ? ($checklist->completed_by ?? $actor->id) : null;
+            $checklist->save();
+
+            AuditLogger::record($checklist->wasRecentlyCreated ? 'create' : 'update', $checklist,
+                old: $old ?? [],
+                new: $checklist->only(['allergy_checked', 'renal_function_checked', 'consent_obtained', 'completed_at']),
+                module: 'radiology', pageKey: $pageKey,
+                reason: 'Contrast pre-checklist — '.$item->test?->name
+                    .($checklist->isComplete() ? ' (complete)' : ' (partial)'));
+
+            return $checklist;
+        });
+    }
+
+    /** B7.4's other half — link a PACS study to the order line. Written
+     *  by the `pacs`-scope integration endpoint or the manual link
+     *  action; relinking rewrites uid+url with the old values audited. */
+    public function linkPacs(ImagingOrderItem $item, string $studyUid, ?string $url, ?User $actor, string $provenance, string $pageKey = 'B7.4'): ImagingOrderItem
+    {
+        $studyUid = trim($studyUid);
+        if ($studyUid === '') {
+            throw ValidationException::withMessages(['study_uid' => 'A study instance UID is required.']);
+        }
+        if ($item->status === 'cancelled') {
+            throw ValidationException::withMessages(['item' => 'A cancelled study cannot take a PACS link.']);
+        }
+
+        return DB::transaction(function () use ($item, $studyUid, $url, $actor, $provenance, $pageKey) {
+            $item = ImagingOrderItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+            $old = ['study_uid' => $item->pacs_study_uid, 'url' => $item->pacs_url];
+
+            $item->update([
+                'pacs_study_uid' => mb_substr($studyUid, 0, 128),
+                'pacs_url' => $url ? mb_substr(trim($url), 0, 500) : null,
+                'pacs_linked_at' => now(),
+            ]);
+
+            AuditLogger::record('update', $item,
+                old: $old,
+                new: ['study_uid' => $item->pacs_study_uid, 'url' => $item->pacs_url],
+                module: 'radiology', pageKey: $pageKey,
+                reason: "PACS link via {$provenance}",
+                user: $actor);
+
+            return $item;
+        });
+    }
+
+    /** No second booking may overlap the room's slot window. */
+    private function assertRoomFree(ImagingRoom $room, ImagingOrderItem $item, \Carbon\CarbonInterface $at): void
+    {
+        $minutes = max(1, (int) ($item->test?->duration_minutes ?? 30));
+        $end = $at->copy()->addMinutes($minutes);
+
+        $clash = ImagingOrderItem::query()
+            ->where('imaging_room_id', $room->id)
+            ->whereKeyNot($item->id)
+            ->whereIn('status', ['scheduled', 'performed'])
+            ->whereNotNull('scheduled_for')
+            ->with('test:id,duration_minutes')
+            ->get()
+            ->first(function (ImagingOrderItem $other) use ($at, $end) {
+                $oStart = $other->scheduled_for;
+                $oEnd = $oStart->copy()->addMinutes(max(1, (int) ($other->test?->duration_minutes ?? 30)));
+
+                return $oStart < $end && $at < $oEnd;   // half-open overlap
+            });
+
+        if ($clash) {
+            throw ValidationException::withMessages([
+                'room_id' => "{$room->name} is booked {$clash->scheduled_for?->format('d/m H:i')} — pick another slot or room.",
+            ]);
+        }
     }
 
     private function parseWhen(string $when): \Carbon\CarbonInterface

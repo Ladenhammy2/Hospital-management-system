@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Auth;
  *  cancelled — the doctor writes ordered/cancelled, B7 owns the rest.
  *  `side` sharpens the region (left/right/bilateral); the stamped
  *  safety flags tell the radiographer what to check first. */
-#[Fillable(['imaging_order_id', 'imaging_test_id', 'side', 'status', 'contrast_flag', 'pregnancy_flag', 'diagnosis_id', 'scheduled_for', 'scheduled_by', 'performed_by', 'performed_at', 'perform_note', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
+#[Fillable(['imaging_order_id', 'imaging_test_id', 'side', 'status', 'contrast_flag', 'pregnancy_flag', 'diagnosis_id', 'scheduled_for', 'scheduled_by', 'imaging_room_id', 'performed_by', 'performed_at', 'perform_note', 'pacs_study_uid', 'pacs_url', 'pacs_linked_at', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
 class ImagingOrderItem extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
@@ -71,6 +71,16 @@ class ImagingOrderItem extends Model
     public function performedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'performed_by');
+    }
+
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(ImagingRoom::class, 'imaging_room_id');
+    }
+
+    public function contrastChecklist(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ImagingContrastChecklist::class, 'imaging_order_item_id');
     }
 
     public function cancelledBy(): BelongsTo

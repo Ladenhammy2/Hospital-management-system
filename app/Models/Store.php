@@ -46,6 +46,12 @@ class Store extends Model
         return $this->belongsToMany(Branch::class, 'store_branch')->withTimestamps();
     }
 
+    /** I-9 — users explicitly assigned to act on this store. */
+    public function assignedUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'store_user')->withTimestamps();
+    }
+
     protected static function booted(): void
     {
         static::creating(fn (Store $m) => $m->created_by ??= Auth::id());
@@ -58,9 +64,9 @@ class Store extends Model
     }
 
     /** The branch's pharmacy store — one pharmacy-type store per branch
-     *  by convention; the first active match wins. I-9's user↔store
-     *  assignment is a documented phase-2 deferral: until then any B8
-     *  user resolves THIS store (fail-closed, own branch only, S-2). */
+     *  by convention; the first active match wins. Used for "is a store
+     *  configured at all?" checks — acting on it additionally needs
+     *  I-9 assignment (see pharmacyForUser). */
     public static function pharmacyForBranch(?int $branchId): ?self
     {
         return static::forBranch($branchId)
@@ -69,6 +75,26 @@ class Store extends Model
             ->orderBy('display_order')
             ->orderBy('id')
             ->first();
+    }
+
+    /** I-9 (strict) — the pharmacy store THIS user may act on in their
+     *  branch: assigned ∩ branch ∩ pharmacy ∩ active. NULL means the
+     *  user holds no assignment — writes are denied, not defaulted. */
+    public static function pharmacyForUser(User $user): ?self
+    {
+        return static::forBranch($user->branch_id)
+            ->where('store_type', 'pharmacy')
+            ->where('active', true)
+            ->whereHas('assignedUsers', fn (Builder $q) => $q->where('users.id', $user->id))
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /** I-9 membership check used by the stock service on every write. */
+    public function hasAssignedUser(User $user): bool
+    {
+        return $this->assignedUsers()->where('users.id', $user->id)->exists();
     }
 
     public function batches(): HasMany

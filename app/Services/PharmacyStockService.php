@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ControlledDrugRegister;
 use App\Models\Drug;
 use App\Models\PharmacyBatch;
 use App\Models\PharmacyStockMovement;
@@ -49,12 +50,55 @@ class PharmacyStockService
             ->sum('quantity');
     }
 
+    /** I-7 — resolve each movement's provenance (source_type + source_id
+     *  → the posting document) into a {label,url} the UI can link:
+     *  grn_item → PO, dispense legs → their dispensation, transfer legs
+     *  → TRN, indent items → IND. Batch-loads, never N+1.
+     *  @return array<int, array{label: ?string, url: ?string}> keyed by movement id. */
+    public function sourceMap(\Illuminate\Support\Collection $movements): array
+    {
+        $grnItems = \App\Models\GrnItem::whereIn('id', $movements->where('source_type', 'grn_item')->pluck('source_id'))
+            ->with('note:id,grn_number,purchase_order_id')->get()->keyBy('id');
+        $dispItems = \App\Models\DispensationItem::whereIn('id', $movements->where('source_type', 'dispensation_item')->pluck('source_id'))
+            ->get()->keyBy('id');
+        $trnLegs = \App\Models\StockTransferLeg::whereIn('id', $movements->where('source_type', 'stock_transfer_leg')->pluck('source_id'))
+            ->with('item:id,stock_transfer_id', 'item.transfer:id,trn_number')->get()->keyBy('id');
+        $indItems = \App\Models\DepartmentIndentItem::whereIn('id', $movements->where('source_type', 'indent_item')->pluck('source_id'))
+            ->with('indent:id,indent_number')->get()->keyBy('id');
+        $stkItems = \App\Models\StockTakeItem::whereIn('id', $movements->where('source_type', 'stock_take_item')->pluck('source_id'))
+            ->with('take:id,take_number')->get()->keyBy('id');
+
+        $map = [];
+        foreach ($movements as $m) {
+            $source = null;
+            if ($m->source_type === 'grn_item' && ($gi = $grnItems->get($m->source_id))) {
+                $source = ['label' => $gi->note?->grn_number, 'url' => $gi->note?->purchase_order_id
+                    ? '/procurement/orders/'.$gi->note->purchase_order_id : null];
+            } elseif ($m->source_type === 'dispensation_item' && ($di = $dispItems->get($m->source_id))) {
+                $source = ['label' => 'Dispensation #'.$di->dispensation_id, 'url' => null];
+            } elseif ($m->source_type === 'stock_transfer_leg' && ($sl = $trnLegs->get($m->source_id))) {
+                $source = ['label' => $sl->item?->transfer?->trn_number,
+                    'url' => $sl->item?->stock_transfer_id ? '/transfers/'.$sl->item->stock_transfer_id : null];
+            } elseif ($m->source_type === 'indent_item' && ($ii = $indItems->get($m->source_id))) {
+                $source = ['label' => $ii->indent?->indent_number,
+                    'url' => $ii->department_indent_id ? '/indents/'.$ii->department_indent_id : null];
+            } elseif ($m->source_type === 'stock_take_item' && ($si = $stkItems->get($m->source_id))) {
+                $source = ['label' => $si->take?->take_number,
+                    'url' => $si->stock_take_id ? '/stock-takes/'.$si->stock_take_id : null];
+            }
+            $map[$m->id] = $source;
+        }
+
+        return $map;
+    }
+
     /** Per-batch balances for a drug in a store, FEFO-ordered. */
     public function batchBalances(Store $store, Drug $drug): array
     {
         return PharmacyBatch::where('store_id', $store->id)
             ->where('drug_id', $drug->id)
             ->select('pharmacy_batches.*')
+            ->with('supplier:id,name')
             ->selectSub(
                 PharmacyStockMovement::whereColumn('pharmacy_batch_id', 'pharmacy_batches.id')
                     ->selectRaw('COALESCE(SUM(quantity),0)'),
@@ -128,9 +172,31 @@ class PharmacyStockService
     // ------------------------------------------------------------------
     // Writes — every mutation is locked, reasoned and audited.
 
+    /** I-9 (strict) — the actor must be assigned to the store. Entry
+     *  points call this BEFORE opening their transaction so the denied
+     *  audit survives; postLocked re-checks (no audit — it runs inside
+     *  a caller's transaction that a throw would roll back). */
+    protected function assertStoreAccess(Store $store, User $actor, bool $deniedAudit): void
+    {
+        if ($store->hasAssignedUser($actor)) {
+            return;
+        }
+        if ($deniedAudit) {
+            AuditLogger::record('denied', $store, new: [
+                'capability' => 'stock', 'store' => $store->code,
+            ], module: 'pharmacy', pageKey: 'B8.6',
+                reason: "User {$actor->name} is not assigned to this store (I-9)", user: $actor);
+        }
+        throw ValidationException::withMessages([
+            'store' => 'You are not assigned to this store (I-9) — ask an administrator to grant access.',
+        ]);
+    }
+
     /** Receive stock: find-or-create the batch, then post +receipt. */
     public function receive(Store $store, Drug $drug, array $data, User $actor): PharmacyStockMovement
     {
+        $this->assertStoreAccess($store, $actor, true); // I-9 — before the tx
+
         return DB::transaction(function () use ($store, $drug, $data, $actor) {
             $store = Store::whereKey($store->id)->lockForUpdate()->firstOrFail(); // V-9
 
@@ -145,6 +211,8 @@ class PharmacyStockService
             throw ValidationException::withMessages(['type' => 'Movement type must be receipt, issue, adjustment or expiry write-off.']);
         }
 
+        $this->assertStoreAccess($store, $actor, true); // I-9 — before the tx
+
         return DB::transaction(function () use ($store, $drug, $type, $qty, $data, $actor) {
             $store = Store::whereKey($store->id)->lockForUpdate()->firstOrFail(); // V-9
 
@@ -156,9 +224,14 @@ class PharmacyStockService
         });
     }
 
-    /** Internal: the locked receive path (batch find-or-create + post). */
-    protected function receiveLocked(Store $store, Drug $drug, array $data, User $actor): PharmacyStockMovement
+    /** The locked receive path (batch find-or-create + post) — same
+     *  contract as postLocked(): callers hold the tx + store lock.
+     *  $type is 'receipt' or 'transfer_in' (B10.7). */
+    public function receiveLocked(Store $store, Drug $drug, array $data, User $actor, string $type = 'receipt'): PharmacyStockMovement
     {
+        if (! in_array($type, ['receipt', 'transfer_in'], true)) {
+            throw ValidationException::withMessages(['type' => 'receiveLocked only posts receipt/transfer_in.']);
+        }
         $batchNo = trim((string) ($data['batch_no'] ?? ''));
         if ($batchNo === '') {
             throw ValidationException::withMessages(['batch_no' => 'Batch number is required on receipt (I-2).']);
@@ -171,6 +244,20 @@ class PharmacyStockService
                 'received_at' => now()->toDateString(),
             ]
         );
+
+        // I-2 — one batch number means one expiry date. Re-receiving the
+        // same batch_no with a DIFFERENT expiry would silently mask the
+        // true (usually earlier) date under FEFO — reject, don't merge.
+        if (! $batch->wasRecentlyCreated && ! empty($data['expires_at'])) {
+            $stated = \Illuminate\Support\Carbon::parse($data['expires_at'])->toDateString();
+            if ($batch->expires_at?->toDateString() !== $stated) {
+                throw ValidationException::withMessages([
+                    'expires_at' => "Batch {$batchNo} already exists expiring "
+                        .($batch->expires_at?->toDateString() ?? 'never')
+                        ." — can't re-receive it as {$stated} (I-2).",
+                ]);
+            }
+        }
         if ($data['supplier_id'] ?? null) {
             $batch->supplier_id = $data['supplier_id'];
         }
@@ -181,7 +268,7 @@ class PharmacyStockService
             $batch->save();
         }
 
-        return $this->postLocked($store, $drug, 'receipt', (float) $data['quantity'], $actor,
+        return $this->postLocked($store, $drug, $type, (float) $data['quantity'], $actor,
             ['batch' => $batch] + $data);
     }
 
@@ -195,6 +282,8 @@ class PharmacyStockService
      */
     public function postLocked(Store $store, Drug $drug, string $type, float $qty, User $actor, array $data = []): PharmacyStockMovement
     {
+        $this->assertStoreAccess($store, $actor, false); // I-9 — invariant re-check
+
         if (! in_array($type, PharmacyStockMovement::TYPES, true)) {
             throw ValidationException::withMessages(['type' => 'Unknown movement type.']);
         }
@@ -218,17 +307,28 @@ class PharmacyStockService
                 ]);
             }
             // Z-4 — flagged reasons need a second user's approval stamp.
-            if ($reason->requires_approval) {
-                $approverId = $data['approver_id'] ?? null;
+            // $data['approver_is_poster'] (stock take): the SoD already ran
+            // at the document level (counter ≠ approver) — the posting
+            // actor IS the approver and gets stamped, not blocked.
+            $approverIsPoster = (bool) ($data['approver_is_poster'] ?? false);
+            if ($reason->requires_approval || $approverIsPoster) {
+                $approverId = $approverIsPoster
+                    ? ($data['approver_id'] ?? $actor->id)
+                    : ($data['approver_id'] ?? null);
                 $approver = $approverId ? User::find($approverId) : null;
                 if (! $approver) {
                     throw ValidationException::withMessages([
                         'approver_id' => 'This reason requires a second approving user (Z-4).',
                     ]);
                 }
-                if ($approver->id === $actor->id) {
+                if ($approver->id === $actor->id && ! $approverIsPoster) {
                     throw ValidationException::withMessages([
                         'approver_id' => 'Separation of duty — the approver must be a different user (Z-4).',
+                    ]);
+                }
+                if ($approver->company_id !== $actor->company_id || ! $approver->isActive()) {
+                    throw ValidationException::withMessages([
+                        'approver_id' => 'Approver must be an active user of this company (Z-4).',
                     ]);
                 }
                 $data['approved_by'] = $approver->id;
@@ -282,6 +382,30 @@ class PharmacyStockService
             'approved_by' => $data['approved_by'] ?? null,
         ]);
 
+        // I-10 — every controlled-drug movement lands in the register:
+        // dispense legs and all stock-ops legs (receipt, issue,
+        // adjustment, write-off, returns, cancels) alike, so the
+        // register reconciles against the ledger one-for-one.
+        if ($drug->controlled) {
+            ControlledDrugRegister::create([
+                'store_id' => $store->id,
+                'drug_id' => $drug->id,
+                'pharmacy_batch_id' => $batch?->id,
+                'pharmacy_stock_movement_id' => $movement->id,
+                'type' => $type,
+                'quantity' => $signed,
+                'balance_after' => $batch
+                    ? (float) PharmacyStockMovement::where('pharmacy_batch_id', $batch->id)->sum('quantity')
+                    : $this->balanceFor($store, $drug),
+                'pharmacist_id' => $actor->id,
+                'dispensation_item_id' => $data['register_item_id'] ?? null,
+                'patient_id' => $data['register_patient_id'] ?? null,
+                'prescriber_id' => $data['register_prescriber_id'] ?? null,
+                'witness_id' => $data['register_witness_id'] ?? null,
+                'note' => $data['note'] ?? null,
+            ]);
+        }
+
         AuditLogger::record('create', $movement, new: [
             'store' => $store->name, 'drug' => $drug->label(), 'type' => $type,
             'quantity' => $signed, 'batch' => $batch?->batch_no,
@@ -294,6 +418,8 @@ class PharmacyStockService
     /** Toggle a batch's quarantine flag — quality hold, audited. */
     public function setQuarantined(PharmacyBatch $batch, bool $flag, ?string $note, User $actor): PharmacyBatch
     {
+        $this->assertStoreAccess($batch->store, $actor, true); // I-9
+
         $old = $batch->quarantined;
         $batch->forceFill(['quarantined' => $flag])->save();
 

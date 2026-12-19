@@ -121,9 +121,21 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > revocable/rotatable via `php artisan lab:analyzer-key`), throttled
 > 120/min, validated; the analyzer identity comes from the key, not
 > the payload. Failures raise `integration_auth_failed` alerts +
-> generic 401 with a correlation id. **Not built:** frame→result
-> mapping (per-instrument dialects — `markMapped`/`markError` await
-> it) and outbound order frames.
+> generic 401 with a correlation id.
+>
+> **B6.10 frame→result mapping — built.** Inbound frames parse by
+> dialect (HL7v2-style OBR/OBX; flat CSV "accession,code,value"),
+> the accession resolves to `lab_samples` → covered order items, and
+> matching observations enter through `LabResultService::enter` — so
+> C-4 flags, critical alerts, S-9, and the preliminary → verify chain
+> all apply (a machine result is a draft until a human signs). Analyte
+> codes resolve on `lab_test_parameters.analyzer_code` then `code`.
+> The write actor is a locked service-account provisioned per key
+> ("Lab Analyzer" role: B6.5 enter + B6.R view). Failures stamp
+> `error` + reason (audited); `POST
+> /laboratory/analyzer-messages/{m}/reprocess` (B6.10.edit) re-runs
+> the pipeline; `POST /laboratory/orders/{o}/analyzer-dispatch`
+> (B6.10.edit) emits the outbound ORM order frame (`sent`).
 >
 > **Integrity hardening:** `lab_result_values` are soft-deleted so a
 > draft rewrite can never destroy a raised alert (D-7/C-4); draft
@@ -153,15 +165,27 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > generic boilerplate, copied into the draft — no FK back, so
 > template edits can't rewrite signed history).
 >
-> **Not built (documented):** S-9 modality scoping for radiology
-> (user↔modality assignment — phase-2, same shape as the lab's
-> outside care-relationship deferral); the PACS/DICOM *link* half of
-> B7.4 (file attachments only); room/resource booking (the slot is a
-> timestamp on the item); a formal contrast pre-checklist (spec
-> question). Platform fix landed with this module: blank
-> `display_order` on any shared-master save now coalesces to the
-> column default — previously an explicit NULL violated the NOT NULL
-> column (surfaced first on A7.4).
+> **Phase-2 built.** S-9 modality scoping (`imaging_modality_user`,
+> assigned on the A1.1 user form — company-scoped `exists`): dormant
+> until the first assignment lands, then desk verbs
+> (schedule/unschedule/perform/checklist) act only on the actor's
+> modalities — denied-audited outside the tx like RestrictedLab;
+> `is_system` roles and dictation/approval stay unscoped (a
+> radiologist reads across modalities). Room booking: `imaging_rooms`
+> master (A7.6, modality-bound or shared, `forBranch` facilities
+> pivot); `schedule` optionally takes a room — wrong-modality refused
+> and overlapping slots (half-open `duration_minutes` windows on the
+> same room) refused; `unschedule` frees it. Contrast pre-checklist:
+> `imaging_contrast_checklists` (allergy/renal/consent gates + notes,
+> `completed_by/at` stamped when all three pass) — `perform` hard-
+> refuses a `uses_contrast` study until complete; the row is
+> refresheable while ordered/scheduled. PACS link: `pacs_study_uid`/
+> `pacs_url`/`pacs_linked_at` on the item — manual link via the
+> B7.4.edit verb or pushed by a `pacs`-scope integration key to
+> `POST /api/imaging/pacs-links` (V-13; tenant-pinned resolution,
+> foreign items 404); relinking audits old values. Platform fix kept
+> from phase-1: blank `display_order` on shared-master saves coalesces
+> to the column default.
 >
 > **Pharmacy module status (Dec 2026).** Full dispensing pipeline
 > live: B8.1 queue (branch-signed Rxs, allergy/pregnancy/controlled
@@ -177,7 +201,10 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > different approver — Z-4) → B8.7 expiry alerts (expired/≤30d/≤90d
 > with reasoned write-offs) → B8.8 counselling notes per line →
 > I-10 append-only controlled register with running `balance_after`
-> and CSV export. Stock is ledger-only (I-1): `pharmacy_stock_movements`
+> and CSV export — every controlled movement (dispense, receipt,
+> issue, adjustment, write-off, returns, voids) registers via the
+> `postLocked` hook, reconciling one-for-one with the ledger. Stock is
+> ledger-only (I-1): `pharmacy_stock_movements`
 > rows are the truth, batch balances derive by SUM; outward moves
 > reject expired/quarantined batches (I-2) and can't oversell unless
 > `stores.allow_negative` (I-3). Dispensing posts movements + invoice
@@ -190,16 +217,188 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > password must check (Z-4 — the denied audit is recorded outside
 > the transaction so it survives rollback). A8.24 prices are
 > effective-dated and land `pending` until a *different* user
-> approves (M-6/Z-4); unresolved prices post 0.00 flagged
+> approves (M-6/Z-4; `A8.24S` is the assignable self-approval
+> override, same pattern as B6.6S/B7.3S); unresolved prices post
+> 0.00 flagged
 > `price_unresolved`, never blocking the med. Voiding a dispensation
 > counter-moves stock to its pick batches, rolls Rx lines back and
 > cancels the invoice — refused once payments exist (refund instead).
 >
-> **Not built (documented):** I-9 user↔store assignment (one
-> pharmacy store per branch resolves server-side — phase-2, same
-> family as S-9); B10 procurement (suppliers master exists);
-> B9.3 payment collection UI (invoices post but settle nowhere yet);
-> inter-store transfers (B10.7).
+> **B9.3 — payment collection, built.** The cashier worklist
+> (`/payments`, B9.3.view) lists open invoices raised anywhere in the
+> branch; the detail page carries the C-1 patient identity strip,
+> charge lines incl. negative return-credits, payment history and the
+> collect card (B9.3.create → `recordPayment`: locked invoice row
+> (V-9), overpay/zero/cancelled/unknown-method rejected (F-5),
+> `client_ref` idempotency key replays to the ORIGINAL payment
+> (V-8), `mobile|card|bank` demand an external `reference`).
+> Receipts mint `RCP-*`, print via a counted view — reprints render
+> COPY (F-9). Reversal (B9.3.void) is a status change with mandatory
+> reason (F-1/U-2), never a delete, and Z-4 blocks the collector from
+> reversing their own receipt — the denied attempt audits OUTSIDE
+> the rolled-back transaction.
+>
+> **I-9 — user↔store assignment, built and STRICT.** The `store_user`
+>  pivot is the ACL: `Store::pharmacyForUser` resolves the actor's
+>  assigned pharmacy store in their branch (assigned ∩ branch ∩
+>  pharmacy ∩ active — no fallback). Every write path re-verifies
+>  membership in `PharmacyStockService::assertStoreAccess` — entry
+>  points (receive/move/setQuarantined) check before the transaction
+>  so the `denied` audit survives, and `postLocked` re-checks the
+>  invariant for direct callers; dispensing resolves the actor's
+>  store so dispense/returns/void legs are covered too. Assignment
+>  is an A1.1 user-edit field with company-scoped `exists` validation
+>  and the Z-6 old→new audit diff; an unassigned user gets 403 with
+>  a store configured, 409 with none.
+>
+> **B10.1–B10.4 — procurement engine, data + service layers built.**
+> Documents: `PRQ → PO → GRN → SINV` (gap-aware F-9 numbers, explicit
+> status machines D-9, `created_by` stamped explicitly so Z-4 works
+> without an HTTP auth context). `ProcurementService` enforces:
+> requisition approve/reject with Z-4 (approver ≠ requester, unless
+> the role holds the `B10.1S` self-approval override);
+> PO submit → approve with **Z-4 + Z-5** — the approver's
+> `role_permissions.limit_value` on B10.2 must cover the derived
+> total (F-10; negative lines rejected since they'd slip under the
+> limit; `B10.2S` self-approval override — Z-5 limits still apply);
+> `postGrn` locks the PO (V-9) then posts each line through
+> `PharmacyStockService::receive` — ledger/FEFO batches/I-10 register
+> inherit, the movement links back on `grn_items`, strict over-receipt
+> refusal (PO amendment is the path), reject qty needs a reason (I-5);
+> `enterInvoice` runs the I-7 three-way match (qty vs GRN-received,
+> price vs PO) landing `matched`/`variance` with a `match_detail`
+> breakdown; variance sign-off is a second user (Z-4, `B10.4S`
+> override). All Z-4/Z-5/I-9
+> checks run before the transaction so `denied` audits survive.
+> HTTP: `ProcurementController` + 21 routes under
+> `/procurement/{requisitions,orders,invoices}` gated per-verb by
+> `permission:B10.*,*` — tenant scopes 404 foreign documents (S-19);
+> the UI lives in `Pages/Procurement/` (requisition + order forms
+> with line editors, order detail with lifecycle actions + GRN
+> history, the GRN receive grid, and the supplier-invoice worklist
+> with a per-line match-detail dialog). Sidebar group under
+> Inventory/Procurement gated by B10.1/.2/.4 view.
+>
+> **B10.4 supplier payments — the cash-out leg — is built:**
+> `supplier_payments` (`SPAY` sequence, `client_ref` replay key)
+> + `supplier_invoices.paid_total`; `payInvoice` only accepts
+> `matched` invoices, rejects overpay/zero/negative and
+> reference-required methods without a ref; `paid` rolls when
+> covered. `reverseSupplierPayment` is a second-user action with
+> a mandatory reason (Z-4 check outside the transaction so the
+> denial audits), rolls `paid` back to `matched`, and is
+> audited with old/new `paid_total`. Invoice show page carries
+> the payment history, a pay card (Z-4 hidden for own invoice)
+> and a reverse dialog; index shows paid/due columns. Routes:
+> `GET .../invoices/{si}`, `POST .../pay` (B10.4 create),
+> `POST .../supplier-payments/{sp}/reverse` (B10.4 void).
+> Provenance (I-7): the stock ledger resolves each movement's
+> `source_type`/`source_id` — GRN receipts show their `GRN-*`
+> number deep-linked to the PO page, dispense legs label their
+> dispensation; batch `supplier_id`/`unit_cost` carry GRN cost
+> provenance (A8.24 cost stays separate from selling prices).
+>
+> **B10.7 inter-store transfers — the custody handoff — is built:**
+> `stock_transfers` (`TRN` sequence) + per-drug `items` +
+> per-source-batch `legs` (batch_no/expiry/unit_cost ride along
+> so the destination receives the same batch identity — I-2
+> verified at find-or-create). `StockTransferService` lifecycle:
+> draft (I-9 source access) → dispatch (FEFO `transfer_out` legs,
+> all-or-nothing) → receive (destination-assigned user ≠
+> dispatcher — Z-4, `B10.7S` override; full dispatched qty posts
+> `transfer_in`, then shortages write off at destination with a
+> mandatory A8.22 reason + Z-4 approver when the reason flags it —
+> nothing hangs "in transit" unaccounted) → `received` |
+> `part_received`. Cancel is draft-only with a mandatory reason.
+> Controlled drugs register transfer legs on BOTH sides via the
+> existing postLocked hook (I-10). `StockTransferController` +
+> 7 `/transfers` routes per-verb (view/create/approve/void);
+> worklist scoped to the actor's stores, `show` 404s when the
+> actor belongs to neither side (strict I-9). Pages in
+> `Pages/Transfers/`, sidebar under Procurement.
+>
+> **B10.8 department indents — the internal pull — is built:**
+> `department_indents` (`IND` sequence) + per-drug items.
+> `IndentService` splits access by side (strict I-9): dept
+> members (`department_user`) raise/submit/cancel/close; store
+> members (`store_user`) approve/reject/issue. Approve/reject are
+> Z-4 acts vs the requester (`B10.8S` override); `issueItems`
+> FEFO-picks the store and posts `issue` movements provenanced
+> `source_type='indent_item'` — partials roll `part_issued`,
+> full cover rolls `issued`, and `close` lets the dept accept
+> a shortfall with a mandatory reason. Controlled drugs
+> register the issue legs via postLocked (I-10); the stock
+> ledger's source column deep-links GRN/TRN/IND documents.
+> `IndentController` + 10 `/indents` routes per-verb
+> (create=raise/submit, approve=approve/reject, edit=issue/close,
+> void=cancel); `show` 404s when the actor belongs to neither
+> side. Pages in `Pages/Indents/`.
+>
+> **B10.12 reorder alerts — the derived worklist — is built:**
+> `ReorderAlertService::alertsFor` computes per-assigned-store
+> (I-9) rows for active drugs where issuable balance ≤
+> `drugs.reorder_level` — nothing persists, so a receipt drops
+> the row off the list naturally (severity `critical` at zero,
+> `low` otherwise; suggested qty = level×2 − issuable). Each
+> row cross-references in-flight procurement (open PRQ lines +
+> PO lines with remaining qty) so a buyer can't double-order;
+> `draftRequisition` mints ONE B10.1 draft PRQ at suggested
+> qty, skipping still-covered/healthy picks with the skip
+> reasons audited under B10.12. `GET /alerts/reorder` needs
+> B10.12.view; `POST …/requisition` needs B10.1.create (it IS
+> a requisition). Page `Pages/Inventory/ReorderAlerts.jsx`,
+> sidebar under Procurement.
+>
+> **PO print/email — is built:** `GET /procurement/orders/{po}/print`
+> (B10.2.view) renders `Pages/Procurement/OrderPrint.jsx` and counts
+> every render in `purchase_orders.printed_count` — reprints carry a
+> COPY watermark (F-9). `POST /procurement/orders/{po}/email`
+> (B10.2.edit) sends `PurchaseOrderMail` (the app's first Mailable,
+> blade `emails/purchase-order`) to `suppliers.email` or an explicit
+> `to` override; only post-approval statuses mail
+> (`PurchaseOrder::EMAILABLE` — draft/pending are not official
+> documents, cancelled/closed are dead), and each send stamps
+> `emailed_to`/`emailed_at` + writes an `email` audit (U-2). Both
+> endpoints re-verify the PO under tenant scope after binding (S-7).
+> `MAIL_MAILER=log` in dev — wire SMTP env vars to actually send.
+>
+> **B9.7 refunds — the credit-balance payout — is built:**
+> `refunds` table (`RFD` sequence — `REF` belongs to referral
+> letters; posted|reversed, reason at issue AND reversal,
+> refunded_by/at + reversed_by/at stamps,
+> client_ref for V-8, printed_count for the F-9 voucher).
+> `ChargeService::issueRefund` pays out `paid_total − total`
+> (the credit returns leave behind), capped at that balance —
+> a settled invoice with no credit is unwound via receipt
+> reversal (B9.3), not refund. `reverseRefund` restores the
+> credit with Z-4 second-user (denied audited outside the tx).
+> Both legs roll `paid_total`/status under the invoice lock
+> (V-9); a cancelled invoice keeps its status but still tracks
+> held money. `POST /payments/invoices/{inv}/refund`
+> (B9.7.create) lands on the voucher `GET /refunds/{r}/receipt`
+> (B9.7.view, COPY reprints); `POST /refunds/{r}/reverse` needs
+> B9.7.void. Payments/Show gained the refund card + history.
+>
+> **B9.8 cashier shifts — F-6 is now STRICT:** `cashier_shifts`
+> (`SHF` sequence, `open → closed → approved`); `payments` and
+> `refunds` carry `cashier_shift_id`. `ChargeService::recordPayment`
+> / `issueRefund` reject when the actor holds no open shift —
+> dispensing pay-first counts as cashiering. `closeShift`
+> (cashier-only, denied-audited for others) snapshots derived
+> expected cash (float + posted cash legs − posted cash refunds)
+> vs declared count — a non-zero variance needs a reason —
+> then `approveShift` needs a supervisor (Z-4; `B9.8S` override
+> stamps the audit). Closed shifts are read-only: reversing a
+> bound receipt/voucher is rejected once the till closes.
+> `Shifts/Index` + `Shifts/Show` pages; Payments/Show warns and
+> disables collect/refund without an open shift.
+>
+> **Built:** B10.10 stock take — `stock_takes` + `stock_take_items`,
+> `STK-*` sequence; snapshot expected balances at creation, count →
+> submit stamps per-line variance, approve posts `adjustment`
+> movements through `postLocked` (I-1/I-5/I-7/I-10 inherit).
+> Z-4: counter ≠ approver, denied-audited; `B10.10S` self-approval
+> override. Found stock posts into a find-or-create batch (I-2).
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 

@@ -82,15 +82,28 @@ class DispensingTest extends TestCase
     }
 
     /** The branch's pharmacy store — no facilities link = unrestricted
-     *  (forBranch's "available everywhere" semantics). */
+     *  (forBranch's "available everywhere" semantics). The actor is
+     *  attached to it — I-9 strict denies unassigned users. */
     protected function pharmacyStore(User $user): Store
     {
-        return Store::factory()->create([
+        $store = Store::factory()->create([
             'company_id' => $user->company_id,
             'store_type' => 'pharmacy',
             'active' => true,
             'allow_negative' => false,
         ]);
+        $store->assignedUsers()->syncWithoutDetaching([$user->id]);
+
+        return $store;
+    }
+
+    /** F-6 — dispensing pay-first counts as cashiering: the dispenser
+     *  collecting cash needs an open till (ChargeService rejects
+     *  recordPayment without one). */
+    protected function openShift(User $user): void
+    {
+        TenantContext::set($user->company_id, $user->branch_id);
+        app(\App\Services\CashierShiftService::class)->openShift($user, 0);
     }
 
     protected function stock(User $user, Drug $drug, float $qty, array $over = []): PharmacyBatch
@@ -146,6 +159,12 @@ class DispensingTest extends TestCase
         $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
         $this->stock($user, $drug, 20);
         $rxItem = $this->signedRx($user, $drug, 5);
+        // Priced so the invoice carries a real outstanding total.
+        DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 25,
+            'effective_from' => now()->subDay()->toDateString(),
+            'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+        ]);
 
         $disp = app(DispensingService::class)->dispensePrescription(
             $rxItem->prescription,
@@ -296,7 +315,15 @@ class DispensingTest extends TestCase
             ['witness_id' => $witness->id, 'witness_password' => 'Str0ng!Passw0rd'], $user);
 
         $this->assertSame($witness->id, $disp->witness_id);
-        $row = ControlledDrugRegister::where('drug_id', $drug->id)->firstOrFail();
+
+        // I-10 — the receipt leg is registered too (hook covers all movements).
+        $receiptRow = ControlledDrugRegister::where('drug_id', $drug->id)
+            ->where('type', 'receipt')->firstOrFail();
+        $this->assertSame(10.0, (float) $receiptRow->quantity);
+        $this->assertSame(10.0, (float) $receiptRow->balance_after);
+
+        $row = ControlledDrugRegister::where('drug_id', $drug->id)
+            ->where('type', 'dispense')->firstOrFail();
         $this->assertSame(-2.0, (float) $row->quantity);
         $this->assertSame(8.0, (float) $row->balance_after); // 10 − 2
         $this->assertSame($witness->id, $row->witness_id);
@@ -485,6 +512,7 @@ class DispensingTest extends TestCase
         ]);
 
         Setting::set('pharmacy.dispense_flow', 'pay_first');
+        $this->openShift($user); // F-6 — collecting inside a dispense binds a shift
         $svc = app(DispensingService::class);
 
         // No payment → blocked, nothing posted (I-4 atomic rollback).
@@ -544,5 +572,166 @@ class DispensingTest extends TestCase
         // No permission → 403 + denied audit.
         $noperms = $this->colleague($user);
         $this->actingAs($noperms)->get('/pharmacy')->assertForbidden();
+    }
+
+    /** B8.5↔B9 — a return posts a negative invoice line at the charged
+     *  price so the bill drops with the goods. */
+    public function test_return_posts_credit_line_on_invoice(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $drug, 10);
+        $rxItem = $this->signedRx($user, $drug, 4);
+        DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 50,
+            'effective_from' => now()->subDay()->toDateString(),
+            'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+        ]);
+        $restock = StockReturnReason::create(['code' => 'SEALED', 'name' => 'Unused & sealed', 'restock' => true, 'active' => true]);
+
+        $disp = app(DispensingService::class)->dispensePrescription($rxItem->prescription,
+            [['rx_item_id' => $rxItem->id, 'quantity' => 4]], [], $user);
+        $invoice = $disp->invoice()->first();
+        $this->assertSame(200.0, (float) $invoice->total);
+
+        app(DispensingService::class)->returnFromPatient($disp->items->first(), 1, $restock->id, $user);
+
+        $invoice = $invoice->fresh();
+        $this->assertSame(150.0, (float) $invoice->total);
+        $this->assertSame('unpaid', $invoice->status);
+        $credit = $invoice->items()->where('total', '<', 0)->firstOrFail();
+        $this->assertSame(-50.0, (float) $credit->total);
+        $this->assertSame(-1.0, (float) $credit->quantity);
+    }
+
+    /** Pay-first: a fully unpriced invoice is settled by definition —
+     *  no payment demanded and no token micro-payment can "pay" it. */
+    public function test_pay_first_exempts_zero_total_invoice(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $drug, 10);
+        $rxItem = $this->signedRx($user, $drug, 2); // no price row at all
+        Setting::set('pharmacy.dispense_flow', 'pay_first');
+
+        $disp = app(DispensingService::class)->dispensePrescription($rxItem->prescription,
+            [['rx_item_id' => $rxItem->id, 'quantity' => 2]], [], $user);
+
+        $invoice = $disp->invoice()->first();
+        $this->assertSame(0.0, (float) $invoice->total);
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame(0, $invoice->payments()->count());
+
+        Setting::set('pharmacy.dispense_flow', 'dispense_first');
+    }
+
+    /** I-2 — same batch number means same expiry; a contradicting
+     *  re-receipt is rejected, not merged. */
+    public function test_receipt_rejects_conflicting_expiry_on_existing_batch(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $batch = $this->stock($user, $drug, 10); // expires now()+1y
+        $store = $batch->store;
+        $svc = app(PharmacyStockService::class);
+
+        // Same expiry → merges fine.
+        $svc->receive($store, $drug, [
+            'quantity' => 5, 'batch_no' => 'B1',
+            'expires_at' => now()->addYear()->toDateString(),
+        ], $user);
+        $this->assertSame(15.0, $batch->fresh()->balance());
+
+        // Different expiry → rejected.
+        $this->expectException(ValidationException::class);
+        $svc->receive($store, $drug, [
+            'quantity' => 5, 'batch_no' => 'B1',
+            'expires_at' => now()->addMonths(3)->toDateString(),
+        ], $user);
+    }
+
+    /** Approving a category-specific price must not supersede the
+     *  generic fallback other categories resolve against. */
+    public function test_category_price_approval_keeps_generic_fallback(): void
+    {
+        $user = $this->makeUser();
+        $other = $this->colleague($user);
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        TenantContext::set($user->company_id, $user->branch_id);
+        $category = \App\Models\PatientCategory::create([
+            'company_id' => $user->company_id, 'code' => 'VIPC', 'name' => 'VIP',
+            'payer_type' => 'self', 'active' => true,
+        ]);
+
+        $generic = DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 100,
+            'effective_from' => now()->subDay()->toDateString(), 'status' => 'approved',
+            'approved_by' => $other->id, 'approved_at' => now(),
+        ]);
+        $catPrice = DrugPrice::create([
+            'drug_id' => $drug->id, 'patient_category_id' => $category->id, 'price' => 250,
+            'effective_from' => now()->toDateString(), 'status' => 'pending',
+            'created_by' => $user->id,
+        ]);
+
+        $this->grant($other, ['A8.24' => ['view', 'approve']]);
+        $this->actingAs($other)->post("/pharmacy/prices/{$catPrice->id}/approve")
+            ->assertSessionHas('success');
+
+        // Category row approved; the generic fallback SURVIVES.
+        $this->assertSame('approved', $catPrice->fresh()->status);
+        $this->assertSame('approved', $generic->fresh()->status);
+        $this->assertSame(250.0, (float) DrugPrice::resolve($drug->id, $category->id)->price);
+        $this->assertSame(100.0, (float) DrugPrice::resolve($drug->id, null)->price);
+    }
+
+    /** Z-4 — the approver stamp must be a DIFFERENT user who is also
+     *  active and in the actor's company. */
+    public function test_adjustment_approver_must_be_active_same_company(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $batch = $this->stock($user, $drug, 10);
+        $store = $batch->store;
+        $svc = app(PharmacyStockService::class);
+
+        $reason = StockAdjustmentReason::create([
+            'code' => 'COUNT-SHORT', 'name' => 'Stock take shortage',
+            'requires_approval' => true, 'active' => true,
+        ]);
+        $suspended = $this->colleague($user);
+        $suspended->forceFill(['status' => User::STATUS_SUSPENDED])->save();
+        $foreigner = $this->makeUser(); // other company
+
+        // Suspended colleague can't approve.
+        try {
+            $svc->move($store, $drug, 'adjustment', 1, [
+                'pharmacy_batch_id' => $batch->id,
+                'adjustment_reason_id' => $reason->id, 'approver_id' => $suspended->id,
+            ], $user);
+            $this->fail('Suspended approver must be rejected');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('approver_id', $e->errors());
+        }
+
+        // Cross-company approver can't approve either.
+        try {
+            $svc->move($store, $drug, 'adjustment', 1, [
+                'pharmacy_batch_id' => $batch->id,
+                'adjustment_reason_id' => $reason->id, 'approver_id' => $foreigner->id,
+            ], $user);
+            $this->fail('Cross-company approver must be rejected');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('approver_id', $e->errors());
+        }
+
+        // Active same-company colleague → posts.
+        $approver = $this->colleague($user);
+        $svc->move($store, $drug, 'adjustment', 1, [
+            'pharmacy_batch_id' => $batch->id,
+            'adjustment_reason_id' => $reason->id, 'approver_id' => $approver->id,
+        ], $user);
+        $mov = PharmacyStockMovement::where('drug_id', $drug->id)->where('type', 'adjustment')->firstOrFail();
+        $this->assertSame($approver->id, $mov->approved_by);
     }
 }

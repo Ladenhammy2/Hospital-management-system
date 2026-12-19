@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\AdministrationRoute;
 use App\Models\Drug;
 use App\Models\Frequency;
+use App\Models\PharmacyStockMovement;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
+use App\Models\Store;
 use App\Models\Visit;
 use App\Services\AuditLogger;
 use App\Services\PrescriptionService;
@@ -46,6 +48,19 @@ class PrescriptionController extends Controller
             ->with(['dosageForm:id,name', 'allergens:id,name'])
             ->get(['id', 'name', 'strength', 'dosage_form_id', 'controlled', 'pregnancy_caution']);
 
+        // Stock the picker reports is the BRANCH pharmacy's (the store
+        // a pharmacist would dispense from), not the prescriber's — a
+        // doctor with no store assignment still needs the figure.
+        // One grouped SUM for the whole result set — no N+1.
+        $store = Store::pharmacyForBranch($request->user()->branch_id);
+        $stock = $store
+            ? PharmacyStockMovement::where('store_id', $store->id)
+                ->whereIn('drug_id', $rows->pluck('id'))
+                ->groupBy('drug_id')
+                ->selectRaw('drug_id, SUM(quantity) AS bal')
+                ->pluck('bal', 'drug_id')
+            : collect();
+
         return response()->json($rows->map(fn ($d) => [
             'id' => $d->id,
             'name' => $d->name,
@@ -54,6 +69,7 @@ class PrescriptionController extends Controller
             'controlled' => $d->controlled,
             'pregnancy_caution' => $d->pregnancy_caution,
             'allergens' => $d->allergens->pluck('name')->all(),
+            'stock' => $store ? (float) ($stock[$d->id] ?? 0) : null,
         ])->all());
     }
 

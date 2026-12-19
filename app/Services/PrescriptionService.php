@@ -60,6 +60,24 @@ class PrescriptionService
             ]);
         }
 
+        // Stock gate — can't write a quantity the branch pharmacy
+        // doesn't hold (the dispenser's store, not the prescriber's).
+        // Skipped for unlisted drugs and when no store is configured —
+        // availability is unknowable there, and part-dispensing covers
+        // any residual shortfall at the pharmacy end anyway.
+        if (! empty($data['drug_id'])) {
+            $store = \App\Models\Store::pharmacyForBranch($encounter->branch_id);
+            if ($store) {
+                $available = (float) \App\Models\PharmacyStockMovement::where('store_id', $store->id)
+                    ->where('drug_id', $data['drug_id'])->sum('quantity');
+                if ((float) $data['quantity'] > $available) {
+                    throw ValidationException::withMessages([
+                        'quantity' => "Only {$available} in stock at {$store->name} — reduce the quantity or prescribe an alternative.",
+                    ]);
+                }
+            }
+        }
+
         return DB::transaction(function () use ($rx, $encounter, $actor, $data, $pageKey) {
             $patient = $encounter->visit?->patient;
             $drug = ! empty($data['drug_id']) ? Drug::with('allergens')->find($data['drug_id']) : null;

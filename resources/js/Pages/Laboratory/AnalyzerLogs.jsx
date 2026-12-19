@@ -5,6 +5,7 @@ import {
     ArrowUpFromLine,
     Cable,
     Eye,
+    RefreshCw,
     TriangleAlert,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
@@ -18,6 +19,7 @@ import {
     Dialog, DialogContent, DialogDescription,
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
+import { usePermissions } from '@/src/hooks/use-permissions';
 import { url } from '@/src/lib/url';
 
 
@@ -32,9 +34,13 @@ const STATUS_VARIANT = {
  *  and drills into the raw frame for forensics. Inbound rows still
  *  `received` are unmapped — they want attention. */
 export default function AnalyzerLogs({ messages, filters, analyzerOptions, stats }) {
-    
+    const { can } = usePermissions();
 
     const [viewing, setViewing] = useState(null);
+
+    const reprocess = (id) => router.post(
+        url(`laboratory/analyzer-messages/${id}/reprocess`), {},
+        { preserveScroll: true });
 
     const applyFilter = (key, value) => router.get(
         url('laboratory/analyzer-logs'),
@@ -98,10 +104,17 @@ export default function AnalyzerLogs({ messages, filters, analyzerOptions, stats
             id: 'actions',
             header: '',
             cell: ({ row }) => (
-                <div className="flex justify-end">
+                <div className="flex justify-end gap-1">
                     <Button size="sm" variant="outline" onClick={() => setViewing(row.original)}>
                         <Eye className="h-4 w-4" /> Frame
                     </Button>
+                    {can('B6.10.edit') && row.original.direction === 'inbound'
+                        && ['received', 'error'].includes(row.original.status) && (
+                        <Button size="sm" variant="outline" title="Re-run the mapping pipeline"
+                            onClick={() => reprocess(row.original.id)}>
+                            <RefreshCw className="h-4 w-4" />
+                        </Button>
+                    )}
                 </div>
             ),
         },

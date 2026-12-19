@@ -160,7 +160,16 @@ export default function Queue({ rows, recent, returnReasons, flow, hasStore }) {
                                     {d.mrn && <Badge variant="outline">{d.mrn}</Badge>}
                                     <span className="text-xs text-muted-foreground">
                                         {formatDateTime(d.at)} · {d.pharmacist ?? '—'}
-                                        {d.invoice ? ` · ${d.invoice} (${d.invoice_status})` : ''}
+                                        {d.invoice && can('B9.3.view') ? (
+                                            <>
+                                                {' · '}
+                                                <Link href={url(`payments/invoices/${d.invoice_id}`)}
+                                                    className="underline decoration-dotted">
+                                                    {d.invoice}
+                                                </Link>
+                                                {` (${d.invoice_status})`}
+                                            </>
+                                        ) : d.invoice ? ` · ${d.invoice} (${d.invoice_status})` : ''}
                                     </span>
                                     {can('B8.2.void') && (
                                         <button type="button"

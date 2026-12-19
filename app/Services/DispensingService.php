@@ -43,7 +43,7 @@ class DispensingService
     {
         return Prescription::where('branch_id', $branchId)
             ->whereIn('status', ['signed', 'part_dispensed'])
-            ->with(['encounter.visit.patient:id,mrn,name,surname,phone',
+            ->with(['encounter.visit.patient:id,mrn,first_name,middle_name,last_name,phone',
                 'prescriber:id,name', 'items.drug:id,name,strength,dosage_form_id,controlled'])
             ->orderBy('signed_at')
             ->get();
@@ -79,10 +79,18 @@ class DispensingService
                 throw ValidationException::withMessages(['rx' => "Prescription is {$rx->status} — only signed prescriptions dispense."]);
             }
 
-            $store = Store::pharmacyForBranch($rx->branch_id);
+            // I-9 (strict) — resolve the store the ACTOR is assigned to;
+            // an unassigned pharmacist can't dispense even though the
+            // branch has a store configured.
+            $store = Store::pharmacyForUser($actor);
             if (! $store) {
-                throw ValidationException::withMessages(['store' => 'No active pharmacy store configured for this branch (A2.8).']);
+                throw ValidationException::withMessages(['store' => Store::pharmacyForBranch($actor->branch_id)
+                    ? 'You are not assigned to a pharmacy store (I-9) — ask an administrator to grant access.'
+                    : 'No active pharmacy store configured for this branch (A2.8).']);
             }
+            // V-9 — serialize stock writes per store; without this the
+            // I-3 balance checks in postLocked run on unlocked snapshots.
+            $store = Store::whereKey($store->id)->lockForUpdate()->firstOrFail();
 
             $patient = $rx->encounter?->visit?->patient;
             $linesData = $this->resolveLines($rx, $lines, $store);
@@ -213,6 +221,11 @@ class DispensingService
                 if ($reason->restock) {
                     // Re-shelf into the original pick batches, earliest first.
                     $left = $qty;
+                    $registerCtx = [
+                        'register_item_id' => $item->id,
+                        'register_patient_id' => $disp->patient_id,
+                        'register_prescriber_id' => $disp->prescription?->prescriber_id,
+                    ];
                     foreach ($item->batchPicks()->orderBy('id')->get() as $pick) {
                         if ($left <= 0) break;
                         $take = min($left, (float) $pick->quantity);
@@ -220,7 +233,7 @@ class DispensingService
                             'pharmacy_batch_id' => $pick->pharmacy_batch_id,
                             'return_reason_id' => $reason->id,
                             'source_type' => 'dispensation_item', 'source_id' => $item->id,
-                        ]);
+                        ] + $registerCtx);
                         $left -= $take;
                     }
                 } else {
@@ -228,6 +241,10 @@ class DispensingService
                         'pharmacy_batch_id' => $item->batchPicks()->orderBy('id')->first()?->pharmacy_batch_id,
                         'return_reason_id' => $reason->id,
                         'source_type' => 'dispensation_item', 'source_id' => $item->id,
+                        'register_item_id' => $item->id,
+                        'register_patient_id' => $disp->patient_id,
+                        'register_prescriber_id' => $disp->prescription?->prescriber_id,
+                        'note' => "Returned by patient — {$reason->name}",
                     ]);
                 }
             }
@@ -237,6 +254,11 @@ class DispensingService
                 $item->status = 'returned';
             }
             $item->save();
+
+            // B8.5↔B9 — the goods came back, so the bill drops too: a
+            // credit line at the original charged price (paid invoices
+            // stay 'paid' and over-paid — refund path is B9.7).
+            $this->charges->creditLine($disp, $item, $qty, $reason->name);
 
             AuditLogger::record('update', $item,
                 old: ['returned_qty' => (float) $item->returned_qty - $qty],
@@ -281,6 +303,9 @@ class DispensingService
                         'pharmacy_batch_id' => $pick->pharmacy_batch_id,
                         'note' => "Dispensation {$disp->dispensation_number} cancelled",
                         'source_type' => 'dispensation_item', 'source_id' => $item->id,
+                        'register_item_id' => $item->id,
+                        'register_patient_id' => $disp->patient_id,
+                        'register_prescriber_id' => $disp->prescription?->prescriber_id,
                     ]);
                     $left -= $take;
                 }
@@ -326,7 +351,7 @@ class DispensingService
     public function controlledRegister(Store $store)
     {
         return ControlledDrugRegister::where('store_id', $store->id)
-            ->with(['drug:id,name,strength,dosage_form_id', 'patient:id,mrn,name,surname',
+            ->with(['drug:id,name,strength,dosage_form_id', 'patient:id,mrn,first_name,middle_name,last_name',
                 'prescriber:id,name', 'pharmacist:id,name', 'witness:id,name'])
             ->orderByDesc('id')
             ->limit(1000)
@@ -497,29 +522,18 @@ class DispensingService
                 'quantity' => $pick['quantity'],
                 'expires_at' => $pick['batch']->expires_at,
             ]);
-            $movement = $this->stock->postLocked($store, $drug, 'dispense', $pick['quantity'], $actor, [
+            // I-10 register row is written inside postLocked — pass the
+            // dispense context through so it carries patient/prescriber/
+            // witness linkage.
+            $this->stock->postLocked($store, $drug, 'dispense', $pick['quantity'], $actor, [
                 'batch' => $pick['batch'],
                 'source_type' => 'dispensation_item',
                 'source_id' => $item->id,
+                'register_item_id' => $item->id,
+                'register_patient_id' => $disp->patient_id,
+                'register_prescriber_id' => $rx?->prescriber_id,
+                'register_witness_id' => $witness?->id,
             ]);
-
-            if ($drug->controlled) { // I-10 register row, running balance.
-                $balanceAfter = (float) \App\Models\PharmacyStockMovement::where('pharmacy_batch_id', $pick['batch']->id)->sum('quantity');
-                ControlledDrugRegister::create([
-                    'store_id' => $store->id,
-                    'drug_id' => $drug->id,
-                    'pharmacy_batch_id' => $pick['batch']->id,
-                    'dispensation_item_id' => $item->id,
-                    'pharmacy_stock_movement_id' => $movement->id,
-                    'patient_id' => $disp->patient_id,
-                    'prescriber_id' => $rx?->prescriber_id,
-                    'pharmacist_id' => $actor->id,
-                    'witness_id' => $witness?->id,
-                    'type' => 'dispense',
-                    'quantity' => -$pick['quantity'],
-                    'balance_after' => $balanceAfter,
-                ]);
-            }
         }
 
         if ($line['substitution_reason'] ?? null) { // B8.4 — old→new audited.
@@ -552,6 +566,16 @@ class DispensingService
         $pay = $opts['payment'] ?? null;
         $invoice = $disp->invoice()->first();
         if (! $invoice) {
+            return;
+        }
+
+        // Nothing chargeable (all lines price_unresolved) — a zero-total
+        // invoice is settled by definition: exempt from pay-first so it
+        // can neither deadlock nor be 'paid' by a token micro-payment.
+        if ((float) $invoice->total <= 0) {
+            if ($invoice->status === 'unpaid') {
+                $invoice->forceFill(['status' => 'paid'])->save();
+            }
             return;
         }
 

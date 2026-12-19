@@ -43,6 +43,8 @@ class RadiologyWorklistController extends Controller
                 'diagnosis:id,diagnosis_code_id,other_diagnosis',
                 'diagnosis.code:id,code,name',
                 'scheduledBy:id,name', 'performedBy:id,name',
+                'room:id,name,imaging_modality_id',
+                'contrastChecklist',
                 'reports' => fn ($q) => $q->orderByDesc('version')
                     ->with('reportedBy:id,name'),
             ])
@@ -87,6 +89,17 @@ class RadiologyWorklistController extends Controller
                 'waited_min' => max(0, (int) $o?->ordered_at?->diffInMinutes(now())),
                 'scheduled_for' => $i->scheduled_for?->format('d/m H:i'),
                 'scheduled_by' => $i->scheduledBy?->name,
+                'room' => $i->room?->name,
+                'room_id' => $i->imaging_room_id,
+                'checklist' => $i->test?->uses_contrast ? [
+                    'allergy' => (bool) $i->contrastChecklist?->allergy_checked,
+                    'renal' => (bool) $i->contrastChecklist?->renal_function_checked,
+                    'consent' => (bool) $i->contrastChecklist?->consent_obtained,
+                    'complete' => (bool) $i->contrastChecklist?->isComplete(),
+                    'notes' => $i->contrastChecklist?->notes,
+                ] : null,
+                'pacs_url' => $i->pacs_url,
+                'pacs_study_uid' => $i->pacs_study_uid,
                 'performed_by' => $i->performedBy?->name,
                 'performed_at' => $i->performed_at?->format('d/m H:i'),
                 'perform_note' => $i->perform_note,
@@ -125,6 +138,16 @@ class RadiologyWorklistController extends Controller
             'modalityOptions' => \App\Models\ImagingModality::query()
                 ->where('active', true)->orderBy('display_order')->orderBy('name')
                 ->get(['id', 'name']),
+            // Phase-2 — the bookable rooms feed the schedule dialog.
+            'roomOptions' => \App\Models\ImagingRoom::forBranch($request->user()->branch_id)
+                ->where('active', true)->with('modality:id,name')
+                ->orderBy('display_order')->orderBy('name')
+                ->get(['id', 'name', 'imaging_modality_id'])
+                ->map(fn ($r) => [
+                    'id' => $r->id, 'name' => $r->name,
+                    'modality_id' => $r->imaging_modality_id,
+                    'modality' => $r->modality?->name,
+                ]),
         ]);
     }
 }

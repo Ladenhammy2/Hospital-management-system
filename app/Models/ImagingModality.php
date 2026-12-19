@@ -47,6 +47,13 @@ class ImagingModality extends Model
         );
     }
 
+    /** S-9 phase-2 — desk users scoped to this modality (same shape
+     *  as I-9's store_user). */
+    public function assignedUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'imaging_modality_user')->withTimestamps();
+    }
+
     public function imagingTests(): HasMany
     {
         return $this->hasMany(ImagingTest::class);

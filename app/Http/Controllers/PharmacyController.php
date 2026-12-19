@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DepartmentIndentItem;
 use App\Models\Dispensation;
 use App\Models\DispensationItem;
 use App\Models\Drug;
+use App\Models\GrnItem;
 use App\Models\Patient;
 use App\Models\PharmacyBatch;
 use App\Models\PharmacyStockMovement;
@@ -12,6 +14,7 @@ use App\Models\Prescription;
 use App\Models\Setting;
 use App\Models\StockAdjustmentReason;
 use App\Models\StockReturnReason;
+use App\Models\StockTransferLeg;
 use App\Models\Store;
 use App\Models\Supplier;
 use App\Models\User;
@@ -34,10 +37,15 @@ use Inertia\Response;
  *  (K-4) so UI, API and jobs share the same rules. */
 class PharmacyController extends Controller
 {
-    /** The branch's single pharmacy store — resolved server-side only. */
+    /** The pharmacy store the ACTOR is assigned to (I-9 strict) —
+     *  403 when a store exists but the user isn't assigned, 409 when
+     *  the branch has none at all. Resolved server-side only. */
     protected function store(Request $request): Store
     {
-        $store = Store::pharmacyForBranch($request->user()->branch_id);
+        $user = $request->user();
+        $store = Store::pharmacyForUser($user);
+        abort_if(! $store && Store::pharmacyForBranch($user->branch_id), 403,
+            'You are not assigned to a pharmacy store (I-9) — ask an administrator to grant access.');
         abort_unless($store, 409, 'No active pharmacy store configured for this branch (A2.8).');
 
         return $store;
@@ -50,8 +58,7 @@ class PharmacyController extends Controller
         $user = $request->user();
         $rows = $svc->queue($user->branch_id)->map(fn (Prescription $rx) => [
             'id' => $rx->id,
-            'patient' => $rx->encounter?->visit?->patient
-                ? trim(($rx->encounter->visit->patient->name ?? '').' '.($rx->encounter->visit->patient->surname ?? '')) : '—',
+            'patient' => $rx->encounter?->visit?->patient?->fullName() ?? '—',
             'mrn' => $rx->encounter?->visit?->patient?->mrn,
             'prescriber' => $rx->prescriber?->name,
             'signed_at' => $rx->signed_at?->toDateTimeString(),
@@ -70,18 +77,18 @@ class PharmacyController extends Controller
         // B8.5 — recent completed dispensations this branch can return against.
         $recent = Dispensation::where('branch_id', $user->branch_id)
             ->where('status', 'completed')
-            ->with(['patient:id,mrn,name,surname', 'items.drug:id,name,strength,dosage_form_id',
+            ->with(['patient:id,mrn,first_name,middle_name,last_name', 'items.drug:id,name,strength,dosage_form_id',
                 'items.drug.dosageForm:id,name', 'pharmacist:id,name', 'invoice:id,source_id,source_type,invoice_number,status,total'])
             ->orderByDesc('id')->limit(50)->get()
             ->map(fn (Dispensation $d) => [
                 'id' => $d->id,
                 'number' => $d->dispensation_number,
-                'patient' => $d->patient ? trim($d->patient->name.' '.$d->patient->surname)
-                    : ($d->buyer_name ?? '—'),
+                'patient' => $d->patient?->fullName() ?? ($d->buyer_name ?? '—'),
                 'mrn' => $d->patient?->mrn,
                 'pharmacist' => $d->pharmacist?->name,
                 'at' => $d->created_at?->toDateTimeString(),
                 'invoice' => $d->invoice->first()?->invoice_number,
+                'invoice_id' => $d->invoice->first()?->id,
                 'invoice_status' => $d->invoice->first()?->status,
                 'items' => $d->items->map(fn ($i) => [
                     'id' => $i->id,
@@ -98,7 +105,7 @@ class PharmacyController extends Controller
             'returnReasons' => StockReturnReason::forBranch($user->branch_id)
                 ->where('active', true)->orderBy('name')->get(['id', 'name', 'restock']),
             'flow' => Setting::get('pharmacy.dispense_flow', 'dispense_first'),
-            'hasStore' => Store::pharmacyForBranch($user->branch_id) !== null,
+            'hasStore' => Store::pharmacyForUser($user) !== null,
         ]);
     }
 
@@ -108,7 +115,7 @@ class PharmacyController extends Controller
     {
         $rx = Prescription::where('branch_id', $request->user()->branch_id)
             ->whereIn('status', ['signed', 'part_dispensed'])
-            ->with(['encounter.visit.patient:id,mrn,name,surname,phone,patient_category_id,sex,date_of_birth',
+            ->with(['encounter.visit.patient:id,mrn,first_name,middle_name,last_name,phone,patient_category_id,gender_id,dob',
                 'prescriber:id,name', 'items.drug.dosageForm:id,name', 'items.frequency:id,name'])
             ->findOrFail($rxId);
 
@@ -148,8 +155,7 @@ class PharmacyController extends Controller
                 'status' => $rx->status,
                 'signed_at' => $rx->signed_at?->toDateTimeString(),
                 'prescriber' => $rx->prescriber?->name,
-                'patient' => $rx->encounter?->visit?->patient
-                    ? trim(($rx->encounter->visit->patient->name ?? '').' '.($rx->encounter->visit->patient->surname ?? '')) : '—',
+                'patient' => $rx->encounter?->visit?->patient?->fullName() ?? '—',
                 'mrn' => $rx->encounter?->visit?->patient?->mrn,
             ],
             'items' => $items,
@@ -225,20 +231,21 @@ class PharmacyController extends Controller
         }
 
         $rows = Patient::where('branch_id', $request->user()->branch_id)
-            ->where(fn ($w) => $w->where('name', 'like', "%{$q}%")
-                ->orWhere('surname', 'like', "%{$q}%")
+            ->where(fn ($w) => $w->where('first_name', 'like', "%{$q}%")
+                ->orWhere('middle_name', 'like', "%{$q}%")
+                ->orWhere('last_name', 'like', "%{$q}%")
                 ->orWhere('mrn', 'like', "%{$q}%")
                 ->orWhere('phone', 'like', "%{$q}%"))
-            ->orderBy('name')->limit(10)
-            ->get(['id', 'mrn', 'name', 'surname', 'phone', 'date_of_birth'])
+            ->orderBy('first_name')->limit(10)
+            ->get(['id', 'mrn', 'first_name', 'middle_name', 'last_name', 'phone', 'dob'])
             ->map(fn (Patient $p) => [
                 'id' => $p->id,
-                'first_name' => $p->name,
-                'last_name' => $p->surname,
-                'name' => trim("{$p->name} {$p->surname}"),
+                'first_name' => $p->first_name,
+                'last_name' => $p->last_name,
+                'name' => $p->fullName(),
                 'mrn' => $p->mrn,
                 'phone' => $p->phone,
-                'date_of_birth' => $p->date_of_birth?->toDateString(),
+                'date_of_birth' => $p->dob?->toDateString(),
             ]);
 
         return response()->json(['rows' => $rows]);
@@ -333,12 +340,20 @@ class PharmacyController extends Controller
                 ];
             })->filter(fn ($d) => $d['balance'] > 0 || $d['batches']->isNotEmpty())->values();
 
-        $movements = PharmacyStockMovement::where('store_id', $store->id)
+        $movementRows = PharmacyStockMovement::where('store_id', $store->id)
             ->with(['drug:id,name,strength,dosage_form_id', 'drug.dosageForm:id,name',
                 'batch:id,batch_no', 'createdBy:id,name',
                 'adjustmentReason:id,name', 'returnReason:id,name'])
-            ->orderByDesc('id')->limit(150)->get()
-            ->map(fn (PharmacyStockMovement $m) => [
+            ->orderByDesc('id')->limit(150)->get();
+
+        // Provenance (I-7): shared resolver — grn_item → PO, transfer
+        // legs → TRN, indent items → IND, dispense legs → dispensation.
+        $sources = $svc->sourceMap($movementRows);
+
+        $movements = $movementRows->map(function (PharmacyStockMovement $m) use ($sources) {
+            $source = $sources[$m->id] ?? null;
+
+            return [
                 'id' => $m->id,
                 'at' => $m->created_at?->format('d/m/Y H:i'),
                 'drug' => $m->drug?->label(),
@@ -346,8 +361,10 @@ class PharmacyController extends Controller
                 'quantity' => (float) $m->quantity,
                 'batch' => $m->batch?->batch_no,
                 'reason' => $m->adjustmentReason?->name ?? $m->returnReason?->name ?? $m->note,
+                'source' => $source,
                 'by' => $m->createdBy?->name,
-            ]);
+            ];
+        });
 
         return Inertia::render('Pharmacy/Stock', [
             'store' => ['id' => $store->id, 'name' => $store->name],
@@ -509,7 +526,7 @@ class PharmacyController extends Controller
                 'type' => $r->type,
                 'quantity' => (float) $r->quantity,
                 'balance_after' => (float) $r->balance_after,
-                'patient' => $r->patient ? trim($r->patient->name.' '.$r->patient->surname) : '—',
+                'patient' => $r->patient?->fullName() ?? '—',
                 'mrn' => $r->patient?->mrn,
                 'prescriber' => $r->prescriber?->name,
                 'pharmacist' => $r->pharmacist?->name,
@@ -534,7 +551,7 @@ class PharmacyController extends Controller
                     $r->created_at?->toDateTimeString(),
                     $r->drug?->label(), $r->batch?->batch_no, $r->type,
                     (float) $r->quantity, (float) $r->balance_after,
-                    $r->patient ? trim($r->patient->name.' '.$r->patient->surname) : '',
+                    $r->patient?->fullName() ?? '',
                     $r->patient?->mrn, $r->prescriber?->name,
                     $r->pharmacist?->name, $r->witness?->name, $r->note,
                 ]);

@@ -260,6 +260,12 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
         itemForm.setData((f) => ({ ...f, drug_id: '', other_drug: '' }));
     };
     const addItem = () => {
+        // Pre-flight stock check — the service re-checks server-side (Z-2).
+        const qty = parseFloat(itemForm.data.quantity);
+        if (drugSelected?.stock != null && Number.isFinite(qty) && qty > drugSelected.stock) {
+            itemForm.setError('quantity', `Only ${drugSelected.stock} in stock — reduce the quantity or pick an alternative.`);
+            return;
+        }
         itemForm.post(url(`visits/${visit.id}/consult/prescriptions/items`), {
             preserveScroll: true,
             onSuccess: () => { setDrugSelected(null); setDrugQuery(''); itemForm.reset(); },
@@ -1259,6 +1265,11 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 <Badge variant="secondary" className="gap-1">
                                                     {drugSelected.label ?? drugSelected.name}
                                                 </Badge>
+                                                {drugSelected.stock != null && (
+                                                    <Badge variant={drugSelected.stock > 0 ? 'outline' : 'destructive'} className="text-[10px]">
+                                                        {drugSelected.stock} in stock
+                                                    </Badge>
+                                                )}
                                                 {drugSelected.controlled && <Badge variant="destructive" className="text-[10px]">controlled</Badge>}
                                                 <button type="button" onClick={clearDrug}
                                                     className="text-muted-foreground hover:text-foreground">
@@ -1281,6 +1292,11 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                     <button type="button" onClick={() => pickDrug(d)}
                                                                         className="w-full px-3 py-1.5 text-left text-sm hover:bg-accent">
                                                                         {d.label}
+                                                                        {d.stock != null && (
+                                                                            <span className={cn('ml-2 text-xs', d.stock > 0 ? 'text-muted-foreground' : 'font-medium text-red-600')}>
+                                                                                · {d.stock} in stock
+                                                                            </span>
+                                                                        )}
                                                                         {d.controlled && <span className="ml-1 text-red-600">⊘</span>}
                                                                         {conflicts.length > 0 && (
                                                                             <span className="ml-1 font-medium text-red-600">

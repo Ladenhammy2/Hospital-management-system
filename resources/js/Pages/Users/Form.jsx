@@ -35,7 +35,7 @@ function CheckboxGrid({ options, values, onToggle, disabledIds = [] }) {
 }
 
 /** A1.1 — create/edit a login account (shared form, `user` null = create). */
-export default function Form({ user, roleOptions, branchOptions, departmentOptions }) {
+export default function Form({ user, roleOptions, branchOptions, departmentOptions, storeOptions = [], modalityOptions = [] }) {
     const editing = Boolean(user);
     const form = useForm({
         name: user?.name ?? '',
@@ -49,6 +49,8 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
         branch_id: user?.branch_id ?? '',
         facility_ids: user?.facility_ids ?? [],
         department_ids: user?.department_ids ?? [],
+        store_ids: user?.store_ids ?? [],
+        imaging_modality_ids: user?.imaging_modality_ids ?? [],
         status: user?.status ?? 'active',
         valid_from: user?.valid_from ?? '',
         valid_to: user?.valid_to ?? '',
@@ -213,6 +215,36 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                                 values={form.data.department_ids}
                                 onToggle={(id) => toggle('department_ids', id)}
                             />
+                        </FormField>
+                        <FormField
+                            label="Store access (I-9)"
+                            error={form.errors.store_ids}
+                            hint="Stock/dispense actions are allowed ONLY on assigned stores — an empty list means no stock access at all (strict)."
+                        >
+                            {storeOptions.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">No stores configured — create them under Masters → Stores / Locations.</p>
+                            ) : (
+                                <CheckboxGrid
+                                    options={storeOptions}
+                                    values={form.data.store_ids}
+                                    onToggle={(id) => toggle('store_ids', id)}
+                                />
+                            )}
+                        </FormField>
+                        <FormField
+                            label="Modality access (S-9)"
+                            error={form.errors.imaging_modality_ids}
+                            hint="Radiology desk actions (book/drop/perform) are allowed ONLY on assigned modalities once scoping is configured — record-wide roles are exempt."
+                        >
+                            {modalityOptions.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">No modalities configured — create them under Masters → Imaging Modalities.</p>
+                            ) : (
+                                <CheckboxGrid
+                                    options={modalityOptions}
+                                    values={form.data.imaging_modality_ids}
+                                    onToggle={(id) => toggle('imaging_modality_ids', id)}
+                                />
+                            )}
                         </FormField>
                     </div>
                 </Section>

@@ -38,6 +38,7 @@ class LabAnalyzerService
             'payload' => isset($msg['payload']) ? (string) $msg['payload'] : null,
             'error_detail' => isset($msg['error_detail']) ? mb_substr((string) $msg['error_detail'], 0, 500) : null,
             'lab_result_id' => $msg['lab_result_id'] ?? null,
+            'integration_key_id' => $msg['integration_key_id'] ?? null,
             'occurred_at' => $msg['occurred_at'] ?? now(),
             'processed_at' => $msg['processed_at'] ?? null,
         ]));

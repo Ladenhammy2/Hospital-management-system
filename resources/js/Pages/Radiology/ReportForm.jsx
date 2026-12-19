@@ -8,6 +8,7 @@ import {
     FileEdit,
     History,
     Image as ImageIcon,
+    Link2,
     Printer,
     Send,
     Signature,
@@ -56,6 +57,8 @@ export default function ReportForm({ item, report, versions, templates }) {
     const [amendReason, setAmendReason] = useState('');
     const [imageFile, setImageFile] = useState(null);
     const [uploading, setUploading] = useState(false);
+    const [pacsUid, setPacsUid] = useState(item.pacs_study_uid ?? '');
+    const [pacsUrl, setPacsUrl] = useState(item.pacs_url ?? '');
 
     const isDraftEditable = (!report || report.status === 'draft')
         && (!report || report.reported_by === me)
@@ -104,6 +107,10 @@ export default function ReportForm({ item, report, versions, templates }) {
     };
     const removeImage = (id) => router.delete(
         url(`radiology/images/${id}`), { preserveScroll: true });
+    const linkPacs = () => router.post(
+        url(`radiology/items/${item.id}/pacs-link`),
+        { study_uid: pacsUid, pacs_url: pacsUrl || null },
+        { preserveScroll: true });
 
     const textarea = 'w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm';
 
@@ -377,6 +384,40 @@ export default function ReportForm({ item, report, versions, templates }) {
                             )}
                         </Section>
                     )}
+
+                    {/* Phase-2 — the PACS study link (pushed by a `pacs`-scope
+                        integration key, or linked by hand here). */}
+                    <Section title="PACS study" icon={Link2}>
+                        {item.pacs_study_uid ? (
+                            <div className="space-y-1 text-xs">
+                                <div className="break-all font-mono">{item.pacs_study_uid}</div>
+                                {item.pacs_url && (
+                                    <a href={item.pacs_url} target="_blank" rel="noreferrer"
+                                        className="inline-flex items-center gap-1 text-teal-700 hover:underline">
+                                        Open in viewer <Download className="h-3 w-3" />
+                                    </a>
+                                )}
+                            </div>
+                        ) : (
+                            <p className="text-xs text-muted-foreground">
+                                No PACS study linked — a `pacs`-scope integration can push one,
+                                or link it manually.
+                            </p>
+                        )}
+                        {can('B7.4.edit') && (
+                            <div className="mt-3 space-y-2 border-t pt-3">
+                                <input value={pacsUid} onChange={(e) => setPacsUid(e.target.value)}
+                                    placeholder="Study Instance UID" maxLength={128}
+                                    className="h-9 w-full rounded-md border border-input bg-white px-3 font-mono text-xs shadow-sm" />
+                                <input value={pacsUrl} onChange={(e) => setPacsUrl(e.target.value)}
+                                    placeholder="Viewer URL (optional)" maxLength={500}
+                                    className="h-9 w-full rounded-md border border-input bg-white px-3 text-xs shadow-sm" />
+                                <Button size="sm" variant="outline" disabled={pacsUid.trim() === ''} onClick={linkPacs}>
+                                    <Link2 className="h-3.5 w-3.5" /> {item.pacs_study_uid ? 'Relink' : 'Link'}
+                                </Button>
+                            </div>
+                        )}
+                    </Section>
                 </div>
             </div>
 

@@ -55,6 +55,11 @@ class Invoice extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class);
+    }
+
     public function balanceDue(): float
     {
         return (float) $this->total - (float) $this->paid_total;

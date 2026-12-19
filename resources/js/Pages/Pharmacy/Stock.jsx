@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Boxes, PackagePlus, Repeat, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -129,6 +129,7 @@ export default function Stock({ store, drugs, movements, drugOptions, supplierOp
             cell: ({ getValue }) => (
                 <Badge variant={{
                     receipt: 'success', dispense: 'warning', issue: 'warning', return_in: 'success',
+                    transfer_in: 'info', transfer_out: 'secondary',
                     return_writeoff: 'destructive', expiry_writeoff: 'destructive', adjustment: 'outline',
                 }[getValue()] ?? 'outline'}>
                     {getValue().replace('_', ' ').toUpperCase()}
@@ -146,6 +147,17 @@ export default function Stock({ store, drugs, movements, drugOptions, supplierOp
         },
         { accessorKey: 'batch', header: 'Batch', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() ?? '—'}</span> },
         { accessorKey: 'reason', header: 'Reason', cell: ({ getValue }) => <span className="block max-w-[240px] truncate text-xs text-muted-foreground">{getValue() ?? '—'}</span> },
+        {
+            accessorKey: 'source',
+            header: 'Source',
+            cell: ({ getValue }) => {
+                const s = getValue();
+                if (!s) return <span className="text-xs text-muted-foreground">—</span>;
+                return s.url
+                    ? <Link href={url(s.url)} className="font-mono text-xs text-blue-700 hover:underline">{s.label}</Link>
+                    : <span className="font-mono text-xs text-muted-foreground">{s.label}</span>;
+            },
+        },
         { accessorKey: 'by', header: 'By', cell: ({ getValue }) => <span className="text-xs">{getValue()}</span> },
     ];
 

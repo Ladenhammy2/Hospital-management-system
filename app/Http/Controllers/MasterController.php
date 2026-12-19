@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Services\AuditLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -87,9 +88,11 @@ abstract class MasterController extends Controller
 
     public function index(): Response
     {
-        $rows = $this->modelClass()::withTrashed()
-            ->with($this->indexRelations())
-            ->withCount($this->indexCounts())
+        $rows = $this->indexQuery(
+            $this->modelClass()::withTrashed()
+                ->with($this->indexRelations())
+                ->withCount($this->indexCounts())
+        )
             ->orderBy('display_order')
             ->orderBy('name')
             ->get()
@@ -393,6 +396,13 @@ abstract class MasterController extends Controller
     }
 
     /** Relations eager-loaded for the listing (facilities + extras). */
+    /** Hook for masters to extend the index query (selectSub, joins)
+     *  — e.g. a derived column the columns meta then renders. */
+    protected function indexQuery(Builder $query): Builder
+    {
+        return $query;
+    }
+
     protected function indexRelations(): array
     {
         return ['facilities:id,name'];

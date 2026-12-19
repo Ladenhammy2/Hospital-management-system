@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\IntegrationKey;
+use App\Services\LabAnalyzerMappingService;
 use App\Services\LabAnalyzerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  *  sanitises and truncates every field. */
 class LabAnalyzerIngestController extends Controller
 {
-    public function store(Request $request, LabAnalyzerService $service): JsonResponse
+    public function store(Request $request, LabAnalyzerService $service, LabAnalyzerMappingService $mapper): JsonResponse
     {
         $data = $request->validate([
             'direction' => ['required', 'in:inbound,outbound'],
@@ -32,7 +33,10 @@ class LabAnalyzerIngestController extends Controller
         $key = $request->attributes->get('integration_key');
 
         try {
-            $message = $service->log($data + ['analyzer_name' => $key->name]);
+            $message = $service->log($data + [
+                'analyzer_name' => $key->name,
+                'integration_key_id' => $key->id,
+            ]);
         } catch (ValidationException $e) {
             return response()->json([
                 'message' => 'The frame was rejected.',
@@ -41,9 +45,16 @@ class LabAnalyzerIngestController extends Controller
             ], 422);
         }
 
+        // Inbound frames go through the mapping pipeline right away —
+        // the analyzer gets the outcome (mapped | error) in-band.
+        if ($message->direction === 'inbound') {
+            $message = $mapper->mapInbound($message, $key);
+        }
+
         return response()->json([
             'id' => $message->id,
             'status' => $message->status,
+            'result_id' => $message->lab_result_id,
             'correlation_id' => (string) Str::uuid(),
         ], 201);
     }

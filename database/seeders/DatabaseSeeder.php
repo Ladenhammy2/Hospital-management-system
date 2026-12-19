@@ -49,5 +49,6 @@ class DatabaseSeeder extends Seeder
         $this->call(ClinicSeeder::class);
         $this->call(CostCenterSeeder::class);
         $this->call(PharmacyReasonsSeeder::class);
+        $this->call(PharmacyStoreSeeder::class);
     }
 }

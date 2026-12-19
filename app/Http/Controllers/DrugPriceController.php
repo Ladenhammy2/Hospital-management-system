@@ -15,9 +15,11 @@ use Inertia\Response;
 
 /** A8.24 — effective-dated drug prices (M-2). Every new row lands as
  *  `pending`; a *different* user must approve it (M-6/Z-4) before it
- *  becomes chargeable. Approving supersedes any older approved row for
- *  the same drug+category so resolution is deterministic. History is
- *  kept — old rows are superseded/soft-deleted, never edited (D-7). */
+ *  becomes chargeable — unless the role holds the A8.24S self-approval
+ *  override (same pattern as B6.6S/B7.3S). Approving supersedes any
+ *  older approved row for the same drug+category so resolution is
+ *  deterministic. History is kept — old rows are superseded/soft-deleted,
+ *  never edited (D-7). */
 class DrugPriceController extends Controller
 {
     protected string $module = 'pharmacy';
@@ -79,7 +81,8 @@ class DrugPriceController extends Controller
         return back()->with('success', 'Price saved as pending — a second user must approve it before it is chargeable.');
     }
 
-    /** M-6/Z-4: approver MUST differ from the row creator. */
+    /** M-6/Z-4: approver MUST differ from the row creator, unless the
+     *  role holds the A8.24S self-approval override. */
     public function approve(Request $request, int $id): RedirectResponse
     {
         $price = DrugPrice::findOrFail($id);
@@ -88,19 +91,24 @@ class DrugPriceController extends Controller
         if (!$price->isPending()) {
             return back()->with('error', 'Only a pending price row can be approved.');
         }
-        if ($price->created_by === $user->id) {
+        if ($price->created_by === $user->id && ! $user->hasPermission('A8.24S', 'approve')) {
             AuditLogger::record('denied', $price, module: $this->module, pageKey: 'A8.24',
                 reason: 'Self-approval of a safety-critical price attempt blocked (Z-4)');
             return back()->with('error', 'Separation of duty: you created this row — a different user must approve it.');
         }
+        $selfApproved = $price->created_by === $user->id;
 
         DB::transaction(function () use ($price, $user) {
             $price->lockForUpdate();
-            // Newer approved row for the same drug+category becomes the winner.
+            // Newer approved row for the same drug+category becomes the
+            // winner — but only within THIS row's scope: a category
+            // approval must not supersede the generic fallback other
+            // categories still resolve against.
             DrugPrice::where('drug_id', $price->drug_id)
                 ->where('status', 'approved')
-                ->where(fn ($q) => $q->where('patient_category_id', $price->patient_category_id)
-                    ->orWhereNull('patient_category_id'))
+                ->when($price->patient_category_id,
+                    fn ($q) => $q->where('patient_category_id', $price->patient_category_id),
+                    fn ($q) => $q->whereNull('patient_category_id'))
                 ->where('effective_from', '<=', $price->effective_from)
                 ->update(['status' => 'superseded', 'updated_by' => $user->id]);
 
@@ -112,7 +120,8 @@ class DrugPriceController extends Controller
         });
 
         AuditLogger::record('approve', $price, new: ['status' => 'approved', 'approved_by' => $user->id],
-            module: $this->module, pageKey: 'A8.24', reason: 'Drug price approved (Z-4 two-person rule)');
+            module: $this->module, pageKey: 'A8.24',
+            reason: 'Drug price approved'.($selfApproved ? ' (self — A8.24S override)' : ' (Z-4 two-person rule)'));
 
         return back()->with('success', 'Price approved — it now resolves for dispensing charges.');
     }

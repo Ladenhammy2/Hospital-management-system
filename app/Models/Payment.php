@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Auth;
 /** B9.3 seed — a posted payment against an invoice. Exists already so
  *  pay-first dispensing can gate on invoice.status='paid'. Reversal is
  *  a status change with a mandatory reason, never a delete (D-7/U-2). */
-#[Fillable(['invoice_id', 'receipt_number', 'amount', 'method', 'received_by', 'received_at'])]
+#[Fillable(['invoice_id', 'cashier_shift_id', 'receipt_number', 'amount', 'method', 'reference', 'client_ref', 'printed_count', 'status', 'reversed_reason', 'received_by', 'received_at'])]
 class Payment extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory;
@@ -21,11 +21,15 @@ class Payment extends Model
     public const STATUSES = ['posted', 'reversed'];
     public const METHODS = ['cash', 'mobile', 'card', 'bank'];
 
+    /** Methods that must carry an external transaction reference. */
+    public const REFERENCE_REQUIRED = ['mobile', 'card', 'bank'];
+
     protected function casts(): array
     {
         return [
             'amount' => 'decimal:2',
             'received_at' => 'datetime',
+            'printed_count' => 'integer',
         ];
     }
 
@@ -38,6 +42,11 @@ class Payment extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(CashierShift::class, 'cashier_shift_id');
     }
 
     public function receivedBy(): BelongsTo
