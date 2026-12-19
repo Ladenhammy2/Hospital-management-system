@@ -93,12 +93,17 @@ class UserController extends Controller
         $user->assignedStores()->sync($data['store_ids'] ?? []); // I-9
         $user->assignedModalities()->sync($data['imaging_modality_ids'] ?? []); // S-9 radiology
 
+        // Administrators hold every assignable target by default.
+        \App\Support\AdminAccess::grantAll($user);
+
         PasswordHistory::create(['user_id' => $user->id, 'password' => $user->password]);
 
         AuditLogger::record('create', $user, new: $user->only([
             'name', 'username', 'email', 'status', 'primary_role_id', 'branch_id',
-        ]) + ['store_ids' => $data['store_ids'] ?? [],
-            'imaging_modality_ids' => $data['imaging_modality_ids'] ?? []],
+        ]) + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
+            'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
+            'store_ids' => $user->assignedStores()->pluck('stores.id')->all(),
+            'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()],
             module: 'security', pageKey: 'A1.1');
 
         return redirect()->route('users.index')->with('success', "User {$user->name} created.");
@@ -144,7 +149,9 @@ class UserController extends Controller
         }
 
         $old = $user->only(['name', 'username', 'email', 'phone', 'status', 'primary_role_id', 'branch_id'])
-            + ['store_ids' => $user->assignedStores()->pluck('stores.id')->all(), // I-9 / Z-6
+            + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
+                'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
+                'store_ids' => $user->assignedStores()->pluck('stores.id')->all(), // I-9 / Z-6
                 'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()];
 
         $user->fill([
@@ -182,9 +189,16 @@ class UserController extends Controller
         $user->assignedStores()->sync($data['store_ids'] ?? []); // I-9
         $user->assignedModalities()->sync($data['imaging_modality_ids'] ?? []); // S-9 radiology
 
+        // Administrators hold every assignable target by default —
+        // re-grants keep admin membership complete even if the form
+        // unticked rows.
+        \App\Support\AdminAccess::grantAll($user);
+
         AuditLogger::record('update', $user, old: $old,
-            new: $user->only(array_keys(array_diff_key($old, ['store_ids' => 1, 'imaging_modality_ids' => 1])))
-                + ['store_ids' => $user->assignedStores()->pluck('stores.id')->all(),
+            new: $user->only(array_keys(array_diff_key($old, ['facility_ids' => 1, 'department_ids' => 1, 'store_ids' => 1, 'imaging_modality_ids' => 1])))
+                + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
+                    'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
+                    'store_ids' => $user->assignedStores()->pluck('stores.id')->all(),
                     'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()],
             module: 'security', pageKey: 'A1.1');
 

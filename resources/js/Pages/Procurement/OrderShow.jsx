@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import {
-    ArrowLeft, CheckCircle2, Lock, Mail, PackageCheck, Printer, Send, ShoppingCart, XCircle,
+    ArrowLeft, CheckCircle2, Lock, Mail, PackageCheck, Pencil, Printer, Send, ShoppingCart, XCircle,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -168,6 +168,13 @@ export default function OrderShow({ order, items, grns }) {
                 <div className="space-y-4">
                     <Section title="Actions">
                         <div className="space-y-2">
+                            {['draft', 'pending_approval'].includes(order.status) && can('B10.2.edit') && (
+                                <Button className="w-full" variant="outline" asChild>
+                                    <Link href={url(`procurement/orders/${order.id}/edit`)}>
+                                        <Pencil className="h-4 w-4" /> Edit order
+                                    </Link>
+                                </Button>
+                            )}
                             {order.status === 'draft' && can('B10.2.create') && (
                                 <Button className="w-full" onClick={() => post('submit')}>
                                     <Send className="h-4 w-4" /> Submit for approval

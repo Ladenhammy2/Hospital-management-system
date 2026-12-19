@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { Eye, FilePlus2, PackageCheck, ShoppingCart, Wallet } from 'lucide-react';
+import { Eye, FilePlus2, PackageCheck, Pencil, ShoppingCart, Wallet } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
@@ -74,12 +74,17 @@ export default function Orders({ rows, filters, stats }) {
             ),
         },
         {
-            id: 'actions', header: '',
+            id: 'actions', header: 'Actions',
             cell: ({ row }) => (
-                <div className="flex justify-end">
-                    <Button size="sm" variant="outline" asChild>
-                        <Link href={url(`procurement/orders/${row.original.id}`)}><Eye className="h-4 w-4" /> View</Link>
-                    </Button>
+                <div className="flex items-center justify-end gap-1">
+                    {['draft', 'pending_approval'].includes(row.original.status) && can('B10.2.edit') && (
+                        <ActionButton label="Edit" href={url(`procurement/orders/${row.original.id}/edit`)}>
+                            <Pencil className="h-4 w-4" />
+                        </ActionButton>
+                    )}
+                    <ActionButton label="View" href={url(`procurement/orders/${row.original.id}`)}>
+                        <Eye className="h-4 w-4" />
+                    </ActionButton>
                 </div>
             ),
         },

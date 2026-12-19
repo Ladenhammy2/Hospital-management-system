@@ -6,12 +6,12 @@ use App\Models\DepartmentIndentItem;
 use App\Models\Dispensation;
 use App\Models\DispensationItem;
 use App\Models\Drug;
+use App\Models\DrugPrice;
 use App\Models\GrnItem;
 use App\Models\Patient;
 use App\Models\PharmacyBatch;
 use App\Models\PharmacyStockMovement;
 use App\Models\Prescription;
-use App\Models\Setting;
 use App\Models\StockAdjustmentReason;
 use App\Models\StockReturnReason;
 use App\Models\StockTransferLeg;
@@ -67,6 +67,11 @@ class PharmacyController extends Controller
             'remaining' => $rx->items->sum(
                 fn ($i) => max(0, (float) $i->quantity - (float) $i->dispensed_qty)
             ),
+            'bill' => ($b = $rx->invoice->first()) ? [
+                'id' => $b->id, 'number' => $b->invoice_number,
+                'status' => $b->status, 'payer' => $b->payer,
+                'total' => (float) $b->total,
+            ] : null,
             'flags' => [
                 'allergy' => $rx->items->contains('allergy_conflict', true),
                 'pregnancy' => $rx->items->contains('pregnancy_flag', true),
@@ -78,7 +83,9 @@ class PharmacyController extends Controller
         $recent = Dispensation::where('branch_id', $user->branch_id)
             ->where('status', 'completed')
             ->with(['patient:id,mrn,first_name,middle_name,last_name', 'items.drug:id,name,strength,dosage_form_id',
-                'items.drug.dosageForm:id,name', 'pharmacist:id,name', 'invoice:id,source_id,source_type,invoice_number,status,total'])
+                'items.drug.dosageForm:id,name', 'pharmacist:id,name',
+                'invoice:id,source_id,source_type,invoice_number,status,total',
+                'prescription.invoice:id,source_id,source_type,invoice_number,status,total'])
             ->orderByDesc('id')->limit(50)->get()
             ->map(fn (Dispensation $d) => [
                 'id' => $d->id,
@@ -87,9 +94,9 @@ class PharmacyController extends Controller
                 'mrn' => $d->patient?->mrn,
                 'pharmacist' => $d->pharmacist?->name,
                 'at' => $d->created_at?->toDateTimeString(),
-                'invoice' => $d->invoice->first()?->invoice_number,
-                'invoice_id' => $d->invoice->first()?->id,
-                'invoice_status' => $d->invoice->first()?->status,
+                'invoice' => ($d->invoice->first() ?? $d->prescription?->invoice?->first())?->invoice_number,
+                'invoice_id' => ($d->invoice->first() ?? $d->prescription?->invoice?->first())?->id,
+                'invoice_status' => ($d->invoice->first() ?? $d->prescription?->invoice?->first())?->status,
                 'items' => $d->items->map(fn ($i) => [
                     'id' => $i->id,
                     'drug' => $i->drugLabel(),
@@ -104,8 +111,30 @@ class PharmacyController extends Controller
             'recent' => $recent,
             'returnReasons' => StockReturnReason::forBranch($user->branch_id)
                 ->where('active', true)->orderBy('name')->get(['id', 'name', 'restock']),
-            'flow' => Setting::get('pharmacy.dispense_flow', 'dispense_first'),
             'hasStore' => Store::pharmacyForUser($user) !== null,
+            // B8.3 — counter sales billed but not yet dispensed: the
+            // bill settles at /payments, then the pharmacist hands
+            // the goods over from this list.
+            'pendingSales' => Dispensation::where('branch_id', $user->branch_id)
+                ->where('status', 'pending')
+                ->with(['patient:id,mrn,first_name,middle_name,last_name',
+                    'items:id,dispensation_id,drug_id,other_drug,quantity,quantity_unit', 'items.drug:id,controlled',
+                    'invoice:id,source_id,source_type,invoice_number,status,payer,total'])
+                ->orderBy('id')->get()
+                ->map(fn (Dispensation $d) => [
+                    'id' => $d->id,
+                    'number' => $d->dispensation_number,
+                    'buyer' => $d->patient?->fullName() ?? ($d->buyer_name ?? 'Walk-in'),
+                    'items' => $d->items->count(),
+                    'controlled' => $d->items->contains(fn ($i) => $i->drug?->controlled),
+                    'invoice' => ($b = $d->invoice->first()) ? [
+                        'number' => $b->invoice_number, 'status' => $b->status,
+                        'payer' => $b->payer, 'total' => (float) $b->total,
+                    ] : null,
+                    'created_at' => $d->created_at?->toDateTimeString(),
+                ]),
+            'staffOptions' => User::where('company_id', $user->company_id)
+                ->where('status', User::STATUS_ACTIVE)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -159,13 +188,16 @@ class PharmacyController extends Controller
                 'mrn' => $rx->encounter?->visit?->patient?->mrn,
             ],
             'items' => $items,
-            'flow' => Setting::get('pharmacy.dispense_flow', 'dispense_first'),
+            'bill' => ($b = $rx->invoice->first()) ? [
+                'id' => $b->id, 'number' => $b->invoice_number,
+                'status' => $b->status, 'payer' => $b->payer,
+                'total' => (float) $b->total,
+            ] : null,
             'drugOptions' => Drug::forBranch($request->user()->branch_id)->where('active', true)
                 ->orderBy('name')->get(['id', 'name', 'strength', 'dosage_form_id', 'controlled'])
                 ->map(fn (Drug $d) => ['value' => $d->id, 'label' => $d->label(), 'controlled' => (bool) $d->controlled]),
             'staffOptions' => User::where('company_id', $request->user()->company_id)
                 ->where('status', User::STATUS_ACTIVE)->orderBy('name')->get(['id', 'name']),
-            'paymentMethods' => \App\Models\Payment::METHODS,
         ]);
     }
 
@@ -188,9 +220,6 @@ class PharmacyController extends Controller
             'lines.*.counselling_note' => ['nullable', 'string', 'max:500'],
             'witness_id' => ['nullable', 'integer'],
             'witness_password' => ['nullable', 'string', 'max:200'],
-            'payment' => ['nullable', 'array'],
-            'payment.amount' => ['nullable', 'numeric', 'gt:0'],
-            'payment.method' => ['nullable', Rule::in(\App\Models\Payment::METHODS)],
         ]);
 
         try {
@@ -208,16 +237,32 @@ class PharmacyController extends Controller
     {
         $this->store($request); // 409 when unconfigured — fail closed
 
+        $drugs = Drug::forBranch($request->user()->branch_id)->where('active', true)
+            ->orderBy('name')->get(['id', 'name', 'strength', 'dosage_form_id', 'controlled']);
+
+        // A8.24 preview for the form: mirror DrugPrice::resolve — the
+        // latest approved effective row wins; the category row beats
+        // the generic. Both maps ship so the form can re-price the
+        // moment a registered patient (and their category) is picked.
+        $generic = [];
+        $byCategory = [];
+        foreach (DrugPrice::whereIn('drug_id', $drugs->pluck('id'))
+            ->where('status', 'approved')->where('effective_from', '<=', now())
+            ->orderByDesc('effective_from')->orderByDesc('id')
+            ->get(['drug_id', 'patient_category_id', 'price']) as $p) {
+            if ($p->patient_category_id === null) {
+                $generic[$p->drug_id] ??= (float) $p->price;
+            } else {
+                $byCategory[$p->drug_id][$p->patient_category_id] ??= (float) $p->price;
+            }
+        }
+
         return Inertia::render('Pharmacy/CounterSale', [
-            'drugOptions' => Drug::forBranch($request->user()->branch_id)->where('active', true)
-                ->orderBy('name')->get(['id', 'name', 'strength', 'dosage_form_id', 'controlled'])
-                ->map(fn (Drug $d) => [
-                    'value' => $d->id, 'label' => $d->label(), 'controlled' => (bool) $d->controlled,
-                ]),
-            'flow' => Setting::get('pharmacy.dispense_flow', 'dispense_first'),
-            'staffOptions' => User::where('company_id', $request->user()->company_id)
-                ->where('status', User::STATUS_ACTIVE)->orderBy('name')->get(['id', 'name']),
-            'paymentMethods' => \App\Models\Payment::METHODS,
+            'drugOptions' => $drugs->map(fn (Drug $d) => [
+                'value' => $d->id, 'label' => $d->label(), 'controlled' => (bool) $d->controlled,
+                'price' => $generic[$d->id] ?? null,
+                'category_prices' => (object) ($byCategory[$d->id] ?? []),
+            ]),
             'patientSearchUrl' => url('pharmacy/sale/search'),
         ]);
     }
@@ -237,7 +282,7 @@ class PharmacyController extends Controller
                 ->orWhere('mrn', 'like', "%{$q}%")
                 ->orWhere('phone', 'like', "%{$q}%"))
             ->orderBy('first_name')->limit(10)
-            ->get(['id', 'mrn', 'first_name', 'middle_name', 'last_name', 'phone', 'dob'])
+            ->get(['id', 'mrn', 'first_name', 'middle_name', 'last_name', 'phone', 'dob', 'patient_category_id'])
             ->map(fn (Patient $p) => [
                 'id' => $p->id,
                 'first_name' => $p->first_name,
@@ -246,6 +291,7 @@ class PharmacyController extends Controller
                 'mrn' => $p->mrn,
                 'phone' => $p->phone,
                 'date_of_birth' => $p->dob?->toDateString(),
+                'patient_category_id' => $p->patient_category_id,
             ]);
 
         return response()->json(['rows' => $rows]);
@@ -262,19 +308,10 @@ class PharmacyController extends Controller
             'lines.*.other_drug' => ['nullable', 'string', 'max:200'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0'],
             'lines.*.quantity_unit' => ['nullable', 'string', 'max:15'],
-            'lines.*.batches' => ['nullable', 'array'],
-            'lines.*.batches.*.batch_id' => ['integer'],
-            'lines.*.batches.*.quantity' => ['numeric', 'gt:0'],
-            'lines.*.pick_reason' => ['nullable', 'string', 'max:300'],
             'lines.*.counselling_note' => ['nullable', 'string', 'max:500'],
             'patient_id' => ['nullable', 'integer',
                 Rule::exists('patients', 'id')->where('branch_id', $request->user()->branch_id)],
             'buyer_name' => ['nullable', 'string', 'max:150'],
-            'witness_id' => ['nullable', 'integer'],
-            'witness_password' => ['nullable', 'string', 'max:200'],
-            'payment' => ['nullable', 'array'],
-            'payment.amount' => ['nullable', 'numeric', 'gt:0'],
-            'payment.method' => ['nullable', Rule::in(\App\Models\Payment::METHODS)],
         ]);
 
         $patient = isset($data['patient_id']) ? Patient::find($data['patient_id']) : null;
@@ -285,7 +322,28 @@ class PharmacyController extends Controller
             return back()->withErrors($e->errors());
         }
 
-        return back()->with('success', "Sale {$disp->dispensation_number} posted — invoice {$disp->invoice()->first()?->invoice_number}.");
+        return back()->with('success', "Sale {$disp->dispensation_number} billed — invoice {$disp->invoice()->first()?->invoice_number} waits at Payments; dispense after collection.");
+    }
+
+    /** B8.3 — phase 2: the paid sale's stock handover. The bill must
+     *  be settled at Payments first (pay-before-dispense); controlled
+     *  lines get their second signature here. */
+    public function dispenseSale(Request $request, Dispensation $dispensation, DispensingService $svc): RedirectResponse
+    {
+        abort_unless(Dispensation::whereKey($dispensation->id)->exists(), 404);
+
+        $data = $request->validate([
+            'witness_id' => ['nullable', 'integer'],
+            'witness_password' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        try {
+            $disp = $svc->dispenseSale($dispensation, $data, $request->user());
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return back()->with('success', "Sale {$disp->dispensation_number} dispensed — stock handed over.");
     }
 
     // ---------------- B8.5 — patient return ----------------

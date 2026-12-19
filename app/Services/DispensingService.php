@@ -11,7 +11,6 @@ use App\Models\NumberSequence;
 use App\Models\Patient;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
-use App\Models\Setting;
 use App\Models\StockReturnReason;
 use App\Models\Store;
 use App\Models\User;
@@ -26,11 +25,9 @@ use Illuminate\Validation\ValidationException;
  *  line FEFO picks → stock movements → I-10 register → invoice lines →
  *  Rx status rollup. Every write is audited (U-1/U-2).
  *
- *  Flow choice (configured `pharmacy.dispense_flow`, default
- *  dispense_first):
- *    dispense_first — invoice posts unpaid; cashier settles it later.
- *    pay_first      — dispense call must carry a payment covering the
- *                     invoice total; both post atomically. */
+ *  Payment: NO inline payments anywhere in B8 — invoices always post
+ *  unpaid and the cashier collects at B9.3 /payments. A zero-total
+ *  counter-sale invoice self-settles so it can't clog the desk. */
 class DispensingService
 {
     public function __construct(
@@ -44,7 +41,8 @@ class DispensingService
         return Prescription::where('branch_id', $branchId)
             ->whereIn('status', ['signed', 'part_dispensed'])
             ->with(['encounter.visit.patient:id,mrn,first_name,middle_name,last_name,phone',
-                'prescriber:id,name', 'items.drug:id,name,strength,dosage_form_id,controlled'])
+                'prescriber:id,name', 'items.drug:id,name,strength,dosage_form_id,controlled',
+                'invoice:id,source_id,source_type,invoice_number,status,payer,total'])
             ->orderBy('signed_at')
             ->get();
     }
@@ -53,7 +51,7 @@ class DispensingService
      *
      *  $lines: [[rx_item_id, quantity, batches?:[{batch_id,quantity}],
      *            pick_reason?, counselling_note?], ...]
-     *  $opts:  [witness_id, witness_password, payment:[amount,method]]
+     *  $opts:  [witness_id, witness_password]
      */
     public function dispensePrescription(Prescription $rx, array $lines, array $opts, User $actor): Dispensation
     {
@@ -72,12 +70,22 @@ class DispensingService
             ->merge($subIds ? Drug::whereIn('id', $subIds)->get() : []);
         $this->verifyWitness($drugs->map(fn ($d) => ['drug' => $d])->all(), $opts, $actor);
 
+        // B8.2↔B9 — the meds bill must exist before the gate can hold
+        // the dispense; billing runs in its own transaction so an
+        // unbilled (legacy) Rx leaves a payable invoice behind when
+        // the gate refuses below.
+        $this->charges->billPrescription($rx, $actor);
+
         return DB::transaction(function () use ($rx, $lines, $opts, $actor) {
             // V-9 — lock the prescription; cancellation races lose.
             $rx = Prescription::whereKey($rx->id)->lockForUpdate()->firstOrFail();
             if (! in_array($rx->status, ['signed', 'part_dispensed'], true)) {
                 throw ValidationException::withMessages(['rx' => "Prescription is {$rx->status} — only signed prescriptions dispense."]);
             }
+
+            // Pay-before-dispense — the patient settles the meds bill
+            // at Payments first; only then does stock move.
+            $this->charges->assertRxBillSettled($rx);
 
             // I-9 (strict) — resolve the store the ACTOR is assigned to;
             // an unassigned pharmacist can't dispense even though the
@@ -115,7 +123,6 @@ class DispensingService
             }
 
             $this->syncPrescription($rx);
-            $this->settlePayment($disp, $opts, $actor, 'B8.2');
 
             AuditLogger::record('create', $disp, new: [
                 'number' => $disp->dispensation_number, 'rx' => $rx->id,
@@ -127,45 +134,19 @@ class DispensingService
         });
     }
 
-    /** B8.3 — counter sale: no prescription, optional patient,
-     *  free-text buyer name allowed. Same stock+charge machinery. */
+    /** B8.3 — counter sale, PHASE 1 (bill only): no prescription,
+     *  optional patient, free-text buyer name. Posts the pending
+     *  dispensation + priced items + invoice — NO stock moves. The
+     *  buyer settles the bill at B9.3 Payments, then `dispenseSale`
+     *  hands the goods over. */
     public function counterSale(Store $store, array $lines, ?Patient $patient, ?string $buyerName, array $opts, User $actor): Dispensation
     {
         if (empty($lines)) {
             throw ValidationException::withMessages(['lines' => 'Sale needs at least one line.']);
         }
 
-        // Pre-verify the witness outside the transaction (denied audit
-        // must persist — see dispensePrescription).
-        $drugIds = array_filter(array_map(fn ($l) => (int) ($l['drug_id'] ?? 0), $lines));
-        $this->verifyWitness(
-            Drug::whereIn('id', $drugIds)->get()->map(fn ($d) => ['drug' => $d])->all(),
-            $opts, $actor
-        );
-
-        return DB::transaction(function () use ($store, $lines, $patient, $buyerName, $opts, $actor) {
+        return DB::transaction(function () use ($store, $lines, $patient, $buyerName, $actor) {
             $store = Store::whereKey($store->id)->lockForUpdate()->firstOrFail(); // V-9
-
-            $linesData = [];
-            foreach ($lines as $line) {
-                $drug = isset($line['drug_id']) ? Drug::findOrFail($line['drug_id']) : null;
-                $qty = (float) ($line['quantity'] ?? 0);
-                if ($qty <= 0) {
-                    throw ValidationException::withMessages(['quantity' => 'Quantity must be positive.']);
-                }
-                $linesData[] = [
-                    'rx_item' => null,
-                    'drug' => $drug,
-                    'other_drug' => $drug ? null : (trim((string) ($line['other_drug'] ?? '')) ?: null),
-                    'quantity' => $qty,
-                    'quantity_unit' => $line['quantity_unit'] ?? 'unit',
-                    'picks' => $this->resolvePicks($store, $drug, $line, $qty),
-                    'pick_reason' => $line['pick_reason'] ?? null,
-                    'counselling_note' => $line['counselling_note'] ?? null,
-                ];
-            }
-
-            $witness = $this->verifyWitness($linesData, $opts, $actor);
 
             $disp = Dispensation::create([
                 'store_id' => $store->id,
@@ -173,25 +154,160 @@ class DispensingService
                 'patient_id' => $patient?->id,
                 'buyer_name' => $patient ? null : ($buyerName ?: null),
                 'pharmacist_id' => $actor->id,
-                'witness_id' => $witness?->id,
-                'status' => 'completed',
+                'status' => 'pending',
             ]);
 
             $categoryId = $patient?->patient_category_id;
-            foreach ($linesData as $line) {
-                $this->postItem($disp, $line, null, $store, $actor, $witness, $categoryId);
+            foreach ($lines as $line) {
+                $drug = isset($line['drug_id']) ? Drug::findOrFail($line['drug_id']) : null;
+                $qty = (float) ($line['quantity'] ?? 0);
+                if ($qty <= 0) {
+                    throw ValidationException::withMessages(['quantity' => 'Quantity must be positive.']);
+                }
+
+                $item = $disp->items()->create([
+                    'drug_id' => $drug?->id,
+                    'other_drug' => $drug ? null : (trim((string) ($line['other_drug'] ?? '')) ?: null),
+                    'quantity' => $qty,
+                    'quantity_unit' => $line['quantity_unit'] ?? 'unit',
+                    'counselling_note' => $line['counselling_note'] ?? null,
+                    'counselled_by' => ! empty($line['counselling_note']) ? $actor->id : null,
+                    'counselled_at' => ! empty($line['counselling_note']) ? now() : null,
+                ]);
+
+                // Price snapshot at bill time; unresolved → 0 flagged.
+                $unitPrice = $drug ? $this->charges->priceFor($drug, $categoryId) : null;
+                $item->unit_price = $unitPrice ?? 0;
+                $item->line_total = $unitPrice !== null ? round($unitPrice * $item->quantity, 2) : 0;
+                $item->save();
+                $this->charges->postLine($disp, $item, $unitPrice);
             }
 
-            $this->settlePayment($disp, $opts, $actor, 'B8.3');
+            // Nothing chargeable (all lines price_unresolved) — a 0.00
+            // bill self-settles so the handover can run.
+            $invoice = $disp->invoice()->first();
+            if ($invoice && (float) $invoice->total <= 0 && $invoice->status === 'unpaid') {
+                $invoice->forceFill(['status' => 'paid'])->save();
+            }
 
             AuditLogger::record('create', $disp, new: [
                 'number' => $disp->dispensation_number, 'sale' => true,
-                'items' => count($linesData), 'buyer' => $patient?->mrn ?? $buyerName,
-                'witness' => $witness?->name, 'by' => $actor->name,
-            ], module: 'pharmacy', pageKey: 'B8.3', reason: "Counter sale {$disp->dispensation_number}");
+                'items' => count($lines), 'buyer' => $patient?->mrn ?? $buyerName,
+                'invoice' => $invoice?->invoice_number, 'by' => $actor->name,
+            ], module: 'pharmacy', pageKey: 'B8.3', reason: "Counter sale {$disp->dispensation_number} billed");
+
+            return $disp->load('items', 'invoice');
+        });
+    }
+
+    /** B8.3 — counter sale, PHASE 2 (the handover): the bill must be
+     *  settled first (pay-before-dispense), then FEFO picks + stock
+     *  movements + the I-10 register post — flipping the sale to
+     *  `completed`. Controlled lines force the second signature at
+     *  THIS step — the signature verifies the physical handover. */
+    public function dispenseSale(Dispensation $disp, array $opts, User $actor): Dispensation
+    {
+        if ($disp->status !== 'pending') {
+            throw ValidationException::withMessages([
+                'dispensation' => "Sale {$disp->dispensation_number} is {$disp->status} — only billed sales dispense.",
+            ]);
+        }
+
+        // Pre-verify the witness outside the transaction (denied audit
+        // must persist — see dispensePrescription).
+        $disp->loadMissing('items.drug');
+        $this->verifyWitness(
+            $disp->items->map(fn ($i) => ['drug' => $i->drug])->all(), $opts, $actor
+        );
+
+        return DB::transaction(function () use ($disp, $opts, $actor) {
+            $disp = Dispensation::whereKey($disp->id)->lockForUpdate()->firstOrFail(); // V-9
+            if ($disp->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'dispensation' => "Sale {$disp->dispensation_number} is {$disp->status} — only billed sales dispense.",
+                ]);
+            }
+
+            // Pay-before-dispense — the buyer settles the bill at
+            // Payments first; only then does stock move.
+            $this->assertSaleBillSettled($disp);
+
+            // I-9 (strict) — the handover actor must hold the store.
+            $store = Store::pharmacyForUser($actor);
+            if (! $store) {
+                throw ValidationException::withMessages(['store' => Store::pharmacyForBranch($actor->branch_id)
+                    ? 'You are not assigned to a pharmacy store (I-9) — ask an administrator to grant access.'
+                    : 'No active pharmacy store configured for this branch (A2.8).']);
+            }
+            $store = Store::whereKey($store->id)->lockForUpdate()->firstOrFail(); // V-9
+
+            $disp->load('items.drug');
+            $witness = $this->verifyWitness(
+                $disp->items->map(fn ($i) => ['drug' => $i->drug])->all(), $opts, $actor
+            );
+
+            foreach ($disp->items as $item) {
+                $drug = $item->drug;
+                if (! $drug) {
+                    continue; // free-text lines carry no stock
+                }
+                // FEFO resolves NOW — the bill may have waited days;
+                // fresh arrivals rightfully shift the pick.
+                foreach ($this->stock->fefoPicks($store, $drug, (float) $item->quantity) as $pick) {
+                    DispensationItemBatch::create([
+                        'dispensation_item_id' => $item->id,
+                        'pharmacy_batch_id' => $pick['batch']->id,
+                        'quantity' => $pick['quantity'],
+                        'expires_at' => $pick['batch']->expires_at,
+                    ]);
+                    // I-10 register row inside postLocked — the witness
+                    // links to the controlled handover.
+                    $this->stock->postLocked($store, $drug, 'dispense', $pick['quantity'], $actor, [
+                        'batch' => $pick['batch'],
+                        'source_type' => 'dispensation_item',
+                        'source_id' => $item->id,
+                        'register_item_id' => $item->id,
+                        'register_patient_id' => $disp->patient_id,
+                        'register_witness_id' => $witness?->id,
+                    ]);
+                }
+            }
+
+            $disp->forceFill([
+                'status' => 'completed',
+                'pharmacist_id' => $actor->id,
+                'witness_id' => $witness?->id,
+            ])->save();
+
+            AuditLogger::record('update', $disp, old: ['status' => 'pending'], new: [
+                'status' => 'completed', 'witness' => $witness?->name, 'by' => $actor->name,
+            ], module: 'pharmacy', pageKey: 'B8.3', reason: "Counter sale {$disp->dispensation_number} dispensed");
 
             return $disp->load('items.batchPicks.batch', 'invoice');
         });
+    }
+
+    /** Pay-before-dispense gate for the counter-sale bill: a
+     *  patient-papered bill must be fully paid; sponsor-papered =
+     *  settled (the claim pays). A missing/cancelled bill means the
+     *  sale itself is dead — dispense refuses. */
+    protected function assertSaleBillSettled(Dispensation $disp): void
+    {
+        $invoice = $disp->invoice()->first();
+        if (! $invoice || $invoice->status === 'cancelled') {
+            throw ValidationException::withMessages([
+                'invoice' => 'The sale has no live bill — it cannot be dispensed.',
+            ]);
+        }
+        if ($invoice->payer !== 'patient') {
+            return;
+        }
+        if ($invoice->status !== 'paid') {
+            throw ValidationException::withMessages([
+                'payment' => "Invoice {$invoice->invoice_number} is {$invoice->status} — "
+                    .'the buyer must settle it at Payments before dispensing.',
+            ]);
+        }
     }
 
     /** B8.5 — patient return. The A8.23 reason decides: restock →
@@ -206,6 +322,9 @@ class DispensingService
 
             if ($disp->isCancelled()) {
                 throw ValidationException::withMessages(['item' => 'The dispensation is cancelled.']);
+            }
+            if ($disp->status === 'pending') {
+                throw ValidationException::withMessages(['item' => 'The sale is still awaiting payment — nothing has been handed over to return.']);
             }
             $remaining = (float) $item->quantity - (float) $item->returned_qty;
             if ($qty <= 0 || $qty > $remaining) {
@@ -315,6 +434,12 @@ class DispensingService
                     if ($rxItem) {
                         $rxItem->dispensed_qty = max(0, (float) $rxItem->dispensed_qty - $restorable);
                         $rxItem->save();
+                        // The Rx bill itself stays — the rolled-back
+                        // remainder still belongs to the paying patient;
+                        // only a substitution's delta pair unwinds.
+                        if ($item->substitution_reason) {
+                            $this->charges->reverseSubstitutionDelta($disp, $item, $rxItem);
+                        }
                     }
                 }
             }
@@ -544,58 +669,35 @@ class DispensingService
         }
 
         // Price + charge — snapshot at post time; unresolved → 0 flagged.
-        $unitPrice = $drug ? $this->charges->priceFor($drug, $categoryId) : null;
-        $item->unit_price = $unitPrice ?? 0;
-        $item->line_total = $unitPrice !== null ? round($unitPrice * $item->quantity, 2) : 0;
-        $item->save();
-        $this->charges->postLine($disp, $item, $unitPrice);
+        if ($rx === null) {
+            // B8.3 counter sale — the bill posts with the dispense.
+            $unitPrice = $drug ? $this->charges->priceFor($drug, $categoryId) : null;
+            $item->unit_price = $unitPrice ?? 0;
+            $item->line_total = $unitPrice !== null ? round($unitPrice * $item->quantity, 2) : 0;
+            $item->save();
+            $this->charges->postLine($disp, $item, $unitPrice);
+        } else {
+            // B8.2 — the meds bill was raised at signing and settled at
+            // the gate; only a substitution still moves money (delta
+            // pair on the Rx bill). Same-drug lines carry the BILLED
+            // price so later returns credit exactly what was paid.
+            if ($line['substitution_reason'] ?? null) {
+                $unitPrice = $drug ? $this->charges->priceFor($drug, $categoryId) : null;
+                $item->unit_price = $unitPrice ?? 0;
+                $item->line_total = $unitPrice !== null ? round($unitPrice * $item->quantity, 2) : 0;
+                $item->save();
+                $this->charges->postSubstitutionDelta($disp, $item, $rxItem, $unitPrice);
+            } else {
+                $item->unit_price = $this->charges->billedUnitPrice($rx, $rxItem) ?? 0;
+                $item->line_total = round($item->unit_price * $item->quantity, 2);
+                $item->save();
+            }
+        }
 
         // Rx counter.
         if ($rxItem) {
             $rxItem->dispensed_qty = (float) $rxItem->dispensed_qty + $item->quantity;
             $rxItem->save();
-        }
-    }
-
-    /** Pay-first enforcement + optional same-shot payment (the flow
-     *  choice): if pharmacy.dispense_flow='pay_first' a payment covering
-     *  the full invoice total is mandatory. */
-    protected function settlePayment(Dispensation $disp, array $opts, User $actor, string $pageKey): void
-    {
-        $flow = Setting::get('pharmacy.dispense_flow', 'dispense_first');
-        $pay = $opts['payment'] ?? null;
-        $invoice = $disp->invoice()->first();
-        if (! $invoice) {
-            return;
-        }
-
-        // Nothing chargeable (all lines price_unresolved) — a zero-total
-        // invoice is settled by definition: exempt from pay-first so it
-        // can neither deadlock nor be 'paid' by a token micro-payment.
-        if ((float) $invoice->total <= 0) {
-            if ($invoice->status === 'unpaid') {
-                $invoice->forceFill(['status' => 'paid'])->save();
-            }
-            return;
-        }
-
-        if ($flow === 'pay_first' && ! $pay) {
-            throw ValidationException::withMessages([
-                'payment' => 'This facility runs pay-first dispensing — a payment is required with the dispense.',
-            ]);
-        }
-        if ($pay) {
-            $this->charges->recordPayment(
-                $invoice,
-                (float) ($pay['amount'] ?? 0),
-                (string) ($pay['method'] ?? 'cash'),
-                $actor
-            );
-            if ($flow === 'pay_first' && $invoice->fresh()->status !== 'paid') {
-                throw ValidationException::withMessages([
-                    'payment' => 'Pay-first flow needs the invoice fully covered.',
-                ]);
-            }
         }
     }
 

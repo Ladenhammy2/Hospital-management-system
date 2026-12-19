@@ -146,6 +146,10 @@ class SecuritySeeder extends Seeder
                 $adminUser->facilities()->syncWithoutDetaching([$adminUser->branch_id]);
             }
 
+            // Administrators hold every assignable target by default
+            // (stores/departments/facilities/modalities — AdminAccess).
+            \App\Support\AdminAccess::grantAll($adminUser);
+
             PasswordHistory::firstOrCreate(
                 ['user_id' => $adminUser->id, 'password' => $adminUser->password]
             );

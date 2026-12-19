@@ -21,9 +21,13 @@ use Illuminate\Validation\ValidationException;
  *   cancel     — signed → cancelled, reason stamped; a dispensed Rx
  *                can never be cancelled.
  *  Prescriber ownership: a draft belongs to the user who opened it —
- *  the signer owns the signature (record-ownership rule). */
+ *  the signer owns the signature (record-ownership rule). Signing also
+ *  posts the meds bill (B8.2↔B9) — dispensing is gated on its
+ *  settlement, not on the prescription itself. */
 class PrescriptionService
 {
+    public function __construct(protected ChargeService $charges) {}
+
     /** The actor's running draft on this encounter (one draft per
      *  prescriber per encounter — firstOrCreate keeps it idempotent). */
     public function draftFor(Encounter $encounter, User $actor): Prescription
@@ -202,6 +206,10 @@ class PrescriptionService
                 reason: 'Prescription signed — ready for dispensing'
                     .($overridden ? ' with '.count($overridden).' override(s)' : ''));
 
+            // B8.2↔B9 — signing raises the meds bill; the pharmacy
+            // gate holds dispensing until it settles.
+            $this->charges->billPrescription($rx->fresh(), $actor);
+
             return $rx;
         });
     }
@@ -222,6 +230,14 @@ class PrescriptionService
                 'cancelled_at' => now(),
                 'cancelled_reason' => $reason ? trim($reason) : null,
             ]);
+
+            // An untouched meds bill dies with the Rx; a paid or
+            // claimed bill stays — the money path (B9.7 refund /
+            // B9.4 claim) owns it.
+            $bill = $this->charges->rxBill($rx);
+            if ($bill && (float) $bill->paid_total <= 0 && ! $bill->claim()->exists()) {
+                $this->charges->cancelInvoice($bill, "Prescription #{$rx->id} cancelled", $actor);
+            }
 
             AuditLogger::record('update', $rx,
                 old: ['status' => 'signed'],

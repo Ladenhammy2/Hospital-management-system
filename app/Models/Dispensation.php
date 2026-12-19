@@ -16,12 +16,15 @@ use Illuminate\Support\Facades\Auth;
  *  sales (B8.3, `buyer_name` may be free-text). `pharmacist_id` is the
  *  C-9 stamp; `witness_id` records the mandatory second signature on
  *  any document containing controlled items. Status:
- *  completed → cancelled (D-9); a cancel posts counter-movements. */
+ *  pending → completed → cancelled (D-9). B8.3 counter sales post
+ *  `pending` — the bill exists but no stock has moved; the cashier
+ *  settles it at B9.3, then the handover (`dispenseSale`) posts the
+ *  stock and flips it completed. A cancel posts counter-movements. */
 class Dispensation extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
 
-    public const STATUSES = ['completed', 'cancelled'];
+    public const STATUSES = ['pending', 'completed', 'cancelled'];
 
     protected $guarded = ['id', 'company_id', 'branch_id'];
 

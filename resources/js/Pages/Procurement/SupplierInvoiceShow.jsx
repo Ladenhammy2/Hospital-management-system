@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { ArrowLeft, Banknote, CheckCircle2, Undo2 } from 'lucide-react';
+import { ArrowLeft, Banknote, CheckCircle2, Pencil, Undo2, XCircle } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
@@ -34,6 +34,8 @@ export default function SupplierInvoiceShow({ invoice, items, payments, paymentM
     const [form, setForm] = useState({ amount: String(invoice.due), method: 'bank', reference: '' });
     const [reverseTarget, setReverseTarget] = useState(null);
     const [reverseReason, setReverseReason] = useState('');
+    const [cancelOpen, setCancelOpen] = useState(false);
+    const [cancelReason, setCancelReason] = useState('');
 
     const needsReference = useMemo(() => referenceRequired.includes(form.method), [form.method, referenceRequired]);
     const amount = parseFloat(form.amount);
@@ -51,6 +53,10 @@ export default function SupplierInvoiceShow({ invoice, items, payments, paymentM
     const reverse = () => router.post(url(`procurement/supplier-payments/${reverseTarget.id}/reverse`), {
         reason: reverseReason,
     }, { preserveScroll: true, onSuccess: () => { setReverseTarget(null); setReverseReason(''); } });
+
+    const cancel = () => router.post(url(`procurement/invoices/${invoice.id}/cancel`), {
+        reason: cancelReason,
+    }, { preserveScroll: true, onSuccess: () => { setCancelOpen(false); setCancelReason(''); } });
 
     const methodOptions = paymentMethods.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) }));
 
@@ -198,6 +204,25 @@ export default function SupplierInvoiceShow({ invoice, items, payments, paymentM
                         </div>
                     </Section>
 
+                    {invoice.editable && (can('B10.4.edit') || can('B10.4.void')) && (
+                        <Section title="Manage" description="Unpaid only — an edit re-runs the three-way match; a cancel needs a reason.">
+                            <div className="space-y-2">
+                                {can('B10.4.edit') && (
+                                    <Button className="w-full" variant="outline" asChild>
+                                        <Link href={url(`procurement/invoices/${invoice.id}/edit`)}>
+                                            <Pencil className="h-4 w-4" /> Edit invoice
+                                        </Link>
+                                    </Button>
+                                )}
+                                {can('B10.4.void') && (
+                                    <Button className="w-full" variant="destructive" onClick={() => setCancelOpen(true)}>
+                                        <XCircle className="h-4 w-4" /> Cancel invoice
+                                    </Button>
+                                )}
+                            </div>
+                        </Section>
+                    )}
+
                     {invoice.status === 'variance' && can('B10.4.approve') && (!invoice.own_doc || can('B10.4S.approve')) && (
                         <Section title="Confirm variance" description="Sign off the match differences — clears the invoice for payment (Z-4).">
                             <Button className="w-full" onClick={confirm}>
@@ -231,6 +256,25 @@ export default function SupplierInvoiceShow({ invoice, items, payments, paymentM
                     )}
                 </div>
             </div>
+
+            <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Cancel {invoice.number}</DialogTitle>
+                        <DialogDescription>A bill entered wrongly or never owed — mandatory reason, audited (U-2).</DialogDescription>
+                    </DialogHeader>
+                    <FormField label="Cancellation reason" required>
+                        <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
+                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                    </FormField>
+                    <DialogFooter>
+                        <Button variant="ghost" onClick={() => setCancelOpen(false)}>Back</Button>
+                        <Button variant="destructive" disabled={cancelReason.trim().length < 3} onClick={cancel}>
+                            Cancel invoice
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={!!reverseTarget} onOpenChange={(o) => !o && setReverseTarget(null)}>
                 <DialogContent>

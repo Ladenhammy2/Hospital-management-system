@@ -12,18 +12,30 @@ import { url } from '@/src/lib/url';
 
 const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 
-/** B10.2 — raise a purchase order, optionally converting an approved
- *  requisition. The total is derived by the server (F-10); the
- *  approval gate (Z-4 + Z-5 limit) happens on the order detail. */
-export default function OrderForm({ stores, suppliers, drugs, requisitions }) {
+/** B10.2 — raise or edit a purchase order, optionally converting an
+ *  approved requisition. The total is derived by the server (F-10);
+ *  the approval gate (Z-4 + Z-5 limit) happens on the order detail.
+ *  Editing is drafts-only — the requisition link is immutable and a
+ *  requisition-named supplier stays locked. */
+export default function OrderForm({ stores, suppliers, drugs, requisitions, order = null }) {
+    const editing = !!order;
     const [form, setForm] = useState({
-        store_id: stores[0]?.id ?? null, supplier_id: null,
-        purchase_requisition_id: null, expected_on: '', note: '',
+        store_id: order?.store_id ?? stores[0]?.id ?? null,
+        supplier_id: order?.supplier_id ?? null,
+        purchase_requisition_id: null,
+        expected_on: order?.expected_on ?? '',
+        note: order?.note ?? '',
     });
-    const [lines, setLines] = useState([{ drug_id: null, quantity: '', unit_price: '' }]);
+    const [lines, setLines] = useState(
+        order?.items?.length
+            ? order.items.map((i) => ({ drug_id: i.drug_id, quantity: String(i.quantity), unit_price: String(i.unit_price) }))
+            : [{ drug_id: null, quantity: '', unit_price: '' }]
+    );
     const [errors, setErrors] = useState({});
+    const supplierLocked = !!order?.locked_supplier_id;
 
     const drugOptions = useMemo(() => drugs.map((d) => ({ value: d.id, label: d.label })), [drugs]);
+    const costById = useMemo(() => new Map(drugs.map((d) => [d.id, d.cost_price])), [drugs]);
     const storeOptions = useMemo(() => stores.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` })), [stores]);
     const supplierOptions = useMemo(() => suppliers.map((s) => ({ value: s.id, label: s.name })), [suppliers]);
     const reqOptions = useMemo(() => [
@@ -35,39 +47,64 @@ export default function OrderForm({ stores, suppliers, drugs, requisitions }) {
     const addLine = () => setLines((ls) => [...ls, { drug_id: null, quantity: '', unit_price: '' }]);
     const dropLine = (i) => setLines((ls) => ls.filter((_, k) => k !== i));
 
-    // Picking a requisition prefills the line grid from its items.
+    // Picking a requisition prefills the line grid from its items —
+    // and locks the supplier to the one the requisition names.
     const pickRequisition = (id) => {
-        setForm((f) => ({ ...f, purchase_requisition_id: id }));
         const req = requisitions.find((r) => r.id === id);
+        setForm((f) => ({ ...f, purchase_requisition_id: id,
+            ...(req?.supplier_id ? { supplier_id: req.supplier_id } : {}) }));
         if (req) {
-            setLines(req.items.map((i) => ({ drug_id: i.drug_id, quantity: String(i.quantity), unit_price: '' })));
+            setLines(req.items.map((i) => ({
+                drug_id: i.drug_id,
+                quantity: String(i.quantity),
+                // The catalogue cost pre-fills the agreed price — still editable.
+                unit_price: costById.get(i.drug_id) != null ? String(costById.get(i.drug_id)) : '',
+            })));
         }
+    };
+
+    // Picking a drug seeds the unit price from its reference cost.
+    const pickDrug = (i, v) => {
+        const cost = costById.get(v);
+        setLine(i, { drug_id: v, ...(cost != null ? { unit_price: String(cost) } : {}) });
     };
 
     const total = lines.reduce((s, l) => s + (parseFloat(l.quantity) || 0) * (parseFloat(l.unit_price) || 0), 0);
     const valid = form.supplier_id && lines.some((l) => l.drug_id && parseFloat(l.quantity) > 0 && parseFloat(l.unit_price) >= 0);
+    // A pending-approval order saves edits in place — submit only
+    // offers while it's still a draft.
+    const canSubmit = !editing || order.status === 'draft';
 
-    const submit = (submitFlag) => router.post(url('procurement/orders'), {
-        store_id: form.store_id,
+    const payload = (submitFlag) => ({
         supplier_id: form.supplier_id,
-        purchase_requisition_id: form.purchase_requisition_id,
         expected_on: form.expected_on || null,
         note: form.note || null,
         submit: submitFlag,
         lines: lines.filter((l) => l.drug_id && parseFloat(l.quantity) > 0).map((l) => ({
             drug_id: l.drug_id, quantity: parseFloat(l.quantity), unit_price: parseFloat(l.unit_price) || 0,
         })),
-    }, { onError: setErrors });
+    });
+
+    const submit = (submitFlag) => editing
+        ? router.put(url(`procurement/orders/${order.id}`), payload(submitFlag), { onError: setErrors })
+        : router.post(url('procurement/orders'), {
+            ...payload(submitFlag), store_id: form.store_id,
+            purchase_requisition_id: form.purchase_requisition_id,
+        }, { onError: setErrors });
 
     return (
         <AppLayout
-            title="New purchase order"
-            description="Commit to a supplier — approval (Z-4/Z-5) then receiving against it."
-            breadcrumbs={[{ label: 'Inventory' }, { label: 'Purchase orders', href: url('procurement/orders') }, { label: 'New' }]}
+            title={editing ? `Edit order ${order.number}` : 'New purchase order'}
+            description={editing
+                ? 'Editable until approved — the line set rewrites on save and the total re-derives.'
+                : 'Commit to a supplier — approval (Z-4/Z-5) then receiving against it.'}
+            breadcrumbs={[{ label: 'Inventory' }, { label: 'Purchase orders', href: url('procurement/orders') }, { label: editing ? 'Edit' : 'New' }]}
         >
             <div className="mb-4">
                 <Button variant="ghost" size="sm" asChild>
-                    <Link href={url('procurement/orders')}><ArrowLeft className="h-4 w-4" /> Back</Link>
+                    <Link href={editing ? url(`procurement/orders/${order.id}`) : url('procurement/orders')}>
+                        <ArrowLeft className="h-4 w-4" /> Back
+                    </Link>
                 </Button>
             </div>
 
@@ -86,7 +123,7 @@ export default function OrderForm({ stores, suppliers, drugs, requisitions }) {
                                 <div key={i} className="grid grid-cols-12 items-end gap-2">
                                     <div className="col-span-5">
                                         <FormField label={i === 0 ? 'Drug' : ''} required={i === 0}>
-                                            <SearchableSelect value={l.drug_id} onChange={(v) => setLine(i, { drug_id: v })}
+                                            <SearchableSelect value={l.drug_id} onChange={(v) => pickDrug(i, v)}
                                                 options={drugOptions} placeholder="Select drug…" />
                                         </FormField>
                                     </div>
@@ -119,20 +156,28 @@ export default function OrderForm({ stores, suppliers, drugs, requisitions }) {
                 <div>
                     <Section title="Order details">
                         <div className="space-y-3">
-                            <FormField label="Supplier" required>
+                            <FormField label="Supplier" required
+                                hint={supplierLocked ? `Locked — the requisition ${order.requisition_number} named this vendor.` : undefined}>
                                 <SearchableSelect value={form.supplier_id} onChange={(v) => setForm({ ...form, supplier_id: v })}
-                                    options={supplierOptions} placeholder="Select supplier…" />
+                                    options={supplierOptions} placeholder="Select supplier…" disabled={supplierLocked} />
                             </FormField>
-                            {stores.length > 1 && (
+                            {!editing && stores.length > 1 && (
                                 <FormField label="Store" required>
                                     <SearchableSelect value={form.store_id} onChange={(v) => setForm({ ...form, store_id: v })}
                                         options={storeOptions} />
                                 </FormField>
                             )}
-                            <FormField label="From requisition">
-                                <SearchableSelect value={form.purchase_requisition_id} onChange={pickRequisition}
-                                    options={reqOptions} />
-                            </FormField>
+                            {!editing && (
+                                <FormField label="From requisition">
+                                    <SearchableSelect value={form.purchase_requisition_id} onChange={pickRequisition}
+                                        options={reqOptions} />
+                                </FormField>
+                            )}
+                            {editing && order.requisition_number && (
+                                <div className="text-xs text-muted-foreground">
+                                    Converted from requisition <span className="font-mono">{order.requisition_number}</span>
+                                </div>
+                            )}
                             <FormField label="Expected on">
                                 <input type="date" value={form.expected_on}
                                     onChange={(e) => setForm({ ...form, expected_on: e.target.value })} className={inputClass} />
@@ -149,11 +194,13 @@ export default function OrderForm({ stores, suppliers, drugs, requisitions }) {
                     </Section>
 
                     <div className="mt-4 space-y-2">
-                        <Button className="w-full" disabled={!valid || stores.length === 0} onClick={() => submit(true)}>
-                            <Send className="h-4 w-4" /> Create &amp; submit for approval
-                        </Button>
+                        {canSubmit && (
+                            <Button className="w-full" disabled={!valid || stores.length === 0} onClick={() => submit(true)}>
+                                <Send className="h-4 w-4" /> {editing ? 'Save & submit for approval' : 'Create & submit for approval'}
+                            </Button>
+                        )}
                         <Button variant="outline" className="w-full" disabled={!valid || stores.length === 0} onClick={() => submit(false)}>
-                            Save as draft
+                            {editing ? 'Save changes' : 'Save as draft'}
                         </Button>
                     </div>
                 </div>

@@ -25,6 +25,7 @@ return [
     'session_absolute_minutes' => (int) env('SECURITY_SESSION_ABSOLUTE_MINUTES', 720),
     'single_session' => env('SECURITY_SINGLE_SESSION', false),
 
+    'mfa_enabled' => env('MFA_ENABLED', true), // master switch — off for local testing
     'mfa_issuer' => env('APP_NAME', 'Hospital'),
     'mfa_recovery_codes' => 8,
 

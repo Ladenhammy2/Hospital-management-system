@@ -179,7 +179,7 @@ class ReorderAlertsTest extends TestCase
         $drug = $this->drug($buyer, ['reorder_level' => 10]);
         $this->receiveStock($store, $drug, 2, $buyer);
 
-        $req = $this->proc->createRequisition($store,
+        $req = $this->proc->createRequisition($store, null,
             [['drug_id' => $drug->id, 'quantity' => 50]], null, null, $buyer);
         $this->proc->submitRequisition($req, $buyer);
 
@@ -249,7 +249,7 @@ class ReorderAlertsTest extends TestCase
         $this->receiveStock($store, $covered, 1, $buyer);
         $this->receiveStock($store, $deficient, 1, $buyer);
 
-        $req = $this->proc->createRequisition($store,
+        $req = $this->proc->createRequisition($store, null,
             [['drug_id' => $covered->id, 'quantity' => 20]], null, null, $buyer);
 
         [$prq, $skipped] = $this->svc->draftRequisition(

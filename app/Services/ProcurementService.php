@@ -58,21 +58,19 @@ class ProcurementService
 
     // ==================== B10.1 — requisitions ====================
 
-    /** Create a draft requisition (PRQ-…). Lines: [{drug_id, quantity, note?}]. */
-    public function createRequisition(Store $store, array $lines, ?string $neededBy, ?string $note, User $actor): PurchaseRequisition
+    /** Create a draft requisition (PRQ-…). Lines: [{drug_id, quantity, note?}].
+     *  The supplier is the intended vendor — mandatory on the manual
+     *  form; system drafts (reorder alerts) pass null and the buyer
+     *  picks at PO time. A supplier-tagged requisition locks the PO
+     *  to that supplier (see createOrder). */
+    public function createRequisition(Store $store, ?Supplier $supplier, array $lines, ?string $neededBy, ?string $note, User $actor): PurchaseRequisition
     {
-        if (empty($lines)) {
-            throw ValidationException::withMessages(['lines' => 'A requisition needs at least one line.']);
-        }
-        foreach ($lines as $l) {
-            if ((float) ($l['quantity'] ?? 0) <= 0) {
-                throw ValidationException::withMessages(['lines' => 'Every line needs a positive quantity.']);
-            }
-        }
+        $this->assertRequisitionLines($lines);
 
-        return DB::transaction(function () use ($store, $lines, $neededBy, $note, $actor) {
+        return DB::transaction(function () use ($store, $supplier, $lines, $neededBy, $note, $actor) {
             $req = PurchaseRequisition::create([
                 'store_id' => $store->id,
+                'supplier_id' => $supplier?->id,
                 'requisition_number' => NumberSequence::next($store->company_id, 'PRQ'),
                 'needed_by' => $neededBy,
                 'status' => 'draft',
@@ -92,6 +90,7 @@ class ProcurementService
 
             AuditLogger::record('create', $req, new: [
                 'number' => $req->requisition_number, 'store' => $store->code,
+                'supplier' => $supplier?->name,
                 'items' => count($lines),
             ], module: 'procurement', pageKey: 'B10.1', reason: 'Requisition raised');
 
@@ -163,6 +162,84 @@ class ProcurementService
         });
     }
 
+    /** Edit an UNAPPROVED requisition (draft|submitted) — supplier/
+     *  needed-by/note and the line set. Approval is the point of no
+     *  return; the number and store stay immutable and the prior
+     *  lines soft-delete so the change stays auditable (D-7). */
+    public function updateRequisition(PurchaseRequisition $req, ?Supplier $supplier, array $lines,
+        ?string $neededBy, ?string $note, User $actor): PurchaseRequisition
+    {
+        $this->assertRequisitionLines($lines);
+        $req->refresh();
+        if (! in_array($req->status, ['draft', 'submitted'], true)) {
+            throw ValidationException::withMessages(['requisition' => "Requisition is {$req->status} — only unapproved requisitions can be edited."]);
+        }
+
+        return DB::transaction(function () use ($req, $supplier, $lines, $neededBy, $note, $actor) {
+            $req = PurchaseRequisition::whereKey($req->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($req->status, ['draft', 'submitted'], true)) {
+                throw ValidationException::withMessages(['requisition' => "Requisition is {$req->status} — only unapproved requisitions can be edited."]);
+            }
+
+            $old = [
+                'supplier' => $req->supplier?->name, 'needed_by' => $req->needed_by?->toDateString(),
+                'note' => $req->note, 'items' => $req->items()->count(),
+            ];
+
+            $req->items()->delete(); // soft-delete — the prior set stays auditable
+            foreach ($lines as $l) {
+                PurchaseRequisitionItem::create([
+                    'purchase_requisition_id' => $req->id,
+                    'drug_id' => $l['drug_id'],
+                    'quantity' => (float) $l['quantity'],
+                    'note' => $l['note'] ?? null,
+                ]);
+            }
+
+            $req->forceFill([
+                'supplier_id' => $supplier?->id,
+                'needed_by' => $neededBy,
+                'note' => $note,
+            ])->save();
+
+            AuditLogger::record('update', $req, old: $old, new: [
+                'supplier' => $supplier?->name, 'needed_by' => $neededBy,
+                'note' => $note, 'items' => count($lines),
+            ], module: 'procurement', pageKey: 'B10.1', reason: 'Requisition edited', user: $actor);
+
+            return $req;
+        });
+    }
+
+    /** draft|submitted → cancelled — the ask is withdrawn (mandatory
+     *  reason, U-2). Approved/converted docs are already commitments —
+     *  the PO cancel path handles those. */
+    public function cancelRequisition(PurchaseRequisition $req, string $reason, User $actor): PurchaseRequisition
+    {
+        $req->refresh();
+        if (! in_array($req->status, ['draft', 'submitted'], true)) {
+            throw ValidationException::withMessages(['requisition' => "Requisition is {$req->status} and can't be cancelled."]);
+        }
+
+        return DB::transaction(function () use ($req, $reason, $actor) {
+            $req = PurchaseRequisition::whereKey($req->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($req->status, ['draft', 'submitted'], true)) {
+                throw ValidationException::withMessages(['requisition' => "Requisition is {$req->status} and can't be cancelled."]);
+            }
+            $old = $req->status;
+            $req->forceFill([
+                'status' => 'cancelled', 'cancelled_by' => $actor->id,
+                'cancelled_at' => now(), 'cancel_reason' => $reason,
+            ])->save();
+
+            AuditLogger::record('void', $req, old: ['status' => $old], new: [
+                'status' => 'cancelled', 'cancel_reason' => $reason,
+            ], module: 'procurement', pageKey: 'B10.1', reason: $reason, user: $actor);
+
+            return $req;
+        });
+    }
+
     // ==================== B10.2 — purchase orders ====================
 
     /** Create a draft PO (PO-…), optionally converting an approved
@@ -171,25 +248,18 @@ class ProcurementService
     public function createOrder(Store $store, Supplier $supplier, array $lines, ?PurchaseRequisition $req,
         ?string $expectedOn, ?string $note, User $actor): PurchaseOrder
     {
-        if (empty($lines)) {
-            throw ValidationException::withMessages(['lines' => 'A purchase order needs at least one line.']);
-        }
-        foreach ($lines as $l) {
-            // A negative qty×price would derive a negative total and slip
-            // UNDER the Z-5 approval-limit check — reject, not clamp.
-            if ((float) ($l['quantity'] ?? 0) <= 0) {
-                throw ValidationException::withMessages(['lines' => 'Every line needs a positive quantity.']);
-            }
-            if ((float) ($l['unit_price'] ?? -1) < 0) {
-                throw ValidationException::withMessages(['lines' => 'Unit prices cannot be negative.']);
-            }
-        }
+        // A negative qty×price would derive a negative total and slip
+        // UNDER the Z-5 approval-limit check — reject, not clamp.
+        $this->assertPricedLines($lines);
         $req?->refresh();
         if ($req && $req->status !== 'approved') {
             throw ValidationException::withMessages(['requisition' => 'Only an approved requisition converts into a PO.']);
         }
         if ($req && $req->store_id !== $store->id) {
             throw ValidationException::withMessages(['requisition' => 'The requisition belongs to a different store.']);
+        }
+        if ($req?->supplier_id && $req->supplier_id !== $supplier->id) {
+            throw ValidationException::withMessages(['supplier' => "The requisition names {$req->supplier?->name} — the order must go to that supplier."]);
         }
 
         return DB::transaction(function () use ($store, $supplier, $lines, $req, $expectedOn, $note, $actor) {
@@ -332,6 +402,67 @@ class ProcurementService
         return $this->transition($po, 'closed', 'received', null, $actor, 'B10.2', 'PO closed');
     }
 
+    /** Edit an UNAPPROVED PO (draft|pending_approval) — supplier/
+     *  expected-date/note and the line set; the total re-derives
+     *  (F-10). Approval is the point of no return. The requisition's
+     *  supplier lock still holds — a converted PRQ can't be redirected
+     *  to another vendor by editing. Prior lines soft-delete
+     *  (auditable, D-7). */
+    public function updateOrder(PurchaseOrder $po, Supplier $supplier, array $lines,
+        ?string $expectedOn, ?string $note, User $actor): PurchaseOrder
+    {
+        $this->assertPricedLines($lines);
+        $po->refresh();
+        if (! in_array($po->status, ['draft', 'pending_approval'], true)) {
+            throw ValidationException::withMessages(['order' => "Order is {$po->status} — only unapproved orders can be edited."]);
+        }
+        $locked = $po->requisition?->supplier_id;
+        if ($locked && (int) $locked !== (int) $supplier->id) {
+            throw ValidationException::withMessages(['supplier' => "The requisition names {$po->requisition->supplier?->name} — the order must go to that supplier."]);
+        }
+
+        return DB::transaction(function () use ($po, $supplier, $lines, $expectedOn, $note, $actor) {
+            $po = PurchaseOrder::whereKey($po->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($po->status, ['draft', 'pending_approval'], true)) {
+                throw ValidationException::withMessages(['order' => "Order is {$po->status} — only unapproved orders can be edited."]);
+            }
+
+            $old = [
+                'supplier' => $po->supplier?->name, 'expected_on' => $po->expected_on?->toDateString(),
+                'note' => $po->note, 'items' => $po->items()->count(), 'total' => (float) $po->total,
+            ];
+
+            $po->items()->delete(); // soft-delete — the prior set stays auditable
+            $total = 0.0;
+            foreach ($lines as $l) {
+                $lineTotal = round((float) $l['quantity'] * (float) $l['unit_price'], 2);
+                PurchaseOrderItem::create([
+                    'purchase_order_id' => $po->id,
+                    'drug_id' => $l['drug_id'],
+                    'quantity' => (float) $l['quantity'],
+                    'unit_price' => (float) $l['unit_price'],
+                    'line_total' => $lineTotal,
+                    'received_qty' => 0,
+                ]);
+                $total += $lineTotal;
+            }
+
+            $po->forceFill([
+                'supplier_id' => $supplier->id,
+                'expected_on' => $expectedOn,
+                'note' => $note,
+                'total' => $total,
+            ])->save();
+
+            AuditLogger::record('update', $po, old: $old, new: [
+                'supplier' => $supplier->name, 'expected_on' => $expectedOn,
+                'note' => $note, 'items' => count($lines), 'total' => $total,
+            ], module: 'procurement', pageKey: 'B10.2', reason: 'Purchase order edited', user: $actor);
+
+            return $po;
+        });
+    }
+
     // ==================== B10.3 — goods received note ====================
 
     /** Post a GRN against a receivable PO. Every accepted line runs
@@ -406,10 +537,14 @@ class ProcurementService
                         'quantity' => $received,
                         'batch_no' => $l['batch_no'] ?? null,
                         'expires_at' => $l['expires_at'] ?? null,
-                        'unit_cost' => $l['unit_cost'] ?? null,
+                        // The landed cost is the receiver's override or
+                        // the agreed PO price — batch, GRN item and the
+                        // catalogue reference all carry the same truth.
+                        'unit_cost' => $l['unit_cost'] ?? $poItem->unit_price,
                         'supplier_id' => $po->supplier_id,
                         'source_type' => 'grn_item',
                         'source_id' => null, // backfilled below once the item exists
+                        'page_key' => 'B10.3',
                     ], $actor);
                 }
 
@@ -461,17 +596,7 @@ class ProcurementService
     public function enterInvoice(Supplier $supplier, string $invoiceNo, string $invoiceDate,
         ?PurchaseOrder $po, array $items, User $actor): SupplierInvoice
     {
-        if (empty($items)) {
-            throw ValidationException::withMessages(['items' => 'An invoice needs at least one line.']);
-        }
-        foreach ($items as $it) {
-            if ((float) ($it['quantity'] ?? 0) <= 0) {
-                throw ValidationException::withMessages(['items' => 'Every invoice line needs a positive quantity.']);
-            }
-            if ((float) ($it['unit_price'] ?? -1) < 0) {
-                throw ValidationException::withMessages(['items' => 'Unit prices cannot be negative.']);
-            }
-        }
+        $this->assertPricedLines($items, 'An invoice', 'items');
         if ($po && $po->supplier_id !== $supplier->id) {
             throw ValidationException::withMessages(['supplier' => 'The invoice supplier differs from the PO supplier.']);
         }
@@ -491,55 +616,7 @@ class ProcurementService
                 'created_by' => $actor->id, // explicit — Z-4 keys off this
             ]);
 
-            $total = 0.0;
-            $detail = [];
-            $allMatched = true;
-
-            foreach ($items as $it) {
-                $lineTotal = round((float) $it['quantity'] * (float) $it['unit_price'], 2);
-                $verdict = 'unmatched';
-                $poItem = null;
-                $received = 0.0;
-
-                if ($po && ! empty($it['purchase_order_item_id'])) {
-                    $poItem = $po->items()->where('id', $it['purchase_order_item_id'])->first();
-                }
-                if ($poItem) {
-                    $received = (float) GrnItem::where('purchase_order_item_id', $poItem->id)->sum('qty_received');
-                    $priceOk = abs((float) $it['unit_price'] - (float) $poItem->unit_price) <= 0.005;
-                    $qtyOk = abs((float) $it['quantity'] - $received) <= 0.0005;
-                    $verdict = ! $priceOk ? 'price_variance' : (! $qtyOk ? 'qty_variance' : 'matched');
-                }
-                if ($verdict !== 'matched') {
-                    $allMatched = false;
-                }
-
-                $drugId = $it['drug_id'] ?? $poItem?->drug_id;
-                if (! $drugId) {
-                    throw ValidationException::withMessages(['items' => 'Each invoice line needs a drug or a linked PO item.']);
-                }
-
-                SupplierInvoiceItem::create([
-                    'supplier_invoice_id' => $inv->id,
-                    'purchase_order_item_id' => $poItem?->id,
-                    'drug_id' => $drugId,
-                    'quantity' => (float) $it['quantity'],
-                    'unit_price' => (float) $it['unit_price'],
-                    'line_total' => $lineTotal,
-                    'match_status' => $verdict,
-                ]);
-                $total += $lineTotal;
-                $detail[] = [
-                    'drug_id' => $drugId,
-                    'po_item' => $poItem?->id,
-                    'po_qty' => $poItem ? (float) $poItem->quantity : null,
-                    'grn_qty' => $received,
-                    'sinv_qty' => (float) $it['quantity'],
-                    'po_price' => $poItem ? (float) $poItem->unit_price : null,
-                    'sinv_price' => (float) $it['unit_price'],
-                    'verdict' => $verdict,
-                ];
-            }
+            [$total, $detail, $allMatched] = $this->matchInvoiceLines($inv, $po, $items);
 
             $inv->forceFill([
                 'total' => $total,
@@ -554,6 +631,65 @@ class ProcurementService
 
             return $inv;
         });
+    }
+
+    /** Write the invoice's item rows and run the I-7 match against the
+     *  linked PO (null → every line 'unmatched'). Returns
+     *  [total, match_detail, allMatched] — shared by enterInvoice and
+     *  updateInvoice so an edited bill re-matches identically. */
+    protected function matchInvoiceLines(SupplierInvoice $inv, ?PurchaseOrder $po, array $items): array
+    {
+        $total = 0.0;
+        $detail = [];
+        $allMatched = true;
+
+        foreach ($items as $it) {
+            $lineTotal = round((float) $it['quantity'] * (float) $it['unit_price'], 2);
+            $verdict = 'unmatched';
+            $poItem = null;
+            $received = 0.0;
+
+            if ($po && ! empty($it['purchase_order_item_id'])) {
+                $poItem = $po->items()->where('id', $it['purchase_order_item_id'])->first();
+            }
+            if ($poItem) {
+                $received = (float) GrnItem::where('purchase_order_item_id', $poItem->id)->sum('qty_received');
+                $priceOk = abs((float) $it['unit_price'] - (float) $poItem->unit_price) <= 0.005;
+                $qtyOk = abs((float) $it['quantity'] - $received) <= 0.0005;
+                $verdict = ! $priceOk ? 'price_variance' : (! $qtyOk ? 'qty_variance' : 'matched');
+            }
+            if ($verdict !== 'matched') {
+                $allMatched = false;
+            }
+
+            $drugId = $it['drug_id'] ?? $poItem?->drug_id;
+            if (! $drugId) {
+                throw ValidationException::withMessages(['items' => 'Each invoice line needs a drug or a linked PO item.']);
+            }
+
+            SupplierInvoiceItem::create([
+                'supplier_invoice_id' => $inv->id,
+                'purchase_order_item_id' => $poItem?->id,
+                'drug_id' => $drugId,
+                'quantity' => (float) $it['quantity'],
+                'unit_price' => (float) $it['unit_price'],
+                'line_total' => $lineTotal,
+                'match_status' => $verdict,
+            ]);
+            $total += $lineTotal;
+            $detail[] = [
+                'drug_id' => $drugId,
+                'po_item' => $poItem?->id,
+                'po_qty' => $poItem ? (float) $poItem->quantity : null,
+                'grn_qty' => $received,
+                'sinv_qty' => (float) $it['quantity'],
+                'po_price' => $poItem ? (float) $poItem->unit_price : null,
+                'sinv_price' => (float) $it['unit_price'],
+                'verdict' => $verdict,
+            ];
+        }
+
+        return [$total, $detail, $allMatched];
     }
 
     /** variance → matched: a DIFFERENT user signs the mismatch off
@@ -578,6 +714,88 @@ class ProcurementService
                 'status' => 'matched', 'confirmed_by' => $actor->name,
             ], module: 'procurement', pageKey: 'B10.4',
                 reason: 'Variance confirmed — cleared for payment'.($self ? ' (self — B10.4S override)' : ' (Z-4)'));
+
+            return $inv;
+        });
+    }
+
+    /** Edit an UNPAID invoice — bill number/date, supplier/PO link and
+     *  the line set; the I-7 match re-runs so the verdict stays honest
+     *  (a changed bill earns its own variance sign-off — the prior
+     *  confirmation clears). Blocked once a posted payment exists —
+     *  reverse it first (F-1). */
+    public function updateInvoice(SupplierInvoice $inv, Supplier $supplier, ?PurchaseOrder $po,
+        string $invoiceNo, string $invoiceDate, array $items, User $actor): SupplierInvoice
+    {
+        $this->assertPricedLines($items, 'An invoice', 'items');
+        if ($po && $po->supplier_id !== $supplier->id) {
+            throw ValidationException::withMessages(['supplier' => 'The invoice supplier differs from the PO supplier.']);
+        }
+        if ($po && (int) $po->branch_id !== (int) $actor->branch_id) {
+            throw ValidationException::withMessages(['order' => 'That order belongs to another branch.']);
+        }
+        $inv->refresh();
+        $this->assertInvoiceUnpaid($inv, 'edited');
+
+        return DB::transaction(function () use ($inv, $supplier, $po, $invoiceNo, $invoiceDate, $items, $actor) {
+            $inv = SupplierInvoice::whereKey($inv->id)->lockForUpdate()->firstOrFail();
+            $this->assertInvoiceUnpaid($inv, 'edited');
+
+            $old = [
+                'supplier' => $inv->supplier?->name, 'po' => $inv->order?->po_number,
+                'invoice_no' => $inv->invoice_no, 'invoice_date' => $inv->invoice_date?->toDateString(),
+                'items' => $inv->items()->count(), 'total' => (float) $inv->total,
+                'status' => $inv->status,
+            ];
+
+            $inv->items()->delete(); // soft-delete — the prior bill stays auditable
+            $inv->forceFill([
+                'supplier_id' => $supplier->id,
+                'purchase_order_id' => $po?->id,
+                'invoice_no' => $invoiceNo,
+                'invoice_date' => $invoiceDate,
+            ])->save();
+
+            [$total, $detail, $allMatched] = $this->matchInvoiceLines($inv, $po, $items);
+
+            $inv->forceFill([
+                'total' => $total,
+                'status' => $allMatched ? 'matched' : 'variance',
+                'match_detail' => $detail,
+                'confirmed_by' => null, 'confirmed_at' => null, // re-earn the sign-off
+            ])->save();
+
+            AuditLogger::record('update', $inv, old: $old, new: [
+                'supplier' => $supplier->name, 'po' => $po?->po_number,
+                'invoice_no' => $invoiceNo, 'invoice_date' => $invoiceDate,
+                'items' => count($items), 'total' => $total, 'status' => $inv->status,
+            ], module: 'procurement', pageKey: 'B10.4', reason: 'Supplier invoice edited — match re-run', user: $actor);
+
+            return $inv;
+        });
+    }
+
+    /** unpaid → cancelled — a bill entered wrongly or never owed
+     *  (mandatory reason, U-2). A posted payment must be reversed
+     *  before the invoice can die. */
+    public function cancelInvoice(SupplierInvoice $inv, string $reason, User $actor): SupplierInvoice
+    {
+        $inv->refresh();
+        $this->assertInvoiceUnpaid($inv, 'cancelled');
+
+        return DB::transaction(function () use ($inv, $reason, $actor) {
+            $inv = SupplierInvoice::whereKey($inv->id)->lockForUpdate()->firstOrFail();
+            $this->assertInvoiceUnpaid($inv, 'cancelled');
+
+            $old = $inv->status;
+            $inv->forceFill([
+                'status' => 'cancelled', 'cancelled_by' => $actor->id,
+                'cancelled_at' => now(), 'cancel_reason' => $reason,
+            ])->save();
+
+            AuditLogger::record('void', $inv, old: ['status' => $old], new: [
+                'status' => 'cancelled', 'cancel_reason' => $reason,
+            ], module: 'procurement', pageKey: 'B10.4', reason: $reason, user: $actor);
 
             return $inv;
         });
@@ -770,6 +988,51 @@ class ProcurementService
         }
 
         return $self;
+    }
+
+    /** Shared line-shape checks for requisition lines (no price) —
+     *  keeps the create/update paths identical. */
+    protected function assertRequisitionLines(array $lines): void
+    {
+        if (empty($lines)) {
+            throw ValidationException::withMessages(['lines' => 'A requisition needs at least one line.']);
+        }
+        foreach ($lines as $l) {
+            if ((float) ($l['quantity'] ?? 0) <= 0) {
+                throw ValidationException::withMessages(['lines' => 'Every line needs a positive quantity.']);
+            }
+        }
+    }
+
+    /** Shared line-shape checks for priced lines (orders/invoices) —
+     *  negative prices rejected so a derived total can't slip under
+     *  the Z-5 limit check. */
+    protected function assertPricedLines(array $lines, string $label = 'A purchase order', string $key = 'lines'): void
+    {
+        if (empty($lines)) {
+            throw ValidationException::withMessages([$key => "{$label} needs at least one line."]);
+        }
+        foreach ($lines as $l) {
+            if ((float) ($l['quantity'] ?? 0) <= 0) {
+                throw ValidationException::withMessages([$key => 'Every line needs a positive quantity.']);
+            }
+            if ((float) ($l['unit_price'] ?? -1) < 0) {
+                throw ValidationException::withMessages([$key => 'Unit prices cannot be negative.']);
+            }
+        }
+    }
+
+    /** An invoice is open to edit/cancel only while it could still be
+     *  matched — pending_match/variance/matched — and no posted
+     *  payment anchors it (F-1: money out the door reverses, not edits). */
+    protected function assertInvoiceUnpaid(SupplierInvoice $inv, string $verb): void
+    {
+        if (! in_array($inv->status, ['pending_match', 'matched', 'variance'], true)
+            || $inv->payments()->where('status', 'posted')->exists()) {
+            throw ValidationException::withMessages([
+                'invoice' => "Invoice is {$inv->status} — only unpaid invoices can be {$verb}.",
+            ]);
+        }
     }
 
     /** Small audited status transition used by submit/send/close. */

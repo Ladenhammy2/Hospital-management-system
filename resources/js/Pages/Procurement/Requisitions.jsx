@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
-import { CheckCircle2, ClipboardList, FilePlus2, Send, XCircle } from 'lucide-react';
+import { Ban, CheckCircle2, ClipboardList, Eye, FilePlus2, Pencil, Send, XCircle } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
@@ -25,11 +25,12 @@ const STATUS_OPTS = [
     { value: 'approved', label: 'Approved' },
     { value: 'rejected', label: 'Rejected' },
     { value: 'converted', label: 'Converted to PO' },
+    { value: 'cancelled', label: 'Cancelled' },
 ];
 
 const statusVariant = {
     draft: 'outline', submitted: 'info', approved: 'success',
-    rejected: 'destructive', converted: 'secondary',
+    rejected: 'destructive', converted: 'secondary', cancelled: 'secondary',
 };
 
 /** B10.1 — purchase requisitions: the store asks for stock.
@@ -43,6 +44,8 @@ export default function Requisitions({ rows, filters, stats }) {
     const [status, setStatus] = useState(filters.status || '');
     const [rejectTarget, setRejectTarget] = useState(null);
     const [rejectReason, setRejectReason] = useState('');
+    const [cancelTarget, setCancelTarget] = useState(null);
+    const [cancelReason, setCancelReason] = useState('');
 
     const applyFilters = (over = {}) => router.get(url('procurement/requisitions'), {
         q: over.q ?? q, status: over.status ?? status,
@@ -53,13 +56,22 @@ export default function Requisitions({ rows, filters, stats }) {
     const reject = () => router.post(url(`procurement/requisitions/${rejectTarget.id}/reject`), {
         reason: rejectReason,
     }, { preserveScroll: true, onSuccess: () => { setRejectTarget(null); setRejectReason(''); } });
+    const cancel = () => router.post(url(`procurement/requisitions/${cancelTarget.id}/cancel`), {
+        reason: cancelReason,
+    }, { preserveScroll: true, onSuccess: () => { setCancelTarget(null); setCancelReason(''); } });
 
     const columns = [
         {
             accessorKey: 'number', header: 'Requisition',
-            cell: ({ getValue }) => <span className="font-mono text-xs font-semibold">{getValue()}</span>,
+            cell: ({ row }) => (
+                <Link href={url(`procurement/requisitions/${row.original.id}`)}
+                    className="font-mono text-xs font-semibold text-primary hover:underline">
+                    {row.original.number}
+                </Link>
+            ),
         },
         { accessorKey: 'store', header: 'Store', cell: ({ getValue }) => <Badge variant="outline">{getValue()}</Badge> },
+        { accessorKey: 'supplier', header: 'Supplier', cell: ({ getValue }) => getValue() ?? '—' },
         { accessorKey: 'requested_by', header: 'Requested by' },
         { accessorKey: 'items', header: 'Lines' },
         {
@@ -79,24 +91,37 @@ export default function Requisitions({ rows, filters, stats }) {
             ),
         },
         {
-            id: 'actions', header: '',
+            id: 'actions', header: 'Actions',
             cell: ({ row }) => {
                 const r = row.original;
                 return (
-                    <div className="flex justify-end gap-2">
+                    <div className="flex items-center justify-end gap-1">
+                        <ActionButton label="View" href={url(`procurement/requisitions/${r.id}`)}>
+                            <Eye className="h-4 w-4" />
+                        </ActionButton>
+                        {['draft', 'submitted'].includes(r.status) && can('B10.1.edit') && (
+                            <ActionButton label="Edit" href={url(`procurement/requisitions/${r.id}/edit`)}>
+                                <Pencil className="h-4 w-4" />
+                            </ActionButton>
+                        )}
                         {r.status === 'draft' && can('B10.1.create') && (
-                            <Button size="sm" variant="outline" onClick={() => submit(r.id)}>
-                                <Send className="h-4 w-4" /> Submit
-                            </Button>
+                            <ActionButton label="Submit" onClick={() => submit(r.id)}>
+                                <Send className="h-4 w-4" />
+                            </ActionButton>
+                        )}
+                        {['draft', 'submitted'].includes(r.status) && can('B10.1.void') && (
+                            <ActionButton label="Cancel" destructive onClick={() => setCancelTarget(r)}>
+                                <Ban className="h-4 w-4" />
+                            </ActionButton>
                         )}
                         {r.status === 'submitted' && can('B10.1.approve') && (r.requested_by_id !== auth.user.id || can('B10.1S.approve')) && (
                             <>
-                                <Button size="sm" onClick={() => approve(r.id)}>
-                                    <CheckCircle2 className="h-4 w-4" /> Approve
-                                </Button>
-                                <Button size="sm" variant="destructive" onClick={() => setRejectTarget(r)}>
+                                <ActionButton label="Approve" onClick={() => approve(r.id)}>
+                                    <CheckCircle2 className="h-4 w-4" />
+                                </ActionButton>
+                                <ActionButton label="Reject" destructive onClick={() => setRejectTarget(r)}>
                                     <XCircle className="h-4 w-4" />
-                                </Button>
+                                </ActionButton>
                             </>
                         )}
                     </div>
@@ -141,6 +166,25 @@ export default function Requisitions({ rows, filters, stats }) {
                     <DataTable columns={columns} data={rows} pageSize={15} searchPlaceholder="Filter…" />
                 )}
             </Section>
+
+            <Dialog open={!!cancelTarget} onOpenChange={(o) => !o && setCancelTarget(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Cancel {cancelTarget?.number}</DialogTitle>
+                        <DialogDescription>A reason is mandatory — audited (U-2).</DialogDescription>
+                    </DialogHeader>
+                    <FormField label="Cancellation reason" required>
+                        <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
+                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                    </FormField>
+                    <DialogFooter>
+                        <Button variant="ghost" onClick={() => setCancelTarget(null)}>Back</Button>
+                        <Button variant="destructive" disabled={cancelReason.trim().length < 3} onClick={cancel}>
+                            Cancel requisition
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={!!rejectTarget} onOpenChange={(o) => !o && setRejectTarget(null)}>
                 <DialogContent>

@@ -811,6 +811,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B8.3,view')->name('pharmacy.sale.search');
     Route::post('/pharmacy/sale', [\App\Http\Controllers\PharmacyController::class, 'sale'])
         ->middleware('permission:B8.3,create')->name('pharmacy.sale.store');
+    Route::post('/pharmacy/sales/{dispensation}/dispense', [\App\Http\Controllers\PharmacyController::class, 'dispenseSale'])
+        ->middleware('permission:B8.3,create')->name('pharmacy.sales.dispense');
     Route::post('/pharmacy/items/{item}/return', [\App\Http\Controllers\PharmacyController::class, 'returnItem'])
         ->middleware('permission:B8.5,create')->name('pharmacy.items.return');
     Route::post('/pharmacy/items/{item}/counselling', [\App\Http\Controllers\PharmacyController::class, 'counsel'])
@@ -971,6 +973,14 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B10.1,view')->name('procurement.requisitions.new');
     Route::post('/procurement/requisitions', [\App\Http\Controllers\ProcurementController::class, 'storeRequisition'])
         ->middleware('permission:B10.1,create')->name('procurement.requisitions.store');
+    Route::get('/procurement/requisitions/{requisition}', [\App\Http\Controllers\ProcurementController::class, 'requisitionShow'])
+        ->middleware('permission:B10.1,view')->name('procurement.requisitions.show');
+    Route::get('/procurement/requisitions/{requisition}/edit', [\App\Http\Controllers\ProcurementController::class, 'editRequisition'])
+        ->middleware('permission:B10.1,edit')->name('procurement.requisitions.edit');
+    Route::put('/procurement/requisitions/{requisition}', [\App\Http\Controllers\ProcurementController::class, 'updateRequisition'])
+        ->middleware('permission:B10.1,edit')->name('procurement.requisitions.update');
+    Route::post('/procurement/requisitions/{requisition}/cancel', [\App\Http\Controllers\ProcurementController::class, 'cancelRequisition'])
+        ->middleware('permission:B10.1,void')->name('procurement.requisitions.cancel');
     Route::post('/procurement/requisitions/{requisition}/submit', [\App\Http\Controllers\ProcurementController::class, 'submitRequisition'])
         ->middleware('permission:B10.1,create')->name('procurement.requisitions.submit');
     Route::post('/procurement/requisitions/{requisition}/approve', [\App\Http\Controllers\ProcurementController::class, 'approveRequisition'])
@@ -986,6 +996,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B10.2,create')->name('procurement.orders.store');
     Route::get('/procurement/orders/{purchaseOrder}', [\App\Http\Controllers\ProcurementController::class, 'order'])
         ->middleware('permission:B10.2,view')->name('procurement.orders.show');
+    Route::get('/procurement/orders/{purchaseOrder}/edit', [\App\Http\Controllers\ProcurementController::class, 'editOrder'])
+        ->middleware('permission:B10.2,edit')->name('procurement.orders.edit');
+    Route::put('/procurement/orders/{purchaseOrder}', [\App\Http\Controllers\ProcurementController::class, 'updateOrder'])
+        ->middleware('permission:B10.2,edit')->name('procurement.orders.update');
     Route::post('/procurement/orders/{purchaseOrder}/submit', [\App\Http\Controllers\ProcurementController::class, 'submitOrder'])
         ->middleware('permission:B10.2,create')->name('procurement.orders.submit');
     Route::post('/procurement/orders/{purchaseOrder}/approve', [\App\Http\Controllers\ProcurementController::class, 'approveOrder'])
@@ -1014,6 +1028,12 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B10.4,create')->name('procurement.invoices.store');
     Route::get('/procurement/invoices/{supplierInvoice}', [\App\Http\Controllers\ProcurementController::class, 'invoiceShow'])
         ->middleware('permission:B10.4,view')->name('procurement.invoices.show');
+    Route::get('/procurement/invoices/{supplierInvoice}/edit', [\App\Http\Controllers\ProcurementController::class, 'editInvoice'])
+        ->middleware('permission:B10.4,edit')->name('procurement.invoices.edit');
+    Route::put('/procurement/invoices/{supplierInvoice}', [\App\Http\Controllers\ProcurementController::class, 'updateInvoice'])
+        ->middleware('permission:B10.4,edit')->name('procurement.invoices.update');
+    Route::post('/procurement/invoices/{supplierInvoice}/cancel', [\App\Http\Controllers\ProcurementController::class, 'cancelInvoice'])
+        ->middleware('permission:B10.4,void')->name('procurement.invoices.cancel');
     Route::post('/procurement/invoices/{supplierInvoice}/confirm', [\App\Http\Controllers\ProcurementController::class, 'confirmInvoice'])
         ->middleware('permission:B10.4,approve')->name('procurement.invoices.confirm');
     Route::post('/procurement/invoices/{supplierInvoice}/pay', [\App\Http\Controllers\ProcurementController::class, 'payInvoice'])

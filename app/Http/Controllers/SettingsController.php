@@ -41,7 +41,6 @@ class SettingsController extends Controller
         'general.date_format' => 'string',
         'general.datetime_format' => 'string',
         'finance.year_start' => 'date',
-        'pharmacy.dispense_flow' => 'string',
     ];
 
     public function edit(): Response

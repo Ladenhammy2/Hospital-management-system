@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { CheckCircle2, FilePlus2, ReceiptText, TriangleAlert } from 'lucide-react';
+import { Ban, CheckCircle2, Eye, FilePlus2, Pencil, ReceiptText, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { EmptyState } from '@/src/components/ui/feedback';
 import {
-    Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+    Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
+import { FormField } from '@/src/components/ui/forms';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatNumber } from '@/src/lib/formatters';
@@ -40,12 +41,17 @@ export default function SupplierInvoices({ rows, filters, stats }) {
     const [q, setQ] = useState(filters.q || '');
     const [status, setStatus] = useState(filters.status || '');
     const [detail, setDetail] = useState(null);
+    const [cancelTarget, setCancelTarget] = useState(null);
+    const [cancelReason, setCancelReason] = useState('');
 
     const applyFilters = (over = {}) => router.get(url('procurement/invoices'), {
         q: over.q ?? q, status: over.status ?? status,
     }, { preserveState: true, preserveScroll: true });
 
     const confirm = (id) => router.post(url(`procurement/invoices/${id}/confirm`), {}, { preserveScroll: true });
+    const cancel = () => router.post(url(`procurement/invoices/${cancelTarget.id}/cancel`), {
+        reason: cancelReason,
+    }, { preserveScroll: true, onSuccess: () => { setCancelTarget(null); setCancelReason(''); } });
 
     const columns = [
         {
@@ -84,15 +90,28 @@ export default function SupplierInvoices({ rows, filters, stats }) {
             ),
         },
         {
-            id: 'actions', header: '',
+            id: 'actions', header: 'Actions',
             cell: ({ row }) => {
                 const r = row.original;
                 return (
-                    <div className="flex justify-end">
+                    <div className="flex items-center justify-end gap-1">
+                        <ActionButton label="View" href={url(`procurement/invoices/${r.id}`)}>
+                            <Eye className="h-4 w-4" />
+                        </ActionButton>
+                        {r.editable && can('B10.4.edit') && (
+                            <ActionButton label="Edit" href={url(`procurement/invoices/${r.id}/edit`)}>
+                                <Pencil className="h-4 w-4" />
+                            </ActionButton>
+                        )}
+                        {r.editable && can('B10.4.void') && (
+                            <ActionButton label="Cancel" destructive onClick={() => setCancelTarget(r)}>
+                                <Ban className="h-4 w-4" />
+                            </ActionButton>
+                        )}
                         {r.status === 'variance' && can('B10.4.approve') && !r.own_entry && (
-                            <Button size="sm" onClick={() => confirm(r.id)}>
-                                <CheckCircle2 className="h-4 w-4" /> Confirm variance
-                            </Button>
+                            <ActionButton label="Confirm variance" onClick={() => confirm(r.id)}>
+                                <CheckCircle2 className="h-4 w-4" />
+                            </ActionButton>
                         )}
                     </div>
                 );
@@ -135,6 +154,27 @@ export default function SupplierInvoices({ rows, filters, stats }) {
                     <DataTable columns={columns} data={rows} pageSize={15} searchPlaceholder="Filter…" />
                 )}
             </Section>
+
+            <Dialog open={!!cancelTarget} onOpenChange={(o) => !o && setCancelTarget(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Cancel {cancelTarget?.number}</DialogTitle>
+                        <DialogDescription>
+                            A bill entered wrongly or never owed — the reason is mandatory and audited (U-2).
+                        </DialogDescription>
+                    </DialogHeader>
+                    <FormField label="Cancellation reason" required>
+                        <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
+                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                    </FormField>
+                    <DialogFooter>
+                        <Button variant="ghost" onClick={() => setCancelTarget(null)}>Back</Button>
+                        <Button variant="destructive" disabled={cancelReason.trim().length < 3} onClick={cancel}>
+                            Cancel invoice
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
                 <DialogContent className="max-w-3xl">

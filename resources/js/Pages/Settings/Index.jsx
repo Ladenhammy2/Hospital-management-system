@@ -68,9 +68,6 @@ export default function Index({ values, currencies, languages, timezones, dateFo
         finance: {
             year_start: values['finance.year_start'] ?? '',
         },
-        pharmacy: {
-            dispense_flow: values['pharmacy.dispense_flow'] ?? 'dispense_first',
-        },
     });
 
     const sec = (key) => ({
@@ -190,19 +187,6 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                         <Input type="date" value={form.data.finance.year_start}
                             onChange={(e) => form.setData('finance.year_start', e.target.value)}
                             disabled={!canEdit} />
-                    </FormField>
-                </Section>
-
-                <Section title="Pharmacy" description="How dispensing interacts with payment." grid>
-                    <FormField label="Dispense flow" required error={err('pharmacy.dispense_flow')}
-                        hint="Dispense-first posts an unpaid invoice; pay-first requires payment with the dispense. Either way, a per-dispense payment can still be attached.">
-                        <SearchableSelect value={form.data.pharmacy.dispense_flow}
-                            onChange={(v) => form.setData('pharmacy.dispense_flow', v)}
-                            disabled={!canEdit}
-                            options={[
-                                ['dispense_first', 'Dispense first — invoice settles later'],
-                                ['pay_first', 'Pay first — payment required to dispense'],
-                            ]} />
                     </FormField>
                 </Section>
 

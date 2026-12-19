@@ -5,7 +5,7 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
@@ -15,36 +15,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/src/components/ui/dialogs';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/src/components/ui/tooltips';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
-import { cn } from '@/src/lib/utils';
 
 
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>
-                {href
-                    ? <a href={href} className={cls} aria-label={label}>{children}</a>
-                    : <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>}
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
 
 const emptyContact = {
     name: '', relationship_type_id: '', phone: '', alt_phone: '',

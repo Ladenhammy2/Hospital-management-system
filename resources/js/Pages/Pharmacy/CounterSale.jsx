@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Pill, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Pill, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
@@ -8,22 +8,23 @@ import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { PatientSearch } from '@/src/components/medical/patient';
+import { formatCurrency } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
 const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 const EMPTY_LINE = { drug_id: '', other_drug: '', quantity: '', quantity_unit: 'unit', counselling_note: '' };
 
-/** B8.3 — counter sale (walk-in / OTC). No prescription needed; the
- *  buyer may be a registered patient or a free-text name. Controlled
- *  drugs still force the double signature — OTC ≠ uncontrolled. Stock
- *  draws FEFO and the invoice posts in the same transaction (I-4). */
-export default function CounterSale({ drugOptions, flow, staffOptions, paymentMethods, patientSearchUrl }) {
+/** B8.3 — counter sale (walk-in / OTC), PHASE 1: the bill. No
+ *  prescription needed; the buyer may be a registered patient or a
+ *  free-text name. Posting creates the pending dispensation + unpaid
+ *  invoice — the buyer pays at /payments (B9.3), then the pharmacist
+ *  hands the goods over from the queue (that's where controlled
+ *  drugs get their second signature). */
+export default function CounterSale({ drugOptions, patientSearchUrl }) {
     const [patient, setPatient] = useState(null);
     const [patientResults, setPatientResults] = useState([]);
     const [buyerName, setBuyerName] = useState('');
     const [lines, setLines] = useState([{ ...EMPTY_LINE }]);
-    const [witness, setWitness] = useState({ witness_id: '', witness_password: '' });
-    const [payment, setPayment] = useState({ amount: '', method: 'cash', enabled: flow === 'pay_first' });
 
     const searchPatients = async (q) => {
         const res = await fetch(`${patientSearchUrl}?q=${encodeURIComponent(q)}`);
@@ -33,14 +34,26 @@ export default function CounterSale({ drugOptions, flow, staffOptions, paymentMe
     const setLine = (idx, patch) =>
         setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
 
-    const needsWitness = useMemo(() => lines.some((l) =>
-        drugOptions.find((d) => d.value === l.drug_id)?.controlled
-    ), [lines, drugOptions]);
+    /** A8.24 preview — the category row wins for a registered patient;
+     *  otherwise the generic row. null = unresolved (bills 0.00). */
+    const priceOf = (l) => {
+        const opt = drugOptions.find((d) => d.value === l.drug_id);
+        if (!opt) return null; // free-text line — never priced
+        const cat = patient?.patient_category_id;
+        if (cat != null && opt.category_prices?.[cat] != null) return opt.category_prices[cat];
+        return opt.price ?? null;
+    };
+
+    const priced = useMemo(() => lines.map((l) => {
+        const unit = priceOf(l);
+        const qty = parseFloat(l.quantity) || 0;
+        return { unit, qty, total: unit != null ? unit * qty : 0, unresolved: !!l.drug_id && unit == null };
+    }), [lines, patient, drugOptions]);
+
+    const grandTotal = priced.reduce((s, p) => s + p.total, 0);
 
     const valid = lines.length > 0
-        && lines.every((l) => (l.drug_id || l.other_drug.trim()) && parseFloat(l.quantity) > 0)
-        && (!needsWitness || (witness.witness_id && witness.witness_password.trim()))
-        && (flow !== 'pay_first' || (parseFloat(payment.amount) > 0 && payment.method));
+        && lines.every((l) => (l.drug_id || l.other_drug.trim()) && parseFloat(l.quantity) > 0);
 
     const submit = () => router.post(url('pharmacy/sale'), {
         patient_id: patient?.id ?? null,
@@ -52,10 +65,6 @@ export default function CounterSale({ drugOptions, flow, staffOptions, paymentMe
             quantity_unit: l.quantity_unit || 'unit',
             counselling_note: l.counselling_note || null,
         })),
-        witness_id: needsWitness ? witness.witness_id : null,
-        witness_password: needsWitness ? witness.witness_password : null,
-        payment: payment.enabled && parseFloat(payment.amount) > 0
-            ? { amount: parseFloat(payment.amount), method: payment.method } : null,
     }, { preserveScroll: true, onSuccess: () => setLines([{ ...EMPTY_LINE }]) });
 
     return (
@@ -92,88 +101,70 @@ export default function CounterSale({ drugOptions, flow, staffOptions, paymentMe
                     </Button>
                 }>
                 <div className="space-y-3">
-                    {lines.map((l, idx) => (
-                        <div key={idx} className="grid items-end gap-3 rounded-md border p-3 sm:grid-cols-12">
-                            <FormField label="Drug" required={!l.other_drug.trim()} className="sm:col-span-4">
-                                <SearchableSelect value={l.drug_id} placeholder="— drug —"
-                                    onChange={(v) => setLine(idx, { drug_id: v, other_drug: '' })}
-                                    options={drugOptions} />
-                            </FormField>
-                            <FormField label="Other (no stock)" className="sm:col-span-3">
-                                <input value={l.other_drug} maxLength={200} disabled={!!l.drug_id}
-                                    placeholder="Free-text item" className={inputClass}
-                                    onChange={(e) => setLine(idx, { other_drug: e.target.value })} />
-                            </FormField>
-                            <FormField label="Qty" required className="sm:col-span-1">
-                                <input type="number" step="any" min="0" value={l.quantity} className={inputClass}
-                                    onChange={(e) => setLine(idx, { quantity: e.target.value })} />
-                            </FormField>
-                            <FormField label="Unit" className="sm:col-span-1">
-                                <input value={l.quantity_unit} maxLength={15} className={inputClass}
-                                    onChange={(e) => setLine(idx, { quantity_unit: e.target.value })} />
-                            </FormField>
-                            <FormField label="Counselling" className="sm:col-span-2">
-                                <input value={l.counselling_note} maxLength={500} className={inputClass}
-                                    onChange={(e) => setLine(idx, { counselling_note: e.target.value })} />
-                            </FormField>
-                            <div className="sm:col-span-1 flex justify-end">
-                                <Button type="button" size="sm" variant="outline" disabled={lines.length === 1}
-                                    onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}>
-                                    <Trash2 className="h-4 w-4" />
-                                </Button>
+                    {lines.map((l, idx) => {
+                        const p = priced[idx];
+                        return (
+                            <div key={idx} className="grid items-end gap-3 rounded-md border p-3 sm:grid-cols-12">
+                                <FormField label="Drug" required={!l.other_drug.trim()} className="sm:col-span-4">
+                                    <SearchableSelect value={l.drug_id} placeholder="— drug —"
+                                        onChange={(v) => setLine(idx, { drug_id: v, other_drug: '' })}
+                                        options={drugOptions} />
+                                </FormField>
+                                <FormField label="Other (no stock)" className="sm:col-span-3">
+                                    <input value={l.other_drug} maxLength={200} disabled={!!l.drug_id}
+                                        placeholder="Free-text item" className={inputClass}
+                                        onChange={(e) => setLine(idx, { other_drug: e.target.value })} />
+                                </FormField>
+                                <FormField label="Qty" required className="sm:col-span-1">
+                                    <input type="number" step="any" min="0" value={l.quantity} className={inputClass}
+                                        onChange={(e) => setLine(idx, { quantity: e.target.value })} />
+                                </FormField>
+                                <FormField label="Unit" className="sm:col-span-1">
+                                    <input value={l.quantity_unit} maxLength={15} className={inputClass}
+                                        onChange={(e) => setLine(idx, { quantity_unit: e.target.value })} />
+                                </FormField>
+                                <FormField label="Counselling" className="sm:col-span-2">
+                                    <input value={l.counselling_note} maxLength={500} className={inputClass}
+                                        onChange={(e) => setLine(idx, { counselling_note: e.target.value })} />
+                                </FormField>
+                                <div className="sm:col-span-1 flex justify-end">
+                                    <Button type="button" size="sm" variant="outline" disabled={lines.length === 1}
+                                        onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}>
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                </div>
+                                {l.drug_id && (
+                                    <div className="col-span-full flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-t pt-2 text-sm">
+                                        {p.unresolved ? (
+                                            <span className="flex items-center gap-1 text-amber-700">
+                                                <TriangleAlert className="h-3.5 w-3.5" />
+                                                No approved price — this line bills 0.00 flagged price_unresolved
+                                            </span>
+                                        ) : (
+                                            <>
+                                                <span className="text-muted-foreground">
+                                                    {formatCurrency(p.unit)} <span className="text-xs">/ {l.quantity_unit || 'unit'}</span>
+                                                </span>
+                                                <span className="text-muted-foreground">× {p.qty || 0}</span>
+                                                <span className="font-semibold tabular-nums">= {formatCurrency(p.total)}</span>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </Section>
 
-            {needsWitness && (
-                <Section title={
-                    <div className="flex items-center gap-2">
-                        <ShieldCheck className="h-4 w-4 text-violet-700" />
-                        <span>Second signature required</span>
-                    </div>
-                } className="mt-6" description="A controlled drug is on this sale — a different user must countersign (Z-4).">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <FormField label="Witness" required>
-                            <SearchableSelect value={witness.witness_id} placeholder="— user —"
-                                onChange={(v) => setWitness((w) => ({ ...w, witness_id: v }))}
-                                options={staffOptions.map((u) => ({ value: u.id, label: u.name }))} />
-                        </FormField>
-                        <FormField label="Witness password" required>
-                            <input type="password" value={witness.witness_password} className={inputClass}
-                                onChange={(e) => setWitness((w) => ({ ...w, witness_password: e.target.value }))} />
-                        </FormField>
-                    </div>
-                </Section>
-            )}
-
-            <Section title="Payment" className="mt-6"
-                description={flow === 'pay_first'
-                    ? 'Pay-first flow — the invoice must be covered with this sale.'
-                    : 'Optional — attach a payment or leave the invoice unpaid.'}>
-                <div className="grid gap-4 sm:grid-cols-3">
-                    <FormField label="Collect now">
-                        <label className="flex h-9 items-center gap-2 text-sm">
-                            <input type="checkbox" checked={payment.enabled} disabled={flow === 'pay_first'}
-                                onChange={(e) => setPayment((p) => ({ ...p, enabled: e.target.checked }))} />
-                            {flow === 'pay_first' ? 'Required (pay-first flow)' : 'Attach payment'}
-                        </label>
-                    </FormField>
-                    <FormField label="Amount" required={flow === 'pay_first'}>
-                        <input type="number" step="any" min="0" value={payment.amount}
-                            disabled={!payment.enabled} className={inputClass}
-                            onChange={(e) => setPayment((p) => ({ ...p, amount: e.target.value }))} />
-                    </FormField>
-                    <FormField label="Method" required={flow === 'pay_first'}>
-                        <SearchableSelect value={payment.method} disabled={!payment.enabled}
-                            onChange={(v) => setPayment((p) => ({ ...p, method: v }))}
-                            options={paymentMethods.map((m) => ({ value: m, label: m }))} />
-                    </FormField>
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-x-8 gap-y-2 rounded-md border bg-muted/40 px-4 py-3">
+                <div className="mr-auto text-sm text-muted-foreground">
+                    Billed unpaid — the buyer settles at Payments before the handover.
                 </div>
-            </Section>
-
-            <div className="mt-6 flex justify-end">
+                <div className="text-right">
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">Total payable</div>
+                    <div className="text-xl font-semibold tabular-nums">{formatCurrency(grandTotal)}</div>
+                </div>
                 <Button onClick={submit} disabled={!valid}>
                     <Pill className="h-4 w-4" /> Post sale
                 </Button>

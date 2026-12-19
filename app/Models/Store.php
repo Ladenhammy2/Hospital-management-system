@@ -56,6 +56,9 @@ class Store extends Model
     {
         static::creating(fn (Store $m) => $m->created_by ??= Auth::id());
         static::updating(fn (Store $m) => $m->updated_by = Auth::id());
+        // Administrators are always store members — the strict I-9 write
+        // checks still run, but admin rows are never missing.
+        static::created(fn (Store $m) => \App\Support\AdminAccess::attachAdmins($m));
     }
 
     protected function casts(): array

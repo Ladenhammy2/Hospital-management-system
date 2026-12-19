@@ -17,8 +17,10 @@ use App\Models\Store;
 use App\Models\Supplier;
 use App\Models\SupplierInvoice;
 use App\Models\User;
+use App\Services\PharmacyStockService;
 use App\Services\ProcurementService;
 use App\Support\TenantContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -140,11 +142,13 @@ class ProcurementServiceTest extends TestCase
         $approver = $this->colleague($user);
         $store = $this->store($user);
         $drug = $this->drug($user);
+        $supplier = $this->supplier($user);
         TenantContext::set($user->company_id, $user->branch_id);
 
-        $req = $this->svc->createRequisition($store,
+        $req = $this->svc->createRequisition($store, $supplier,
             [['drug_id' => $drug->id, 'quantity' => 10]], '2027-01-10', 'monthly restock', $user);
         $this->assertSame('draft', $req->status);
+        $this->assertSame($supplier->id, $req->supplier_id);
         $this->assertStringStartsWith('PRQ-', $req->requisition_number);
 
         $req = $this->svc->submitRequisition($req, $user);
@@ -154,7 +158,7 @@ class ProcurementServiceTest extends TestCase
         $this->assertSame('approved', $req->status);
         $this->assertSame($approver->id, $req->approved_by);
 
-        $po = $this->svc->createOrder($store, $this->supplier($user),
+        $po = $this->svc->createOrder($store, $supplier,
             [['drug_id' => $drug->id, 'quantity' => 10, 'unit_price' => 5]],
             $req, null, null, $user);
         $this->assertSame('converted', $req->fresh()->status);
@@ -170,7 +174,7 @@ class ProcurementServiceTest extends TestCase
         $drug = $this->drug($user);
         TenantContext::set($user->company_id, $user->branch_id);
 
-        $req = $this->svc->createRequisition($store, [['drug_id' => $drug->id, 'quantity' => 5]], null, null, $user);
+        $req = $this->svc->createRequisition($store, $this->supplier($user), [['drug_id' => $drug->id, 'quantity' => 5]], null, null, $user);
         $this->svc->submitRequisition($req, $user);
 
         try {
@@ -195,7 +199,7 @@ class ProcurementServiceTest extends TestCase
         $drug = $this->drug($user);
         TenantContext::set($user->company_id, $user->branch_id);
 
-        $req = $this->svc->createRequisition($store, [['drug_id' => $drug->id, 'quantity' => 5]], null, null, $user);
+        $req = $this->svc->createRequisition($store, $this->supplier($user), [['drug_id' => $drug->id, 'quantity' => 5]], null, null, $user);
         $this->svc->submitRequisition($req, $user);
         $req = $this->svc->rejectRequisition($req, 'not budgeted this quarter', $approver);
 
@@ -211,11 +215,50 @@ class ProcurementServiceTest extends TestCase
         $drug = $this->drug($user);
         TenantContext::set($user->company_id, $user->branch_id);
 
-        $req = $this->svc->createRequisition($store, [['drug_id' => $drug->id, 'quantity' => 5]], null, null, $user);
+        $req = $this->svc->createRequisition($store, $this->supplier($user), [['drug_id' => $drug->id, 'quantity' => 5]], null, null, $user);
 
         $this->expectException(ValidationException::class);
         $this->svc->createOrder($store, $this->supplier($user),
             [['drug_id' => $drug->id, 'quantity' => 5, 'unit_price' => 5]], $req, null, null, $user);
+    }
+
+    /** The requisition's supplier locks the PO — a different vendor
+     *  on the order throws; supplierless drafts (reorder alerts)
+     *  leave the choice open. */
+    public function test_po_from_requisition_must_use_its_supplier(): void
+    {
+        $user = $this->makeUser();
+        $approver = $this->colleague($user);
+        $store = $this->store($user);
+        $drug = $this->drug($user);
+        $supplier = $this->supplier($user);
+        $otherSupplier = $this->supplier($user);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        $req = $this->svc->createRequisition($store, $supplier, [['drug_id' => $drug->id, 'quantity' => 5]], null, null, $user);
+        $req = $this->svc->submitRequisition($req, $user);
+        $req = $this->svc->approveRequisition($req, $approver);
+
+        // Different supplier → refused.
+        try {
+            $this->svc->createOrder($store, $otherSupplier,
+                [['drug_id' => $drug->id, 'quantity' => 5, 'unit_price' => 5]], $req, null, null, $user);
+            $this->fail('supplier mismatch must throw');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('supplier', $e->errors());
+        }
+
+        // The named supplier converts fine.
+        $this->svc->createOrder($store, $supplier,
+            [['drug_id' => $drug->id, 'quantity' => 5, 'unit_price' => 5]], $req, null, null, $user);
+
+        // A supplierless requisition (reorder draft) carries no lock.
+        $loose = $this->svc->createRequisition($store, null, [['drug_id' => $drug->id, 'quantity' => 5]], null, null, $user);
+        $loose = $this->svc->submitRequisition($loose, $user);
+        $loose = $this->svc->approveRequisition($loose, $approver);
+        $po = $this->svc->createOrder($store, $otherSupplier,
+            [['drug_id' => $drug->id, 'quantity' => 5, 'unit_price' => 5]], $loose, null, null, $user);
+        $this->assertSame($otherSupplier->id, $po->supplier_id);
     }
 
     // ==================== B10.2 — orders ====================
@@ -686,5 +729,93 @@ class ProcurementServiceTest extends TestCase
         $this->assertDatabaseHas('audit_entries', [
             'action' => 'denied', 'page_key' => 'B10.1', 'user_id' => $user->id,
         ]);
+    }
+
+    // ==================== A8.3↔B10 — reference cost write-back ====================
+
+    /** Option B — a GRN receipt refreshes the catalogue cost_price to
+     *  the landed cost: the receiver's explicit cost when given, the
+     *  agreed PO price otherwise — batch, GRN item and catalogue all
+     *  carry the same truth. */
+    public function test_grn_receipt_refreshes_the_reference_cost(): void
+    {
+        $user = $this->makeUser();
+        $store = $this->store($user);
+        $drug = $this->drug($user);
+        $supplier = $this->supplier($user);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        $po = $this->approvedPo($user, $store, $supplier, $drug, qty: 10, price: 5.0);
+        $item = $po->items()->first();
+
+        // Explicit receipt cost wins.
+        $this->svc->postGrn($po, [[
+            'po_item_id' => $item->id, 'qty_received' => 4,
+            'batch_no' => 'B-1', 'unit_cost' => 4.8,
+        ]], null, $user);
+        $this->assertSame(4.8, (float) $drug->fresh()->cost_price);
+        $this->assertSame(4.8, (float) PharmacyBatch::where('batch_no', 'B-1')->sole()->unit_cost);
+
+        // No cost on the GRN line → the PO price is the landed cost
+        // (and it lands on the batch too, not just the GRN item).
+        $this->svc->postGrn($po, [[
+            'po_item_id' => $item->id, 'qty_received' => 6, 'batch_no' => 'B-2',
+        ]], null, $user);
+        $this->assertSame(5.0, (float) $drug->fresh()->cost_price);
+        $this->assertSame(5.0, (float) PharmacyBatch::where('batch_no', 'B-2')->sole()->unit_cost);
+        $this->assertSame(5.0, (float) GrnItem::where('batch_no', 'B-2')->sole()->unit_cost);
+
+        // The write-back is audited under the GRN page key.
+        $this->assertDatabaseHas('audit_entries', [
+            'action' => 'update', 'page_key' => 'B10.3',
+            'record_type' => Drug::class, 'record_id' => $drug->id,
+        ]);
+    }
+
+    /** A manual B8.6 receipt at a cost refreshes the reference too —
+     *  the stock page is the other place prices enter the system. */
+    public function test_manual_receipt_refreshes_the_reference_cost(): void
+    {
+        $user = $this->makeUser();
+        $store = $this->store($user);
+        $drug = $this->drug($user);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        app(PharmacyStockService::class)->receive($store, $drug, [
+            'quantity' => 8, 'batch_no' => 'M-1', 'unit_cost' => 7.25,
+        ], $user);
+
+        $this->assertSame(7.25, (float) $drug->fresh()->cost_price);
+        $this->assertDatabaseHas('audit_entries', [
+            'action' => 'update', 'page_key' => 'B8.6',
+            'record_type' => Drug::class, 'record_id' => $drug->id,
+        ]);
+
+        // A receipt with no cost typed leaves the reference alone.
+        app(PharmacyStockService::class)->receive($store, $drug, [
+            'quantity' => 2, 'batch_no' => 'M-2',
+        ], $user);
+        $this->assertSame(7.25, (float) $drug->fresh()->cost_price);
+    }
+
+    /** transfer_in carries the SOURCE batch's old cost — custody moved,
+     *  nothing was purchased, so the reference must not move. */
+    public function test_transfer_in_does_not_refresh_the_reference_cost(): void
+    {
+        $user = $this->makeUser();
+        $store = $this->store($user);
+        $drug = $this->drug($user, ['cost_price' => 4.0]);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        DB::transaction(function () use ($store, $drug, $user) {
+            $locked = Store::whereKey($store->id)->lockForUpdate()->firstOrFail();
+            app(PharmacyStockService::class)->receiveLocked($locked, $drug, [
+                'quantity' => 5, 'batch_no' => 'T-1', 'unit_cost' => 9.0,
+            ], $user, 'transfer_in');
+        });
+
+        $this->assertSame(4.0, (float) $drug->fresh()->cost_price);
+        // The destination batch still keeps its carried cost.
+        $this->assertSame(9.0, (float) PharmacyBatch::where('batch_no', 'T-1')->sole()->unit_cost);
     }
 }

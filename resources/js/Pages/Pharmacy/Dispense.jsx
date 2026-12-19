@@ -17,8 +17,9 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text
  *  on FEFO-suggested batches; partial issue is allowed (B8.4), manual
  *  batch picks need a reason (I-2), substitutions need a reason (B8.4),
  *  controlled drugs force a verified second signature (decision), and
- *  pay-first flow blocks until the invoice is covered (setting). */
-export default function Dispense({ rx, items, flow, drugOptions, staffOptions, paymentMethods }) {
+ *  the meds bill raised at signing must be settled at Payments before
+ *  anything dispenses (pay-before-dispense gate). */
+export default function Dispense({ rx, items, bill, drugOptions, staffOptions }) {
     // Per-line working state: enabled lines with editable qty/picks.
     const [lines, setLines] = useState(() => items.map((i) => ({
         rx_item_id: i.id,
@@ -33,7 +34,6 @@ export default function Dispense({ rx, items, flow, drugOptions, staffOptions, p
         counselling_note: '',
     })));
     const [witness, setWitness] = useState({ witness_id: '', witness_password: '' });
-    const [payment, setPayment] = useState({ amount: '', method: 'cash', enabled: flow === 'pay_first' });
 
     const setLine = (idx, patch) =>
         setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
@@ -58,8 +58,12 @@ export default function Dispense({ rx, items, flow, drugOptions, staffOptions, p
             if (l.substitute && (!l.substitute_drug_id || !l.substitution_reason.trim())) return false;
             return true;
         })
-        && (!needsWitness || (witness.witness_id && witness.witness_password.trim()))
-        && (flow !== 'pay_first' || (parseFloat(payment.amount) > 0 && payment.method));
+        && (!needsWitness || (witness.witness_id && witness.witness_password.trim()));
+
+    // Pay-before-dispense — a patient-papered bill must be settled at
+    // Payments first; sponsor bills and settled invoices pass through.
+    const billOutstanding = bill && bill.payer === 'patient'
+        && !['paid', 'cancelled'].includes(bill.status);
 
     const submit = () => {
         router.post(url(`pharmacy/prescriptions/${rx.id}/dispense`), {
@@ -77,9 +81,6 @@ export default function Dispense({ rx, items, flow, drugOptions, staffOptions, p
             })),
             witness_id: needsWitness ? witness.witness_id : null,
             witness_password: needsWitness ? witness.witness_password : null,
-            payment: payment.enabled && parseFloat(payment.amount) > 0
-                ? { amount: parseFloat(payment.amount), method: payment.method }
-                : null,
         }, { preserveScroll: true });
     };
 
@@ -255,34 +256,27 @@ export default function Dispense({ rx, items, flow, drugOptions, staffOptions, p
                 </Section>
             )}
 
-            <Section title="Payment" className="mt-6"
-                description={flow === 'pay_first'
-                    ? 'This facility runs pay-first dispensing — the invoice must be covered before stock leaves.'
-                    : 'Optional — attach a payment with the dispense, or leave the invoice unpaid for the cashier.'}>
-                <div className="grid gap-4 sm:grid-cols-3">
-                    <FormField label="Collect now">
-                        <label className="flex h-9 items-center gap-2 text-sm">
-                            <input type="checkbox" checked={payment.enabled} disabled={flow === 'pay_first'}
-                                onChange={(e) => setPayment((p) => ({ ...p, enabled: e.target.checked }))} />
-                            {flow === 'pay_first' ? 'Required (pay-first flow)' : 'Attach payment'}
-                        </label>
-                    </FormField>
-                    <FormField label="Amount" required={flow === 'pay_first'}>
-                        <input type="number" step="any" min="0" value={payment.amount}
-                            disabled={!payment.enabled} className={inputClass}
-                            onChange={(e) => setPayment((p) => ({ ...p, amount: e.target.value }))} />
-                    </FormField>
-                    <FormField label="Method" required={flow === 'pay_first'}>
-                        <SearchableSelect value={payment.method} disabled={!payment.enabled}
-                            onChange={(v) => setPayment((p) => ({ ...p, method: v }))}
-                            options={paymentMethods.map((m) => ({ value: m, label: m }))} />
-                    </FormField>
+            {billOutstanding ? (
+                <div className="mt-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+                    Meds bill <span className="font-mono font-medium">{bill.number}</span> is{' '}
+                    {bill.status.replace('_', ' ')} — the patient must settle it at Payments
+                    before anything leaves the shelf.
                 </div>
-            </Section>
+            ) : bill ? (
+                <div className="mt-6 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                    Meds bill <span className="font-mono font-medium">{bill.number}</span>{' '}
+                    {bill.payer === 'sponsor' ? 'is sponsor-billed' : 'is settled'} — ready to dispense.
+                </div>
+            ) : (
+                <div className="mt-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    No meds bill on file yet — one is raised on submit, and the patient settles
+                    it at Payments before dispensing completes.
+                </div>
+            )}
 
             <div className="mt-6 flex justify-end gap-2">
                 <Button asChild variant="outline"><Link href={url('pharmacy')}>Cancel</Link></Button>
-                <Button onClick={submit} disabled={!valid}>
+                <Button onClick={submit} disabled={!valid || billOutstanding}>
                     <Pill className="h-4 w-4" /> Dispense {activeLines.length} line{activeLines.length === 1 ? '' : 's'}
                 </Button>
             </div>

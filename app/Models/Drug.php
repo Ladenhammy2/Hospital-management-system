@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
+use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +29,7 @@ class Drug extends Model
         'controlled' => 'boolean',
         'pregnancy_caution' => 'boolean',
         'display_order' => 'integer',
+        'cost_price' => 'decimal:2',
     ];
 
     protected static function booted(): void
@@ -75,6 +77,27 @@ class Drug extends Model
     public function isInUse(): bool
     {
         return $this->usageCount() > 0;
+    }
+
+    /** A8.3/B10 — keep the catalogue reference cost honest: every
+     *  priced receipt writes its unit cost back, so `cost_price` is
+     *  always the last cost goods actually landed at (the per-receipt
+     *  truth stays on grn_items/pharmacy_batches — D-8). No-op on a
+     *  null or unchanged cost. */
+    public function syncCostPrice(?float $cost, ?User $actor = null, string $pageKey = 'B8.6'): void
+    {
+        if ($cost === null || (float) $this->cost_price === (float) $cost) {
+            return;
+        }
+
+        $old = $this->cost_price;
+        $this->forceFill(['cost_price' => $cost])->save();
+
+        AuditLogger::record('update', $this,
+            old: ['cost_price' => $old !== null ? (float) $old : null],
+            new: ['cost_price' => (float) $cost],
+            module: 'pharmacy', pageKey: $pageKey, user: $actor,
+            reason: 'Reference cost refreshed from a purchase receipt');
     }
 
     /** Display label — 'Amoxicillin 250mg cap'. */

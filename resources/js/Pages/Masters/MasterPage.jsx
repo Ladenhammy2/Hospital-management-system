@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, router, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import {
     Ban,
     ChevronRight,
@@ -14,7 +14,7 @@ import {
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import {
     Dialog,
     DialogContent,
@@ -26,11 +26,6 @@ import {
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/src/components/ui/tooltips';
 import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { TAG_COLOURS } from '@/src/lib/constants';
@@ -43,25 +38,6 @@ const selectClass =
 /** Whitelisted icons for meta.rowActions entries — extend as masters
  *  add row links. */
 const ROW_ACTION_ICONS = { history: History };
-
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    const control = href ? (
-        <Link href={href} className={cls} aria-label={label}>{children}</Link>
-    ) : (
-        <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>
-    );
-
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>{control}</TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
 
 function csrfToken() {
     const match = document.cookie.match(/XSRF-TOKEN=([^;]+)/);

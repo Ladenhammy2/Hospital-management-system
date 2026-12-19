@@ -126,7 +126,9 @@ class ReorderAlertService
             ]);
         }
 
-        $req = $this->procurement->createRequisition($store, $lines, null,
+        // No supplier yet — the system draft leaves the vendor choice
+        // to the buyer at PO time (manual requisitions require one).
+        $req = $this->procurement->createRequisition($store, null, $lines, null,
             'Raised from reorder alerts (B10.12)', $actor);
 
         AuditLogger::record('create', $req, new: [

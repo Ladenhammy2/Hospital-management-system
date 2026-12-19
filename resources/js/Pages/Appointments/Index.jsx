@@ -18,7 +18,7 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { AppointmentStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
@@ -42,24 +42,6 @@ import { cn } from '@/src/lib/utils';
 
 
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    const control = href ? (
-        <Link href={href} className={cls} aria-label={label}>{children}</Link>
-    ) : (
-        <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>
-    );
-
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>{control}</TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
 
 /** B2.3 — the day's appointments for this facility: filter by date,
  *  doctor, status; act per lifecycle (check-in → consult → complete,

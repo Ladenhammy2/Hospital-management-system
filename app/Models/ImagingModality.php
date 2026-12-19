@@ -30,6 +30,8 @@ class ImagingModality extends Model
     {
         static::creating(fn (ImagingModality $m) => $m->created_by ??= Auth::id());
         static::updating(fn (ImagingModality $m) => $m->updated_by = Auth::id());
+        // S-9 — administrators hold modality access by default.
+        static::created(fn (ImagingModality $m) => \App\Support\AdminAccess::attachAdmins($m));
     }
 
     public function facilities(): BelongsToMany

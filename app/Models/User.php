@@ -90,9 +90,15 @@ class User extends Authenticatable implements MustVerifyEmail
     /**
      * Does any granted role allow $capability on $pageKey?
      * Deny by default: no matching permission row means no access.
+     * The is_system Administrator is always permitted — including page
+     * keys added to the matrix after the role's rows were seeded.
      */
     public function hasPermission(string $pageKey, string $capability = 'view'): bool
     {
+        if ($this->isAdministrator()) {
+            return true;
+        }
+
         $column = 'can_'.$capability;
 
         foreach ($this->allRoles() as $role) {
@@ -117,6 +123,18 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function permissionSlugs(): array
     {
+        // Administrators hold every configured page outright — new keys
+        // appear for them without waiting on a permission-matrix save.
+        if ($this->isAdministrator()) {
+            return collect(config('permissions.sections'))
+                ->flatMap(fn (array $section) => array_keys($section['pages']))
+                ->flatMap(fn (string $key) => collect(RolePermission::CAPABILITIES)
+                    ->map(fn (string $cap) => $key.'.'.$cap))
+                ->unique()
+                ->values()
+                ->all();
+        }
+
         return $this->allRoles()
             ->flatMap(fn (Role $role) => $role->permissions()->get())
             ->flatMap(fn (RolePermission $p) => collect(RolePermission::CAPABILITIES)
@@ -159,6 +177,12 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function requiresMfa(): bool
     {
+        // The env master switch turns the whole MFA layer off (local
+        // testing) without touching roles or enrolled secrets.
+        if (! config('security.mfa_enabled', true)) {
+            return false;
+        }
+
         return $this->allRoles()->contains(fn (Role $r) => $r->requires_mfa);
     }
 
@@ -170,6 +194,10 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function mfaEnabled(): bool
     {
+        if (! config('security.mfa_enabled', true)) {
+            return false;
+        }
+
         return $this->mfa_enabled_at !== null && $this->mfa_secret !== null;
     }
 

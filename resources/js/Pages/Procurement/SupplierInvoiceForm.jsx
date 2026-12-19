@@ -13,17 +13,32 @@ import { url } from '@/src/lib/url';
 
 const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 
-/** B10.4 — enter the supplier's invoice. Picking a PO pre-fills
- *  lines linked to its items so the server runs the I-7 three-way
- *  match; unlinked lines flag 'unmatched' (billing what wasn't
- *  ordered is a visible variance, not silent acceptance). */
-export default function SupplierInvoiceForm({ suppliers, drugs, orders }) {
-    const [form, setForm] = useState({ supplier_id: null, purchase_order_id: null, invoice_no: '', invoice_date: '' });
-    const [items, setItems] = useState([{ purchase_order_item_id: null, drug_id: null, quantity: '', unit_price: '' }]);
+/** B10.4 — enter or edit the supplier's invoice. Picking a PO
+ *  pre-fills lines linked to its items so the server runs the I-7
+ *  three-way match; unlinked lines flag 'unmatched' (billing what
+ *  wasn't ordered is a visible variance, not silent acceptance).
+ *  Editing is unpaid-invoices-only — saving re-runs the match. */
+export default function SupplierInvoiceForm({ suppliers, drugs, orders, invoice = null }) {
+    const editing = !!invoice;
+    const [form, setForm] = useState({
+        supplier_id: invoice?.supplier_id ?? null,
+        purchase_order_id: invoice?.purchase_order_id ?? null,
+        invoice_no: invoice?.invoice_no ?? '',
+        invoice_date: invoice?.invoice_date ?? '',
+    });
+    const [items, setItems] = useState(
+        invoice?.items?.length
+            ? invoice.items.map((i) => ({
+                purchase_order_item_id: i.purchase_order_item_id, drug_id: i.drug_id,
+                quantity: String(i.quantity), unit_price: String(i.unit_price),
+            }))
+            : [{ purchase_order_item_id: null, drug_id: null, quantity: '', unit_price: '' }]
+    );
     const [errors, setErrors] = useState({});
 
     const supplierOptions = useMemo(() => suppliers.map((s) => ({ value: s.id, label: s.name })), [suppliers]);
     const drugOptions = useMemo(() => drugs.map((d) => ({ value: d.id, label: d.label })), [drugs]);
+    const costById = useMemo(() => new Map(drugs.map((d) => [d.id, d.cost_price])), [drugs]);
     const poOptions = useMemo(() => [
         { value: null, label: 'No PO (free invoice)' },
         ...orders
@@ -54,7 +69,7 @@ export default function SupplierInvoiceForm({ suppliers, drugs, orders }) {
     const valid = form.supplier_id && form.invoice_no.trim() && form.invoice_date
         && items.some((l) => l.drug_id && parseFloat(l.quantity) > 0 && parseFloat(l.unit_price) >= 0);
 
-    const submit = () => router.post(url('procurement/invoices'), {
+    const payload = () => ({
         supplier_id: form.supplier_id,
         purchase_order_id: form.purchase_order_id,
         invoice_no: form.invoice_no.trim(),
@@ -65,17 +80,25 @@ export default function SupplierInvoiceForm({ suppliers, drugs, orders }) {
             quantity: parseFloat(l.quantity),
             unit_price: parseFloat(l.unit_price) || 0,
         })),
-    }, { onError: setErrors });
+    });
+
+    const submit = () => editing
+        ? router.put(url(`procurement/invoices/${invoice.id}`), payload(), { onError: setErrors })
+        : router.post(url('procurement/invoices'), payload(), { onError: setErrors });
 
     return (
         <AppLayout
-            title="Enter supplier invoice"
-            description="The bill arrives — lines link to PO items so the three-way match can run (I-7)."
-            breadcrumbs={[{ label: 'Inventory' }, { label: 'Supplier invoices', href: url('procurement/invoices') }, { label: 'New' }]}
+            title={editing ? `Edit invoice ${invoice.number}` : 'Enter supplier invoice'}
+            description={editing
+                ? 'Unpaid only — saving re-runs the three-way match and clears any prior variance sign-off.'
+                : 'The bill arrives — lines link to PO items so the three-way match can run (I-7).'}
+            breadcrumbs={[{ label: 'Inventory' }, { label: 'Supplier invoices', href: url('procurement/invoices') }, { label: editing ? 'Edit' : 'New' }]}
         >
             <div className="mb-4">
                 <Button variant="ghost" size="sm" asChild>
-                    <Link href={url('procurement/invoices')}><ArrowLeft className="h-4 w-4" /> Back</Link>
+                    <Link href={editing ? url(`procurement/invoices/${invoice.id}`) : url('procurement/invoices')}>
+                        <ArrowLeft className="h-4 w-4" /> Back
+                    </Link>
                 </Button>
             </div>
 
@@ -92,7 +115,7 @@ export default function SupplierInvoiceForm({ suppliers, drugs, orders }) {
                                     <div className="grid grid-cols-12 items-end gap-2">
                                         <div className="col-span-5">
                                             <FormField label={i === 0 ? 'Drug' : ''} required={i === 0}>
-                                                <SearchableSelect value={l.drug_id} onChange={(v) => setItem(i, { drug_id: v, purchase_order_item_id: l.purchase_order_item_id && (selectedPo?.items.find((p) => p.id === l.purchase_order_item_id)?.drug_id === v ? l.purchase_order_item_id : null) })}
+                                                <SearchableSelect value={l.drug_id} onChange={(v) => setItem(i, { drug_id: v, purchase_order_item_id: l.purchase_order_item_id && (selectedPo?.items.find((p) => p.id === l.purchase_order_item_id)?.drug_id === v ? l.purchase_order_item_id : null), ...(costById.get(v) != null ? { unit_price: String(costById.get(v)) } : {}) })}
                                                     options={drugOptions} placeholder="Select drug…" />
                                             </FormField>
                                         </div>
@@ -154,7 +177,7 @@ export default function SupplierInvoiceForm({ suppliers, drugs, orders }) {
                     </Section>
 
                     <Button className="mt-4 w-full" disabled={!valid} onClick={submit}>
-                        <FileCheck className="h-4 w-4" /> Enter &amp; match
+                        <FileCheck className="h-4 w-4" /> {editing ? 'Save & re-match' : 'Enter & match'}
                     </Button>
                 </div>
             </div>

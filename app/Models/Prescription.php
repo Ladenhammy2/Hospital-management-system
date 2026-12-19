@@ -52,6 +52,13 @@ class Prescription extends Model
         return $this->belongsTo(User::class, 'prescriber_id');
     }
 
+    /** The meds bill raised at signing (B8.2↔B9 pay-before-dispense). */
+    public function invoice(): HasMany
+    {
+        return $this->hasMany(Invoice::class, 'source_id')
+            ->where('source_type', 'prescription');
+    }
+
     public function signedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'signed_by');

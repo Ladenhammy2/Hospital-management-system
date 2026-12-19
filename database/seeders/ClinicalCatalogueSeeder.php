@@ -279,6 +279,11 @@ class ClinicalCatalogueSeeder extends Seeder
                     'name' => $d['name'],
                     'dosage_form_id' => $formIds[$d['form']] ?? null,
                     'strength' => $d['strength'] ?? null,
+                    // Starter reference cost (I-8) — a whole number ending
+                    // in 0 or 5, 20–60, so the seeded catalogue exercises
+                    // the PO/GRN cost paths; real receipts overwrite it
+                    // via syncCostPrice.
+                    'cost_price' => 5 * fake()->numberBetween(4, 12),
                     'controlled' => $d['ctl'] ?? false,
                     'pregnancy_caution' => $d['preg'] ?? false,
                     'display_order' => $i + 1,

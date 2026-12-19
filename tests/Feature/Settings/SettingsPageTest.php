@@ -75,7 +75,6 @@ class SettingsPageTest extends TestCase
                 'datetime_format' => 'Y-m-d H:i:s',
             ],
             'finance' => ['year_start' => '2026-07-01'],
-            'pharmacy' => ['dispense_flow' => 'dispense_first'],
         ], $overrides);
     }
 

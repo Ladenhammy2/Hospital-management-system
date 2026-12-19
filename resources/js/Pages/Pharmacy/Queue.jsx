@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { Pill, Syringe, TriangleAlert, Undo2, XCircle } from 'lucide-react';
+import { Lock, Pill, ShoppingCart, Syringe, TriangleAlert, Undo2, XCircle } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
@@ -22,14 +22,17 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text
 
 /** B8.1 — the prescription queue. Signed and part-dispensed Rxs for
  *  this branch's pharmacy store, oldest first. Flags surface C-2/C-8
- *  warnings before the desk opens. Below: recent dispensations for
- *  returns (B8.5) and voids (B8.2 void). */
-export default function Queue({ rows, recent, returnReasons, flow, hasStore }) {
+ *  warnings before the desk opens. Below: counter sales billed and
+ *  awaiting payment (B8.3 — collect at Payments first), then recent
+ *  dispensations for returns (B8.5) and voids (B8.2 void). */
+export default function Queue({ rows, recent, returnReasons, hasStore, pendingSales = [], staffOptions = [] }) {
     const { can } = usePermissions();
     const [ret, setRet] = useState(null); // {item, disp}
     const [retForm, setRetForm] = useState({ quantity: '', return_reason_id: '' });
     const [cancelDisp, setCancelDisp] = useState(null);
     const [cancelReason, setCancelReason] = useState('');
+    const [dispenseSale, setDispenseSale] = useState(null); // pending-sale row for the witness dialog
+    const [saleWitness, setSaleWitness] = useState({ witness_id: '', witness_password: '' });
 
     const submitReturn = () => router.post(url(`pharmacy/items/${ret.item.id}/return`), {
         quantity: parseFloat(retForm.quantity),
@@ -39,6 +42,14 @@ export default function Queue({ rows, recent, returnReasons, flow, hasStore }) {
     const submitCancel = () => router.post(url(`pharmacy/dispensations/${cancelDisp.id}/cancel`), {
         reason: cancelReason,
     }, { preserveScroll: true, onSuccess: () => { setCancelDisp(null); setCancelReason(''); } });
+
+    const handOver = (sale) => sale.controlled
+        ? setDispenseSale(sale) // controlled → witness dialog first
+        : router.post(url(`pharmacy/sales/${sale.id}/dispense`), {}, { preserveScroll: true });
+    const submitHandover = () => router.post(url(`pharmacy/sales/${dispenseSale.id}/dispense`), {
+        witness_id: saleWitness.witness_id || null,
+        witness_password: saleWitness.witness_password || null,
+    }, { preserveScroll: true, onSuccess: () => { setDispenseSale(null); setSaleWitness({ witness_id: '', witness_password: '' }); } });
     const flagCell = (rx) => (
         <div className="flex flex-wrap gap-1">
             {rx.flags.allergy && (
@@ -96,6 +107,27 @@ export default function Queue({ rows, recent, returnReasons, flow, hasStore }) {
             ),
         },
         {
+            id: 'bill',
+            header: 'Bill',
+            cell: ({ row }) => {
+                const b = row.original.bill;
+                if (!b) {
+                    return <span className="text-xs text-muted-foreground">—</span>;
+                }
+                if (b.payer === 'sponsor') {
+                    return <Badge variant="outline" className="text-[10px]">SPONSOR</Badge>;
+                }
+                if (b.status === 'paid' || b.status === 'cancelled') {
+                    return <Badge variant="success" className="text-[10px]">PAID</Badge>;
+                }
+                return (
+                    <Badge variant="destructive" className="text-[10px]">
+                        {b.status === 'part_paid' ? 'PART PAID' : 'UNPAID'}
+                    </Badge>
+                );
+            },
+        },
+        {
             id: 'flags',
             header: 'Flags',
             cell: ({ row }) => flagCell(row.original),
@@ -103,22 +135,33 @@ export default function Queue({ rows, recent, returnReasons, flow, hasStore }) {
         {
             id: 'actions',
             header: '',
-            cell: ({ row }) => (
-                <div className="flex justify-end">
-                    <Button asChild size="sm">
-                        <Link href={url(`pharmacy/prescriptions/${row.original.id}`)}>
-                            <Pill className="h-4 w-4" /> Dispense
-                        </Link>
-                    </Button>
-                </div>
-            ),
+            cell: ({ row }) => {
+                const b = row.original.bill;
+                const unpaid = b && b.payer === 'patient' && !['paid', 'cancelled'].includes(b.status);
+                return (
+                    <div className="flex justify-end">
+                        {unpaid ? (
+                            <Button size="sm" variant="outline" disabled
+                                title={`${b.number} is ${b.status.replace('_', ' ')} — the patient settles it at Payments first.`}>
+                                <Lock className="h-4 w-4" /> Pay first
+                            </Button>
+                        ) : (
+                            <Button asChild size="sm">
+                                <Link href={url(`pharmacy/prescriptions/${row.original.id}`)}>
+                                    <Pill className="h-4 w-4" /> Dispense
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
+                );
+            },
         },
     ];
 
     return (
         <AppLayout
             title="Prescription queue"
-            description={`Signed prescriptions awaiting dispensing — ${flow === 'pay_first' ? 'pay-first flow' : 'dispense-first flow'}.`}
+            description="Signed prescriptions awaiting dispensing — the meds bill must be settled at Payments before a line dispenses."
             breadcrumbs={[{ label: 'Pharmacy' }, { label: 'Queue' }]}
         >
             <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -145,6 +188,55 @@ export default function Queue({ rows, recent, returnReasons, flow, hasStore }) {
                         searchPlaceholder="Search patient, MRN or prescriber…" />
                 )}
             </Section>
+
+            {pendingSales.length > 0 && (
+                <Section title={`Counter sales awaiting payment (${pendingSales.length})`} className="mt-6"
+                    description="Billed at the counter — the invoice settles at Payments first, then the pharmacist hands the goods over here.">
+                    <div className="space-y-2">
+                        {pendingSales.map((s) => {
+                            const settled = s.invoice && (s.invoice.payer !== 'patient' || s.invoice.status === 'paid');
+                            return (
+                                <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
+                                    <span className="font-mono font-medium">{s.number}</span>
+                                    <span>{s.buyer}</span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {s.items} line{s.items === 1 ? '' : 's'} · {formatDateTime(s.created_at)}
+                                    </span>
+                                    {s.controlled && (
+                                        <Badge variant="outline" className="text-[10px] text-violet-700 border-violet-300">controlled</Badge>
+                                    )}
+                                    {s.invoice && (
+                                        <Badge variant={settled ? 'success' : 'destructive'} className="text-[10px]">
+                                            {s.invoice.payer !== 'patient' ? 'SPONSOR' : s.invoice.status.replace('_', ' ').toUpperCase()}
+                                        </Badge>
+                                    )}
+                                    <div className="ml-auto flex items-center gap-2">
+                                        {settled ? (
+                                            can('B8.3.create') && (
+                                                <Button size="sm" onClick={() => handOver(s)}>
+                                                    <ShoppingCart className="h-4 w-4" /> Hand over
+                                                </Button>
+                                            )
+                                        ) : (
+                                            <Button size="sm" variant="outline" disabled
+                                                title={`${s.invoice?.number ?? 'Bill'} is unpaid — the buyer settles at Payments first.`}>
+                                                <Lock className="h-4 w-4" /> Pay first
+                                            </Button>
+                                        )}
+                                        {can('B8.2.void') && (
+                                            <button type="button"
+                                                className="inline-flex items-center gap-1 text-xs text-red-700 underline"
+                                                onClick={() => setCancelDisp(s)}>
+                                                <XCircle className="h-3.5 w-3.5" /> void
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </Section>
+            )}
 
             <Section title={`Recent dispensations (${recent.length})`} className="mt-6"
                 description="Completed issues — return stock per line (B8.5) or void the whole document (B8.2).">
@@ -243,6 +335,36 @@ export default function Queue({ rows, recent, returnReasons, flow, hasStore }) {
                         <Button onClick={submitReturn}
                             disabled={!(parseFloat(retForm.quantity) > 0) || !retForm.return_reason_id}>
                             Post return
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={!!dispenseSale} onOpenChange={(v) => !v && setDispenseSale(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Hand over — {dispenseSale?.number}</DialogTitle>
+                        <DialogDescription>
+                            This sale contains a controlled drug — a different active user must
+                            countersign the physical handover (Z-4). The register stamps it.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <FormField label="Witness" required>
+                            <SearchableSelect value={saleWitness.witness_id} placeholder="— user —"
+                                onChange={(v) => setSaleWitness((w) => ({ ...w, witness_id: v }))}
+                                options={(staffOptions ?? []).map((u) => ({ value: u.id, label: u.name }))} />
+                        </FormField>
+                        <FormField label="Witness password" required>
+                            <input type="password" value={saleWitness.witness_password} className={inputClass}
+                                onChange={(e) => setSaleWitness((w) => ({ ...w, witness_password: e.target.value }))} />
+                        </FormField>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setDispenseSale(null)}>Back</Button>
+                        <Button onClick={submitHandover}
+                            disabled={!saleWitness.witness_id || !saleWitness.witness_password.trim()}>
+                            Sign &amp; hand over
                         </Button>
                     </DialogFooter>
                 </DialogContent>

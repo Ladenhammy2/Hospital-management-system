@@ -217,4 +217,76 @@ class DrugMasterTest extends TestCase
         $this->assertSame('superseded', $rows[0]->status);
         $this->assertSame('approved', $rows[1]->status);
     }
+
+    // ---------- A8.3 cost_price — the I-8 gated reference cost ----------
+
+    /** The catalogue cost is settable at create/edit — but only by a
+     *  B8.6 editor (I-8 cost visibility). */
+    public function test_cost_price_persists_for_a_cost_capable_editor(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit'], 'B8.6' => ['edit']]);
+
+        $this->actingAs($user)
+            ->post(route('masters.drugs.store'), $this->payload([
+                'name' => 'Cost Drug A', 'cost_price' => '42.50',
+            ]))->assertRedirect();
+
+        $drug = Drug::where('name', 'Cost Drug A')->sole();
+        $this->assertSame(42.50, (float) $drug->cost_price);
+
+        // Editable too — and clearable (blank → null).
+        $this->actingAs($user)
+            ->put(route('masters.drugs.update', $drug), $this->payload([
+                'code' => $drug->code, 'name' => $drug->name, 'cost_price' => '55',
+            ]))->assertRedirect();
+        $this->assertSame(55.0, (float) $drug->fresh()->cost_price);
+    }
+
+    /** A user without B8.6.edit can still manage the drug, but a
+     *  posted cost_price is dropped before the fill — never written. */
+    public function test_cost_price_is_dropped_without_the_cost_permission(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit']]);
+
+        $this->actingAs($user)
+            ->post(route('masters.drugs.store'), $this->payload([
+                'name' => 'Cost Drug B', 'cost_price' => '99',
+            ]))->assertRedirect();
+
+        $drug = Drug::where('name', 'Cost Drug B')->sole();
+        $this->assertNull($drug->cost_price);
+
+        // A tampered edit can't clobber an existing cost either.
+        $drug->forceFill(['cost_price' => 50])->save();
+        $this->actingAs($user)
+            ->put(route('masters.drugs.update', $drug), $this->payload([
+                'code' => $drug->code, 'name' => $drug->name, 'cost_price' => '999',
+            ]))->assertRedirect();
+        $this->assertSame(50.0, (float) $drug->fresh()->cost_price);
+    }
+
+    /** The cost rides the row payload only for cost-capable viewers —
+     *  a plain A8.3 user's listing never carries it (I-8). */
+    public function test_index_exposes_cost_price_only_to_cost_users(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit'], 'B8.6' => ['edit']]);
+        $plain = User::factory()->create(['password' => 'Str0ng!Passw0rd', 'status' => 'active']);
+        $plain->forceFill(['company_id' => $user->company_id, 'branch_id' => $user->branch_id])->save();
+        $this->grant($plain, ['A8.3' => ['view']]);
+
+        Drug::factory()->create(['company_id' => $user->company_id, 'active' => true, 'cost_price' => 33]);
+
+        $costUserRow = collect(
+            $this->actingAs($user)->get(route('masters.drugs'))->viewData('page')['props']['rows']
+        )->first();
+        $this->assertSame(33.0, (float) $costUserRow['cost_price']);
+
+        $plainRow = collect(
+            $this->actingAs($plain)->get(route('masters.drugs'))->viewData('page')['props']['rows']
+        )->first();
+        $this->assertNull($plainRow['cost_price']);
+    }
 }

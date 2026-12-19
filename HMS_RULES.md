@@ -207,15 +207,44 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > ledger-only (I-1): `pharmacy_stock_movements`
 > rows are the truth, batch balances derive by SUM; outward moves
 > reject expired/quarantined batches (I-2) and can't oversell unless
-> `stores.allow_negative` (I-3). Dispensing posts movements + invoice
-> lines in ONE transaction (I-4) — `invoices`/`invoice_items`/
-> `payments` are the B9 seed. `pharmacy.dispense_flow` picks the
-> house flow (`dispense_first` default posts an unpaid invoice;
-> `pay_first` requires a covering payment in the same call) — either
-> way a per-dispense payment can attach. Controlled drugs force a
-> verified second signature: a different active company user whose
+> `stores.allow_negative` (I-3).
+>
+> **Pay-before-dispense gate (B8.2↔B9).** Signing a prescription
+> raises THE meds bill — `source_type='prescription'` invoice, one
+> `prescription_item` line per item at the approved effective drug
+> price (+ patient category; unresolved → 0.00 flagged, never
+> blocking). Dispensing is gated on it:
+> `assertRxBillSettled` requires a patient-papered bill fully paid —
+> sponsor-papered settles by claim, missing/cancelled bills never
+> block. An unbilled (legacy) Rx gets its bill raised lazily at the
+> first dispense attempt — outside the dispense transaction so the
+> payable invoice survives the refusal. A paid bill is what the
+> patient owns: dispensing moves stock only and posts NO second
+> invoice; a dispense cancel rolls the Rx line back and leaves the
+> bill standing (remainder still theirs). Substitutions bill the
+> DELTA on the Rx invoice — debit the substitute at dispense price,
+> credit the replaced prescribed quantity at the original billed
+> price (reversed if the dispense voids); a positive delta rides as
+> residual balance and re-gates the next dispense. B8.5 returns
+> credit the Rx bill at the charged price. Cancelling a signed Rx
+> voids an untouched bill; paid/claimed bills ride to B9.7 refunds.
+> B8.3 COUNTER SALES are TWO-PHASE — bill → collect → hand over.
+> Posting the sale creates a `pending` dispensation + priced items +
+> an UNPAID invoice; NO stock moves yet. The cashier settles the
+> bill at B9.3 /payments (a 0.00 invoice self-settles at bill time
+> so it can't clog the desk), THEN the pharmacist hands the goods
+> over from the queue's "awaiting payment" panel — FEFO picks +
+> movements + the I-10 register post only at that moment, and the
+> sale flips to `completed`. An unpaid bill hard-blocks the handover
+> (`payment` error); a missing/cancelled bill refuses outright.
+> Controlled drugs force a
+> verified second signature AT THE HANDOVER — the signature verifies
+> the physical handover, not the bill: a different active company user whose
 > password must check (Z-4 — the denied audit is recorded outside
-> the transaction so it survives rollback). A8.24 prices are
+> the transaction so it survives rollback). A pending sale can be
+> cancelled (pickless items no-op; a paid bill still demands a refund
+> first); returns refuse while pending — nothing was handed over.
+> A8.24 prices are
 > effective-dated and land `pending` until a *different* user
 > approves (M-6/Z-4; `A8.24S` is the assignable self-approval
 > override, same pattern as B6.6S/B7.3S); unresolved prices post
@@ -238,6 +267,21 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > reversing their own receipt — the denied attempt audits OUTSIDE
 > the rolled-back transaction.
 >
+> **Administrator default access (A1.1/I-9/S-9), built.** The
+> is_system Administrator holds every assignable target automatically:
+> `AdminAccess::grantAll` runs in A1.1 store/update and the seeder,
+> and model `created` hooks (`AdminAccess::attachAdmins` on Branch/
+> Department/Store/ImagingModality) attach all company admins the
+> moment new data needs membership — real `branch_user`/
+> `department_user`/`store_user`/`imaging_modality_user` rows, audited
+> on the target; the strict membership checks still run unchanged
+> (materialised grants, NOT a bypass). `hasPermission` and
+> `permissionSlugs` short-circuit for admins so newly added page keys
+> never lock them out; `permissionLimit` stays null = unlimited.
+> Demotion keeps the granted rows (editable once no longer admin);
+> while the role is held, re-grants keep membership complete even if
+> the user form unticks rows.
+>
 > **I-9 — user↔store assignment, built and STRICT.** The `store_user`
 >  pivot is the ACL: `Store::pharmacyForUser` resolves the actor's
 >  assigned pharmacy store in their branch (assigned ∩ branch ∩
@@ -256,7 +300,17 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > status machines D-9, `created_by` stamped explicitly so Z-4 works
 > without an HTTP auth context). `ProcurementService` enforces:
 > requisition approve/reject with Z-4 (approver ≠ requester, unless
-> the role holds the `B10.1S` self-approval override);
+> the role holds the `B10.1S` self-approval override). A manual
+> requisition names its intended supplier (required on the form;
+> nullable for system drafts like B10.12 reorder alerts) — a PO
+> converting it must go to that supplier. Documents EDIT only at
+> their open end (unapproved requisitions — draft/submitted — and
+> POs — draft/pending_approval; unpaid supplier invoices — a posted
+> payment locks them, reverse it first) and CANCEL instead
+> of delete (requisition draft/submitted; PO pre-receipt; unpaid
+> invoice) with a mandatory reason — rewritten line sets soft-delete
+> so the prior version stays auditable, and an edited invoice re-runs
+> the I-7 match clearing any prior variance sign-off;
 > PO submit → approve with **Z-4 + Z-5** — the approver's
 > `role_permissions.limit_value` on B10.2 must cover the derived
 > total (F-10; negative lines rejected since they'd slip under the
@@ -382,8 +436,8 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > **B9.8 cashier shifts — F-6 is now STRICT:** `cashier_shifts`
 > (`SHF` sequence, `open → closed → approved`); `payments` and
 > `refunds` carry `cashier_shift_id`. `ChargeService::recordPayment`
-> / `issueRefund` reject when the actor holds no open shift —
-> dispensing pay-first counts as cashiering. `closeShift`
+> / `issueRefund` reject when the actor holds no open shift — B9.3
+> collection is the only money-in point. `closeShift`
 > (cashier-only, denied-audited for others) snapshots derived
 > expected cash (float + posted cash legs − posted cash refunds)
 > vs declared count — a non-zero variance needs a reason —
@@ -553,7 +607,7 @@ Every request is evaluated against all dimensions that apply. All must pass.
 - **A-2** Passwords are hashed with Argon2id (or bcrypt with a strong cost where Argon2id is unavailable). Never reversible encryption, never logged, never returned.
 - **A-3** The password policy from A1.6 is enforced on the server: length, complexity, history, expiry, rejection of common and breached passwords.
 - **A-4** Lockout after the configured failed attempts, with automatic unlock timing and administrator unlock. Lockout and responses MUST NOT reveal whether a username exists. Login errors are generic.
-- **A-5** MFA (TOTP) is required for administrators, finance approvers, pharmacy controlled-drug approvers and any role flagged by the administrator. It is available to every user.
+- **A-5** MFA (TOTP) is required for administrators, finance approvers, pharmacy controlled-drug approvers and any role flagged by the administrator. It is available to every user. A local-testing master switch `MFA_ENABLED` (env → `security.mfa_enabled`, default `true`) turns the whole layer off — no forced enrolment, no challenge — without touching roles or enrolled secrets; never ship it `false` beyond a dev machine.
 - **A-6** Sessions have an idle timeout and an absolute timeout, secure HttpOnly SameSite cookies (or equivalent token storage that is not readable by scripts), rotation on login and privilege change, and immediate revocation on logout, password change, role change, deactivation or lockout.
 - **A-7** Concurrent session limits per role. New login can be configured to end older sessions.
 - **A-8** First login and reset accounts MUST change the password before doing anything else.

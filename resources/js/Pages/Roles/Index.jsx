@@ -4,7 +4,7 @@ import { KeyRound, Lock, Pencil, Plus, ShieldCheck, Trash2, Users } from 'lucide
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import {
     Dialog,
     DialogContent,
@@ -19,8 +19,6 @@ import {
     TooltipTrigger,
 } from '@/src/components/ui/tooltips';
 import { usePermissions } from '@/src/hooks/use-permissions';
-import { cn } from '@/src/lib/utils';
-
 const SCOPE_VARIANT = {
     all: 'default',
     facility: 'secondary',
@@ -28,24 +26,6 @@ const SCOPE_VARIANT = {
     own: 'outline',
 };
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    const control = href ? (
-        <Link href={href} className={cls} aria-label={label}>{children}</Link>
-    ) : (
-        <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>
-    );
-
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>{control}</TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
 
 /** A1.2 — Roles. System-predefined roles are editable but undeletable. */
 export default function Index({ roles }) {

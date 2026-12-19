@@ -18,7 +18,6 @@ use App\Models\Prescription;
 use App\Models\PrescriptionItem;
 use App\Models\Role;
 use App\Models\RolePermission;
-use App\Models\Setting;
 use App\Models\StockAdjustmentReason;
 use App\Models\StockReturnReason;
 use App\Models\Store;
@@ -152,6 +151,24 @@ class DispensingTest extends TestCase
         ]);
     }
 
+    /** Pay-before-dispense — settle the Rx's meds bill the way a
+     *  cashier does (F-6: inside an open shift). Call AFTER price rows
+     *  exist; a zero-total bill settles itself. */
+    protected function settleRxBill(Prescription $rx, User $user): \App\Models\Invoice
+    {
+        $charges = app(\App\Services\ChargeService::class);
+        $bill = $charges->billPrescription($rx->fresh(), $user);
+        if ($bill && $bill->status !== 'paid') {
+            if (! \App\Models\CashierShift::where('cashier_id', $user->id)
+                ->where('status', 'open')->exists()) {
+                $this->openShift($user);
+            }
+            $charges->recordPayment($bill->fresh(), (float) $bill->total, 'cash', $user);
+        }
+
+        return $bill->fresh();
+    }
+
     /** I-4 — dispense posts the movement AND the charge atomically. */
     public function test_dispense_posts_stock_and_invoice_atomically(): void
     {
@@ -159,12 +176,13 @@ class DispensingTest extends TestCase
         $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
         $this->stock($user, $drug, 20);
         $rxItem = $this->signedRx($user, $drug, 5);
-        // Priced so the invoice carries a real outstanding total.
+        // Priced so the meds bill carries a real outstanding total.
         DrugPrice::create([
             'drug_id' => $drug->id, 'price' => 25,
             'effective_from' => now()->subDay()->toDateString(),
             'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
         ]);
+        $this->settleRxBill($rxItem->prescription, $user);
 
         $disp = app(DispensingService::class)->dispensePrescription(
             $rxItem->prescription,
@@ -179,10 +197,14 @@ class DispensingTest extends TestCase
         $this->assertSame(-5.0, (float) PharmacyStockMovement::where('drug_id', $drug->id)
             ->where('type', 'dispense')->sum('quantity'));
 
-        // Invoice posted unpaid with the snapshot line.
-        $invoice = Invoice::where('source_type', 'dispensation')->where('source_id', $disp->id)->firstOrFail();
-        $this->assertSame('unpaid', $invoice->status);
-        $this->assertSame(1, $invoice->items()->count());
+        // The bill is the signing-time Rx bill — settled, one line;
+        // dispensing moves no money and posts no second invoice.
+        $invoice = Invoice::where('source_type', 'prescription')
+            ->where('source_id', $rxItem->prescription_id)->firstOrFail();
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame(125.0, (float) $invoice->total);
+        $this->assertNull(Invoice::where('source_type', 'dispensation')
+            ->where('source_id', $disp->id)->first());
 
         // Rx rolled up.
         $this->assertSame('dispensed', $rxItem->prescription->fresh()->status);
@@ -463,7 +485,11 @@ class DispensingTest extends TestCase
         $this->assertSame(0.0, (float) $rxItem->fresh()->dispensed_qty);
         $this->assertSame('signed', $rxItem->prescription->fresh()->status); // back on the queue
         $this->assertSame(10.0, (float) PharmacyStockMovement::where('pharmacy_batch_id', $batch->id)->sum('quantity'));
-        $this->assertSame('cancelled', $disp->invoice()->first()->status);
+
+        // The Rx bill is untouched — the rolled-back remainder still
+        // belongs to the paying patient (unpriced here → settled at 0).
+        $this->assertNull($disp->invoice()->first());
+        $this->assertSame('paid', $rxItem->prescription->invoice()->first()->status);
     }
 
     /** M-6/Z-4 — the creator cannot approve their own price row. */
@@ -497,52 +523,50 @@ class DispensingTest extends TestCase
         $this->assertSame($other->id, $price->fresh()->approved_by);
     }
 
-    /** Pay-first: the configured flow blocks the dispense until the
-     *  payment covers the invoice; partial payment also fails. */
-    public function test_pay_first_flow_requires_full_payment(): void
+    /** B8.3 — bill → collect → hand over. The sale posts a PENDING
+     *  dispensation with NO stock moved; the unpaid bill blocks the
+     *  handover until the cashier settles it at B9.3 Payments. */
+    public function test_counter_sale_bills_then_dispenses_after_payment(): void
     {
         $user = $this->makeUser();
         $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
-        $this->stock($user, $drug, 10);
-        $rxItem = $this->signedRx($user, $drug, 2);
+        $batch = $this->stock($user, $drug, 10);
+        $store = $batch->store;
         DrugPrice::create([
             'drug_id' => $drug->id, 'price' => 100,
             'effective_from' => now()->subDay()->toDateString(),
             'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
         ]);
 
-        Setting::set('pharmacy.dispense_flow', 'pay_first');
-        $this->openShift($user); // F-6 — collecting inside a dispense binds a shift
         $svc = app(DispensingService::class);
+        $lines = [['drug_id' => $drug->id, 'quantity' => 2]];
 
-        // No payment → blocked, nothing posted (I-4 atomic rollback).
+        // Phase 1 — the sale bills; nothing leaves the shelf.
+        $disp = $svc->counterSale($store, $lines, null, 'Walk-in buyer', [], $user);
+        $this->assertSame('pending', $disp->status);
+        $this->assertSame(0, $disp->items()->sole()->batchPicks()->count());
+        $invoice = $disp->invoice()->first();
+        $this->assertSame('unpaid', $invoice->status);
+        $this->assertSame(200.0, (float) $invoice->total);
+        $this->assertSame(10.0, (float) PharmacyStockMovement::where('drug_id', $drug->id)->sum('quantity'));
+
+        // The unpaid bill holds the handover — stock stays put.
         try {
-            $svc->dispensePrescription($rxItem->prescription,
-                [['rx_item_id' => $rxItem->id, 'quantity' => 2]], [], $user);
-            $this->fail('Pay-first must demand a payment');
+            $svc->dispenseSale($disp->fresh(), [], $user);
+            $this->fail('An unpaid sale must hold the handover');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('payment', $e->errors());
         }
         $this->assertSame(10.0, (float) PharmacyStockMovement::where('drug_id', $drug->id)->sum('quantity'));
-        $this->assertSame(0, Dispensation::count());
+        $this->assertSame('pending', $disp->fresh()->status);
 
-        // Partial payment (100 of 200) → still blocked.
-        try {
-            $svc->dispensePrescription($rxItem->prescription->fresh(),
-                [['rx_item_id' => $rxItem->id, 'quantity' => 2]],
-                ['payment' => ['amount' => 100, 'method' => 'cash']], $user);
-            $this->fail('Partial payment must fail under pay-first');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('payment', $e->errors());
-        }
-
-        // Full payment → dispenses, invoice lands paid.
-        $disp = $svc->dispensePrescription($rxItem->prescription->fresh(),
-            [['rx_item_id' => $rxItem->id, 'quantity' => 2]],
-            ['payment' => ['amount' => 200, 'method' => 'cash']], $user);
-        $this->assertSame('paid', $disp->invoice()->first()->status);
-
-        Setting::set('pharmacy.dispense_flow', 'dispense_first');
+        // Cashier collects at B9.3 → the handover runs, stock moves.
+        $this->openShift($user);
+        app(\App\Services\ChargeService::class)->recordPayment($invoice->fresh(), 200, 'cash', $user);
+        $done = $svc->dispenseSale($disp->fresh(), [], $user);
+        $this->assertSame('completed', $done->status);
+        $this->assertSame(8.0, (float) PharmacyStockMovement::where('drug_id', $drug->id)->sum('quantity'));
+        $this->assertSame(2.0, (float) $done->items->first()->batchPicks->sum('quantity'));
     }
 
     /** S-19 — every verb is branch-scoped: a foreign Rx 404s at the
@@ -589,40 +613,46 @@ class DispensingTest extends TestCase
         ]);
         $restock = StockReturnReason::create(['code' => 'SEALED', 'name' => 'Unused & sealed', 'restock' => true, 'active' => true]);
 
+        $this->settleRxBill($rxItem->prescription, $user);
         $disp = app(DispensingService::class)->dispensePrescription($rxItem->prescription,
             [['rx_item_id' => $rxItem->id, 'quantity' => 4]], [], $user);
-        $invoice = $disp->invoice()->first();
+        $invoice = $rxItem->prescription->invoice()->first();
         $this->assertSame(200.0, (float) $invoice->total);
 
         app(DispensingService::class)->returnFromPatient($disp->items->first(), 1, $restock->id, $user);
 
+        // The credit lands on the Rx bill — already paid, so the
+        // invoice stays 'paid' and over-paid (refund path is B9.7).
         $invoice = $invoice->fresh();
         $this->assertSame(150.0, (float) $invoice->total);
-        $this->assertSame('unpaid', $invoice->status);
+        $this->assertSame('paid', $invoice->status);
         $credit = $invoice->items()->where('total', '<', 0)->firstOrFail();
         $this->assertSame(-50.0, (float) $credit->total);
         $this->assertSame(-1.0, (float) $credit->quantity);
     }
 
-    /** Pay-first: a fully unpriced invoice is settled by definition —
-     *  no payment demanded and no token micro-payment can "pay" it. */
-    public function test_pay_first_exempts_zero_total_invoice(): void
+    /** A fully unpriced counter-sale invoice self-settles at bill
+     *  time — dispensable immediately; nothing ever sat on the
+     *  cashier's desk. */
+    public function test_zero_total_counter_sale_is_immediately_dispensable(): void
     {
         $user = $this->makeUser();
         $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
-        $this->stock($user, $drug, 10);
-        $rxItem = $this->signedRx($user, $drug, 2); // no price row at all
-        Setting::set('pharmacy.dispense_flow', 'pay_first');
+        $batch = $this->stock($user, $drug, 10);
+        $svc = app(DispensingService::class);
 
-        $disp = app(DispensingService::class)->dispensePrescription($rxItem->prescription,
-            [['rx_item_id' => $rxItem->id, 'quantity' => 2]], [], $user);
+        $disp = $svc->counterSale($batch->store,
+            [['drug_id' => $drug->id, 'quantity' => 2]], null, 'Walk-in buyer', [], $user);
 
         $invoice = $disp->invoice()->first();
         $this->assertSame(0.0, (float) $invoice->total);
         $this->assertSame('paid', $invoice->status);
         $this->assertSame(0, $invoice->payments()->count());
 
-        Setting::set('pharmacy.dispense_flow', 'dispense_first');
+        // Bill settled on arrival → the handover runs straight through.
+        $done = $svc->dispenseSale($disp->fresh(), [], $user);
+        $this->assertSame('completed', $done->status);
+        $this->assertSame(8.0, (float) PharmacyStockMovement::where('drug_id', $drug->id)->sum('quantity'));
     }
 
     /** I-2 — same batch number means same expiry; a contradicting
@@ -648,6 +678,266 @@ class DispensingTest extends TestCase
             'quantity' => 5, 'batch_no' => 'B1',
             'expires_at' => now()->addMonths(3)->toDateString(),
         ], $user);
+    }
+
+    // ---------- B8.2↔B9 — pay-before-dispense gate ----------
+
+    /** The meds bill is raised at signing: priced lines, snapshot
+     *  prices, prescription_item lineage on every row. */
+    public function test_signing_posts_the_meds_bill(): void
+    {
+        $user = $this->makeUser();
+        TenantContext::set($user->company_id, $user->branch_id);
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 50,
+            'effective_from' => now()->subDay()->toDateString(),
+            'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+        ]);
+
+        $patient = Patient::factory()->create([
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+        $visit = \App\Models\Visit::factory()->create([
+            'patient_id' => $patient->id,
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+        $encounter = Encounter::factory()->create([
+            'visit_id' => $visit->id,
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+        $rx = Prescription::factory()->create([
+            'encounter_id' => $encounter->id, 'prescriber_id' => $user->id,
+            'status' => 'draft',
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+        PrescriptionItem::factory()->create([
+            'prescription_id' => $rx->id, 'drug_id' => $drug->id,
+            'quantity' => 3, 'dispensed_qty' => 0,
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+
+        app(\App\Services\PrescriptionService::class)->sign($rx, $user);
+
+        $bill = Invoice::where('source_type', 'prescription')
+            ->where('source_id', $rx->id)->sole();
+        $this->assertSame('unpaid', $bill->status);
+        $this->assertSame(150.0, (float) $bill->total);
+        $this->assertSame($patient->id, $bill->patient_id);
+        $line = $bill->items()->sole();
+        $this->assertSame('prescription_item', $line->source_type);
+        $this->assertSame(50.0, (float) $line->unit_price);
+    }
+
+    /** An unpaid meds bill holds the dispense — nothing moves. */
+    public function test_unpaid_meds_bill_blocks_dispensing(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $drug, 10);
+        $rxItem = $this->signedRx($user, $drug, 4);
+        DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 50,
+            'effective_from' => now()->subDay()->toDateString(),
+            'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+        ]);
+        app(\App\Services\ChargeService::class)->billPrescription($rxItem->prescription, $user);
+
+        try {
+            app(DispensingService::class)->dispensePrescription($rxItem->prescription,
+                [['rx_item_id' => $rxItem->id, 'quantity' => 4]], [], $user);
+            $this->fail('An unpaid meds bill must hold the dispense');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('payment', $e->errors());
+        }
+
+        $this->assertSame(10.0, (float) PharmacyStockMovement::where('drug_id', $drug->id)->sum('quantity'));
+        $this->assertSame(0, Dispensation::count());
+        $this->assertSame('signed', $rxItem->prescription->fresh()->status);
+    }
+
+    /** Part-paid is still a debt — the shelf stays closed. */
+    public function test_part_paid_bill_blocks_dispensing(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $drug, 10);
+        $rxItem = $this->signedRx($user, $drug, 4);
+        DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 50,
+            'effective_from' => now()->subDay()->toDateString(),
+            'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+        ]);
+        $bill = app(\App\Services\ChargeService::class)->billPrescription($rxItem->prescription, $user);
+        $this->openShift($user);
+        app(\App\Services\ChargeService::class)->recordPayment($bill->fresh(), 100, 'cash', $user);
+        $this->assertSame('part_paid', $bill->fresh()->status);
+
+        try {
+            app(DispensingService::class)->dispensePrescription($rxItem->prescription,
+                [['rx_item_id' => $rxItem->id, 'quantity' => 4]], [], $user);
+            $this->fail('A part-paid bill must still hold the dispense');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('payment', $e->errors());
+        }
+    }
+
+    /** Sponsor-papered bills aren't the patient's to pay — the claim
+     *  settles them, so dispensing proceeds. */
+    public function test_sponsor_papered_bill_dispenses(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $drug, 10);
+        $rxItem = $this->signedRx($user, $drug, 2);
+        DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 100,
+            'effective_from' => now()->subDay()->toDateString(),
+            'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+        ]);
+        $bill = app(\App\Services\ChargeService::class)->billPrescription($rxItem->prescription, $user);
+
+        $sponsor = \App\Models\Sponsor::create([
+            'code' => 'NHIF'.fake()->unique()->numberBetween(10, 99),
+            'name' => 'National Insurer', 'sponsor_type' => 'insurer', 'active' => true,
+        ]);
+        $link = \App\Models\PatientSponsor::create([
+            'patient_id' => $bill->patient_id, 'sponsor_id' => $sponsor->id,
+            'member_no' => 'MBR-1', 'is_primary' => true,
+        ]);
+        app(\App\Services\ChargeService::class)->assignPayer($bill, 'sponsor', $link, $user);
+
+        $disp = app(DispensingService::class)->dispensePrescription($rxItem->prescription,
+            [['rx_item_id' => $rxItem->id, 'quantity' => 2]], [], $user);
+        $this->assertSame('completed', $disp->status);
+        $this->assertSame(2.0, (float) $rxItem->fresh()->dispensed_qty);
+    }
+
+    /** A legacy signed Rx with no bill: the first dispense attempt
+     *  raises the bill, refuses — and the bill survives for the
+     *  cashier so the retry works after payment. */
+    public function test_unbilled_rx_leaves_a_payable_bill_behind(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $drug, 10);
+        $rxItem = $this->signedRx($user, $drug, 4);
+        DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 50,
+            'effective_from' => now()->subDay()->toDateString(),
+            'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+        ]);
+        $svc = app(DispensingService::class);
+
+        try {
+            $svc->dispensePrescription($rxItem->prescription,
+                [['rx_item_id' => $rxItem->id, 'quantity' => 4]], [], $user);
+            $this->fail('The raised bill must hold the dispense');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('payment', $e->errors());
+        }
+
+        $bill = Invoice::where('source_type', 'prescription')
+            ->where('source_id', $rxItem->prescription_id)->sole();
+        $this->assertSame('unpaid', $bill->status);
+        $this->assertSame(200.0, (float) $bill->total);
+        $this->assertSame(0, Dispensation::count());
+
+        // Cashier settles it — the retry dispenses.
+        $this->openShift($user);
+        app(\App\Services\ChargeService::class)->recordPayment($bill, 200, 'cash', $user);
+        $disp = $svc->dispensePrescription($rxItem->prescription->fresh(),
+            [['rx_item_id' => $rxItem->id, 'quantity' => 4]], [], $user);
+        $this->assertSame('completed', $disp->status);
+    }
+
+    /** B8.4↔B9 — a substitution bills the delta on the Rx invoice:
+     *  substitute debited at the dispense price, the replaced
+     *  prescribed quantity credited at the billed price. */
+    public function test_substitution_bills_the_delta_on_the_rx_invoice(): void
+    {
+        $user = $this->makeUser();
+        $prescribed = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $substitute = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $substitute, 10);
+        $rxItem = $this->signedRx($user, $prescribed, 3);
+        foreach ([[$prescribed, 20], [$substitute, 30]] as [$d, $p]) {
+            DrugPrice::create([
+                'drug_id' => $d->id, 'price' => $p,
+                'effective_from' => now()->subDay()->toDateString(),
+                'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+            ]);
+        }
+        $bill = $this->settleRxBill($rxItem->prescription, $user); // 3 × 20 = 60 paid
+
+        app(DispensingService::class)->dispensePrescription($rxItem->prescription,
+            [['rx_item_id' => $rxItem->id, 'quantity' => 3,
+                'substitute_drug_id' => $substitute->id, 'substitution_reason' => 'Stock out']],
+            [], $user);
+
+        $bill = $bill->fresh();
+        // Debit 3 × 30 = 90, credit 3 × 20 = 60 → residual 30 owed.
+        $this->assertSame(90.0, (float) $bill->total);
+        $this->assertSame(60.0, (float) $bill->paid_total);
+        $this->assertSame('part_paid', $bill->status);
+        $this->assertSame(90.0, (float) $bill->items()
+            ->where('source_type', 'dispensation_item')->value('total'));
+        $this->assertSame(-60.0, (float) $bill->items()
+            ->where('source_type', 'prescription_item')->where('total', '<', 0)->value('total'));
+    }
+
+    /** Voiding an Rx dispense unwinds the substitution delta — the
+     *  patient keeps their paid-for prescribed remainder. */
+    public function test_cancel_dispense_reverses_the_substitution_delta(): void
+    {
+        $user = $this->makeUser();
+        $prescribed = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $substitute = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $substitute, 10);
+        $rxItem = $this->signedRx($user, $prescribed, 3);
+        foreach ([[$prescribed, 20], [$substitute, 30]] as [$d, $p]) {
+            DrugPrice::create([
+                'drug_id' => $d->id, 'price' => $p,
+                'effective_from' => now()->subDay()->toDateString(),
+                'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+            ]);
+        }
+        $bill = $this->settleRxBill($rxItem->prescription, $user);
+        $svc = app(DispensingService::class);
+
+        $disp = $svc->dispensePrescription($rxItem->prescription,
+            [['rx_item_id' => $rxItem->id, 'quantity' => 3,
+                'substitute_drug_id' => $substitute->id, 'substitution_reason' => 'Stock out']],
+            [], $user);
+        $this->assertSame(90.0, (float) $bill->fresh()->total);
+
+        $svc->cancel($disp->fresh(), 'Patient refused at window', $user);
+
+        // Delta unwound: bill is back to the signed 60 — fully paid.
+        $bill = $bill->fresh();
+        $this->assertSame(60.0, (float) $bill->total);
+        $this->assertSame('paid', $bill->status);
+        $this->assertSame('signed', $rxItem->prescription->fresh()->status);
+    }
+
+    /** Cancelling the Rx voids an untouched bill; a paid bill rides
+     *  to the refund path instead. */
+    public function test_cancelling_the_rx_voids_an_untouched_bill(): void
+    {
+        $user = $this->makeUser();
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $rxItem = $this->signedRx($user, $drug, 4);
+        DrugPrice::create([
+            'drug_id' => $drug->id, 'price' => 50,
+            'effective_from' => now()->subDay()->toDateString(),
+            'status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(),
+        ]);
+        $bill = app(\App\Services\ChargeService::class)->billPrescription($rxItem->prescription, $user);
+
+        app(\App\Services\PrescriptionService::class)->cancel($rxItem->prescription, $user, 'Duplicate Rx');
+
+        $this->assertSame('cancelled', $bill->fresh()->status);
+        $this->assertSame('cancelled', $rxItem->prescription->fresh()->status);
     }
 
     /** Approving a category-specific price must not supersede the

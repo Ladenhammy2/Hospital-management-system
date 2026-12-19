@@ -53,7 +53,7 @@ class DrugController extends MasterController
 
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
     {
-        return [
+        $rules = [
             'dosage_form_id' => ['nullable', 'integer',
                 Rule::exists('dosage_forms', 'id')->where('company_id', $companyId)],
             'strength' => ['nullable', 'string', 'max:60'],
@@ -67,6 +67,22 @@ class DrugController extends MasterController
                 Rule::exists('patient_categories', 'id')->where('company_id', $companyId)],
             'price_effective_from' => ['nullable', 'date'],
         ];
+
+        // I-8 — cost is restricted data: only B8.6 editors may write it.
+        // A tampered post from a non-cost user never enters validated
+        // data, so the field silently stays untouched.
+        if ($this->canSeeCost()) {
+            $rules['cost_price'] = ['nullable', 'numeric', 'min:0', 'max:999999999'];
+        }
+
+        return $rules;
+    }
+
+    /** I-8 — the reference cost is restricted: only B8.6 editors see
+     *  or set it; everyone else gets a drug form without the field. */
+    protected function canSeeCost(): bool
+    {
+        return (bool) request()->user()?->hasPermission('B8.6', 'edit');
     }
 
     protected function afterSave(Model $model, array $data): void
@@ -202,6 +218,9 @@ class DrugController extends MasterController
             'allergens' => $model->allergens->pluck('name')->implode(', '),
             'allergen_ids' => $model->allergens->pluck('id')->all(),
             'stock' => (float) ($model->stock_balance ?? 0),
+            // I-8 — the cost never leaves the server for non-cost users.
+            'cost_price' => $this->canSeeCost() && $model->cost_price !== null
+                ? (float) $model->cost_price : null,
         ];
     }
 
@@ -217,8 +236,17 @@ class DrugController extends MasterController
         ];
     }
 
+    /** Cost price lands in the audit diff even when the actor can't
+     *  see the field — the trail stays complete (U-2). */
+    protected function auditExtras(Model $model): array
+    {
+        return ['cost_price' => $model->cost_price !== null ? (float) $model->cost_price : null];
+    }
+
     protected function meta(): array
     {
+        $canSeeCost = $this->canSeeCost();
+
         return [
             'singular' => 'Drug',
             'title' => 'Drug / Medicine Catalogue',
@@ -229,6 +257,7 @@ class DrugController extends MasterController
                 ['key' => 'controlled', 'header' => 'Controlled', 'type' => 'boolean'],
                 ['key' => 'allergens', 'header' => 'Triggers allergy'],
                 ['key' => 'stock', 'header' => 'Stock (my store)'],
+                ...($canSeeCost ? [['key' => 'cost_price', 'header' => 'Cost', 'type' => 'money']] : []),
             ],
             'fields' => [
                 ['name' => 'strength', 'label' => 'Strength', 'type' => 'text', 'span' => 'half',
@@ -240,6 +269,10 @@ class DrugController extends MasterController
                     'hint' => 'Register entry + second signature at dispensing'],
                 ['name' => 'pregnancy_caution', 'label' => 'Caution in pregnancy', 'type' => 'checkbox',
                     'span' => 'inline'],
+                ...($canSeeCost ? [[
+                    'name' => 'cost_price', 'label' => 'Cost price', 'type' => 'number', 'step' => 'any', 'span' => 'half',
+                    'hint' => 'Reference purchase cost — pre-fills order lines and auto-refreshes to the last received cost (I-8).',
+                ]] : []),
                 ['name' => 'price', 'label' => 'Selling price', 'type' => 'number', 'step' => 'any', 'span' => 'half',
                     'hint' => 'Optional — posts an A8.24 price row: approved instantly with the self-approval override, otherwise pending a second user.'],
                 ['name' => 'price_patient_category_id', 'label' => 'Price category', 'type' => 'select',

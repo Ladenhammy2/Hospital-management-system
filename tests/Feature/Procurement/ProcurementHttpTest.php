@@ -126,6 +126,30 @@ class ProcurementHttpTest extends TestCase
         ])->assertForbidden();
     }
 
+    /** The manual requisition demands an intended supplier — the form
+     *  field is required, and a missing one bounces with a form error. */
+    public function test_requisition_requires_supplier(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B10.1' => ['view', 'create']]);
+        $this->store($user);
+        $drug = $this->drug($user);
+        $supplier = $this->supplier($user);
+
+        // Missing → validation error, nothing created.
+        $this->actingAs($user)->post('/procurement/requisitions', [
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 5]],
+        ])->assertSessionHasErrors('supplier_id');
+        $this->assertSame(0, PurchaseRequisition::count());
+
+        // Present → lands on the row.
+        $this->actingAs($user)->post('/procurement/requisitions', [
+            'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 5]],
+        ])->assertRedirect();
+        $this->assertSame($supplier->id, PurchaseRequisition::sole()->supplier_id);
+    }
+
     // ---------------- lifecycle over HTTP ----------------
 
     /** The full chain end-to-end over HTTP: PRQ → approve → PO →
@@ -143,9 +167,10 @@ class ProcurementHttpTest extends TestCase
         $drug = $this->drug($buyer);
         TenantContext::set($buyer->company_id, $buyer->branch_id);
 
-        // 1. requisition — create + submit.
+        // 1. requisition — create + submit (supplier mandatory).
         $this->actingAs($buyer)->post('/procurement/requisitions', [
             'store_id' => $store->id,
+            'supplier_id' => $supplier->id,
             'submit' => true,
             'lines' => [['drug_id' => $drug->id, 'quantity' => 10]],
         ])->assertRedirect();
@@ -265,8 +290,10 @@ class ProcurementHttpTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['B10.1' => ['create']]);
         $drug = $this->drug($user); // store exists in branch but unassigned
+        $supplier = $this->supplier($user);
 
         $this->actingAs($user)->post('/procurement/requisitions', [
+            'supplier_id' => $supplier->id,
             'lines' => [['drug_id' => $drug->id, 'quantity' => 5]],
         ])->assertSessionHasErrors('store');
     }
@@ -315,6 +342,196 @@ class ProcurementHttpTest extends TestCase
             ->assertOk()->assertInertia(fn ($p) => $p->component('Procurement/SupplierInvoiceForm'));
     }
 
+    // ---------------- CRUD — edit drafts, cancel with reason ----------------
+
+    /** Unapproved requisitions (draft|submitted) edit — the line set
+     *  rewrites; approval is the point of no return. Cancel works on
+     *  draft/submitted with a reason. */
+    public function test_requisition_edit_and_cancel_over_http(): void
+    {
+        $user = $this->makeUser();
+        $approver = $this->colleague($user);
+        $this->grant($user, ['B10.1' => ['view', 'create', 'edit', 'void']]);
+        $this->grant($approver, ['B10.1' => ['approve']]);
+        $this->store($user);
+        $supplier = $this->supplier($user);
+        $drug = $this->drug($user);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        $this->actingAs($user)->post('/procurement/requisitions', [
+            'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 5]],
+        ])->assertRedirect();
+        $req = PurchaseRequisition::sole();
+
+        $this->actingAs($user)->get("/procurement/requisitions/{$req->id}/edit")
+            ->assertOk()->assertInertia(fn ($p) => $p
+                ->component('Procurement/RequisitionForm')->has('requisition'));
+        $this->actingAs($user)->put("/procurement/requisitions/{$req->id}", [
+            'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 9]],
+        ])->assertRedirect();
+        $this->assertSame(9.0, (float) $req->fresh()->items()->sole()->quantity);
+
+        // Submitted requisitions still edit — the approval gate is the
+        // cutoff, not submission.
+        $this->actingAs($user)->post("/procurement/requisitions/{$req->id}/submit");
+        $this->actingAs($user)->put("/procurement/requisitions/{$req->id}", [
+            'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 7]],
+        ])->assertRedirect();
+        $this->assertSame(7.0, (float) $req->fresh()->items()->sole()->quantity);
+
+        // Approved → locked.
+        $this->actingAs($approver)->post("/procurement/requisitions/{$req->id}/approve");
+        $this->actingAs($user)->put("/procurement/requisitions/{$req->id}", [
+            'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 3]],
+        ])->assertSessionHasErrors('requisition');
+
+        // Cancel needs a reason; approved requisitions can't be
+        // cancelled at all — a second doc covers the cancel path.
+        $this->actingAs($user)->post("/procurement/requisitions/{$req->id}/cancel", [
+            'reason' => 'Withdraw it',
+        ])->assertSessionHasErrors('requisition');
+
+        $this->actingAs($user)->post('/procurement/requisitions', [
+            'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 2]],
+        ]);
+        $draft = PurchaseRequisition::where('status', 'draft')->sole();
+        $this->actingAs($user)->post("/procurement/requisitions/{$draft->id}/cancel")
+            ->assertSessionHasErrors('reason');
+        $this->actingAs($user)->post("/procurement/requisitions/{$draft->id}/cancel", [
+            'reason' => 'No longer needed',
+        ])->assertRedirect();
+        $this->assertSame('cancelled', $draft->fresh()->status);
+        $this->assertDatabaseHas('audit_entries', ['action' => 'void', 'page_key' => 'B10.1']);
+    }
+
+    /** Unapproved POs (draft|pending_approval) edit — the total
+     *  re-derives; approval locks the order; the requisition's supplier
+     *  lock survives editing. */
+    public function test_order_edit_over_http(): void
+    {
+        $buyer = $this->makeUser();
+        $approver = $this->colleague($buyer);
+        $this->grant($buyer, ['B10.1' => ['create', 'view'], 'B10.2' => ['view', 'create', 'edit']]);
+        $this->grant($approver, ['B10.1' => ['approve'], 'B10.2' => ['approve']]);
+        $store = $this->store($buyer);
+        $supplier = $this->supplier($buyer);
+        $otherSupplier = $this->supplier($buyer);
+        $drug = $this->drug($buyer);
+        TenantContext::set($buyer->company_id, $buyer->branch_id);
+
+        // Standalone draft PO — edit rewrites lines and re-derives the total.
+        $this->actingAs($buyer)->post('/procurement/orders', [
+            'store_id' => $store->id, 'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 10, 'unit_price' => 5]],
+        ])->assertRedirect();
+        $po = PurchaseOrder::sole();
+
+        $this->actingAs($buyer)->get("/procurement/orders/{$po->id}/edit")
+            ->assertOk()->assertInertia(fn ($p) => $p
+                ->component('Procurement/OrderForm')->has('order'));
+        $this->actingAs($buyer)->put("/procurement/orders/{$po->id}", [
+            'supplier_id' => $otherSupplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 8, 'unit_price' => 7]],
+        ])->assertRedirect();
+        $po = $po->fresh();
+        $this->assertSame(56.0, (float) $po->total);
+        $this->assertSame($otherSupplier->id, $po->supplier_id);
+
+        // Pending approval still edits — the approve step is the cutoff.
+        $this->actingAs($buyer)->post("/procurement/orders/{$po->id}/submit");
+        $this->actingAs($buyer)->put("/procurement/orders/{$po->id}", [
+            'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 8, 'unit_price' => 6]],
+        ])->assertRedirect();
+        $this->assertSame(48.0, (float) $po->fresh()->total);
+
+        // Approved → locked.
+        $this->actingAs($approver)->post("/procurement/orders/{$po->id}/approve");
+        $this->actingAs($buyer)->put("/procurement/orders/{$po->id}", [
+            'supplier_id' => $supplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 8, 'unit_price' => 7]],
+        ])->assertSessionHasErrors('order');
+
+        // A PO converted from a supplier-named requisition can't be
+        // re-vendored by editing.
+        $this->actingAs($buyer)->post('/procurement/requisitions', [
+            'supplier_id' => $supplier->id, 'submit' => true,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 4]],
+        ]);
+        $req = PurchaseRequisition::sole();
+        $this->actingAs($approver)->post("/procurement/requisitions/{$req->id}/approve");
+        $this->actingAs($buyer)->post('/procurement/orders', [
+            'store_id' => $store->id, 'supplier_id' => $supplier->id,
+            'purchase_requisition_id' => $req->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 4, 'unit_price' => 5]],
+        ]);
+        $po2 = PurchaseOrder::whereKeyNot($po->id)->sole();
+        $this->actingAs($buyer)->put("/procurement/orders/{$po2->id}", [
+            'supplier_id' => $otherSupplier->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 4, 'unit_price' => 5]],
+        ])->assertSessionHasErrors('supplier');
+        $this->assertSame($supplier->id, $po2->fresh()->supplier_id);
+    }
+
+    /** Unpaid invoices edit (the match re-runs, prior sign-off clears)
+     *  and cancel; a posted payment locks both. */
+    public function test_invoice_edit_and_cancel_over_http(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B10.4' => ['view', 'create', 'edit', 'void']]);
+        $supplier = $this->supplier($user);
+        $drug = $this->drug($user);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        // Free invoice — unlinked lines → variance.
+        $this->actingAs($user)->post('/procurement/invoices', [
+            'supplier_id' => $supplier->id,
+            'invoice_no' => 'INV-E1', 'invoice_date' => '2027-02-01',
+            'items' => [['drug_id' => $drug->id, 'quantity' => 4, 'unit_price' => 10]],
+        ])->assertRedirect();
+        $inv = SupplierInvoice::sole();
+        $this->assertSame('variance', $inv->status);
+
+        $this->actingAs($user)->get("/procurement/invoices/{$inv->id}/edit")
+            ->assertOk()->assertInertia(fn ($p) => $p
+                ->component('Procurement/SupplierInvoiceForm')->has('invoice'));
+        $this->actingAs($user)->put("/procurement/invoices/{$inv->id}", [
+            'supplier_id' => $supplier->id,
+            'invoice_no' => 'INV-E2', 'invoice_date' => '2027-02-02',
+            'items' => [['drug_id' => $drug->id, 'quantity' => 6, 'unit_price' => 10]],
+        ])->assertRedirect();
+        $inv = $inv->fresh();
+        $this->assertSame('INV-E2', $inv->invoice_no);
+        $this->assertSame(60.0, (float) $inv->total);
+
+        // A posted payment locks the invoice — reverse it first.
+        $inv->forceFill(['status' => 'matched'])->save();
+        $payment = \App\Models\SupplierPayment::create([
+            'supplier_invoice_id' => $inv->id, 'payment_number' => 'SPAY-T1',
+            'amount' => 10, 'method' => 'cash', 'status' => 'posted',
+            'paid_at' => now(), 'paid_by' => $user->id, 'created_by' => $user->id,
+        ]);
+        $this->actingAs($user)->put("/procurement/invoices/{$inv->id}", [
+            'supplier_id' => $supplier->id,
+            'invoice_no' => 'INV-E3', 'invoice_date' => '2027-02-02',
+            'items' => [['drug_id' => $drug->id, 'quantity' => 6, 'unit_price' => 10]],
+        ])->assertSessionHasErrors('invoice');
+        $this->actingAs($user)->post("/procurement/invoices/{$inv->id}/cancel", [
+            'reason' => 'Wrong bill',
+        ])->assertSessionHasErrors('invoice');
+
+        $payment->forceFill(['status' => 'reversed'])->save();
+        $this->actingAs($user)->post("/procurement/invoices/{$inv->id}/cancel", [
+            'reason' => 'Duplicate entry — supplier reissued',
+        ])->assertRedirect();
+        $this->assertSame('cancelled', $inv->fresh()->status);
+    }
+
     // ---------------- interconnections (I-7 provenance) ----------------
 
     /** A GRN-posted movement surfaces its source document on the stock
@@ -351,5 +568,57 @@ class ProcurementHttpTest extends TestCase
                 ->has('movements.0.source', fn ($s) => $s
                     ->where('label', $grnNumber)
                     ->where('url', "/procurement/orders/{$po->id}")));
+    }
+
+    // ---------------- document detail pages ----------------
+
+    /** The requisition detail page: view-gated, renders lines + the
+     *  approval trail + converted POs. */
+    public function test_requisition_show_page(): void
+    {
+        $buyer = $this->makeUser();
+        $approver = $this->colleague($buyer);
+        $this->grant($buyer, ['B10.1' => ['view', 'create'],
+            'B10.2' => ['view', 'create', 'edit']]);
+        $this->grant($approver, ['B10.1' => ['approve'], 'B10.2' => ['approve']]);
+        $this->store($buyer);
+        $drug = $this->drug($buyer);
+        $supplier = $this->supplier($buyer);
+        TenantContext::set($buyer->company_id, $buyer->branch_id);
+
+        $this->actingAs($buyer)->post('/procurement/requisitions', [
+            'supplier_id' => $supplier->id, 'submit' => true,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 7, 'note' => 'ward stock']],
+        ]);
+        $req = PurchaseRequisition::sole();
+
+        // No B10.1.view → forbidden.
+        $this->actingAs($approver)->get("/procurement/requisitions/{$req->id}")
+            ->assertForbidden();
+
+        // The requester reads the page and sees the line + submit trail.
+        $this->actingAs($buyer)->get("/procurement/requisitions/{$req->id}")
+            ->assertOk()
+            ->assertInertia(fn ($p) => $p
+                ->component('Procurement/RequisitionShow')
+                ->where('requisition.number', $req->requisition_number)
+                ->where('requisition.status', 'submitted')
+                ->where('requisition.supplier', $supplier->name)
+                ->has('items', 1)
+                ->where('items.0.quantity', 7));
+
+        // Convert to a PO → the show page lists the child order.
+        $this->actingAs($approver)->post("/procurement/requisitions/{$req->id}/approve");
+        $this->actingAs($buyer)->post('/procurement/orders', [
+            'supplier_id' => $supplier->id, 'purchase_requisition_id' => $req->id, 'submit' => true,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 7, 'unit_price' => 10]],
+        ]);
+        $po = PurchaseOrder::sole();
+
+        $this->actingAs($buyer)->get("/procurement/requisitions/{$req->id}")
+            ->assertInertia(fn ($p) => $p
+                ->where('requisition.status', 'converted')
+                ->has('orders', 1)
+                ->where('orders.0.number', $po->po_number));
     }
 }

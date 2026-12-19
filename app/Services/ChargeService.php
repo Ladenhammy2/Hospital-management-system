@@ -93,7 +93,8 @@ class ChargeService
      *  paid_total > total — the refund leg lands with B9.7. */
     public function creditLine(Dispensation $disp, DispensationItem $item, float $qty, string $reasonName): ?InvoiceItem
     {
-        $invoice = $disp->invoice()->first();
+        $invoice = $disp->invoice()->first()
+            ?? ($disp->prescription ? $this->rxBill($disp->prescription) : null);
         if (! $invoice || $invoice->status === 'cancelled') {
             return null;
         }
@@ -125,6 +126,190 @@ class ChargeService
         ], module: 'billing', pageKey: 'B8.5', reason: "Return credit {$qty} × {$item->drugLabel()}");
 
         return $line;
+    }
+
+    // ---------- B8.2↔B9 — the meds bill (pay-before-dispense) ----------
+
+    /** The prescription's meds bill — posted at signing; dispensing is
+     *  gated on it being settled. One bill per Rx (idempotent); every
+     *  item bills a line — catalogue drugs at their approved effective
+     *  price (+ patient category), free-text/unpriced at 0.00 flagged
+     *  `price_unresolved` — the med is never blocked by missing pricing.
+     *  A zero-total bill settles itself. Owns its own transaction so it
+     *  can be raised ahead of a dispense that the gate then refuses. */
+    public function billPrescription(\App\Models\Prescription $rx, User $actor): ?Invoice
+    {
+        $patient = $rx->encounter?->visit?->patient;
+        if (! $patient) {
+            return null;
+        }
+        if ($existing = $this->rxBill($rx)) {
+            return $existing;
+        }
+
+        return DB::transaction(function () use ($rx, $patient, $actor) {
+            $invoice = Invoice::create([
+                'patient_id' => $patient->id,
+                'encounter_id' => $rx->encounter_id,
+                'invoice_number' => NumberSequence::next($rx->company_id, 'INV'),
+                'status' => 'unpaid',
+                'total' => 0,
+                'paid_total' => 0,
+                'source_type' => 'prescription',
+                'source_id' => $rx->id,
+            ]);
+
+            foreach ($rx->items()->with('drug')->get() as $item) {
+                $price = $item->drug ? $this->priceFor($item->drug, $patient->patient_category_id) : null;
+                $lineTotal = $price !== null ? round($price * (float) $item->quantity, 2) : 0.0;
+                InvoiceItem::create([
+                    'invoice_id' => $invoice->id,
+                    'description' => $item->drugLabel(),
+                    'quantity' => $item->quantity,
+                    'unit_price' => $price ?? 0,
+                    'total' => $lineTotal,
+                    'source_type' => 'prescription_item',
+                    'source_id' => $item->id,
+                    'price_unresolved' => $price === null,
+                ]);
+                $invoice->increment('total', $lineTotal);
+            }
+
+            $invoice = $invoice->fresh();
+            if ((float) $invoice->total <= 0) {
+                $invoice->forceFill(['status' => 'paid'])->save();
+            }
+
+            AuditLogger::record('create', $invoice, new: [
+                'invoice' => $invoice->invoice_number, 'rx' => $rx->id,
+                'lines' => $rx->items()->count(), 'total' => (float) $invoice->total,
+                'patient' => $patient->mrn,
+            ], module: 'billing', pageKey: 'B8.2',
+                reason: "Meds bill {$invoice->invoice_number} posted on signing");
+
+            return $invoice;
+        });
+    }
+
+    /** The Rx's meds bill, if one exists. */
+    public function rxBill(\App\Models\Prescription $rx): ?Invoice
+    {
+        return Invoice::where('source_type', 'prescription')
+            ->where('source_id', $rx->id)->first();
+    }
+
+    /** Pay-before-dispense gate: a patient-papered bill must be fully
+     *  paid before meds leave the shelf. Sponsor-papered = settled
+     *  (the claim pays); missing or cancelled bills never block —
+     *  the gate matches the consult-fee gate's semantics. */
+    public function assertRxBillSettled(\App\Models\Prescription $rx): void
+    {
+        $invoice = $this->rxBill($rx);
+        if (! $invoice || $invoice->status === 'cancelled') {
+            return;
+        }
+        if ($invoice->payer !== 'patient') {
+            return;
+        }
+        if ($invoice->status !== 'paid') {
+            throw ValidationException::withMessages([
+                'payment' => "Meds bill {$invoice->invoice_number} is {$invoice->status} — "
+                    .'the patient must settle it at Payments before dispensing.',
+            ]);
+        }
+    }
+
+    /** The unit price the signing bill charged for a prescribed item —
+     *  the reference for dispense pricing, substitute credits and
+     *  return credits. NULL when the item was never billed. */
+    public function billedUnitPrice(\App\Models\Prescription $rx, \App\Models\PrescriptionItem $rxItem): ?float
+    {
+        $price = InvoiceItem::where('source_type', 'prescription_item')
+            ->where('source_id', $rxItem->id)
+            ->whereHas('invoice', fn ($q) => $q
+                ->where('source_type', 'prescription')->where('source_id', $rx->id))
+            ->orderBy('id')->value('unit_price');
+
+        return $price !== null ? (float) $price : null;
+    }
+
+    /** B8.4↔B9 — a substitution bills the delta on the Rx's invoice:
+     *  the substitute debits at the dispense-time price and the
+     *  replaced prescribed quantity credits at the ORIGINAL billed
+     *  price — the bill tracks what actually left the shelf. Caller
+     *  MUST hold the enclosing dispense transaction. */
+    public function postSubstitutionDelta(Dispensation $disp, DispensationItem $item, \App\Models\PrescriptionItem $rxItem, ?float $unitPrice): void
+    {
+        $invoice = $disp->prescription ? $this->rxBill($disp->prescription) : null;
+        if (! $invoice || $invoice->status === 'cancelled') {
+            return;
+        }
+
+        $this->postSubstitutionDeltaLines($invoice, $item, $rxItem, $unitPrice, false);
+    }
+
+    /** Dispense-cancel reversal: the substitute went back to the shelf
+     *  and the prescribed remainder re-belongs to the patient. */
+    public function reverseSubstitutionDelta(Dispensation $disp, DispensationItem $item, \App\Models\PrescriptionItem $rxItem): void
+    {
+        $invoice = $disp->prescription ? $this->rxBill($disp->prescription) : null;
+        if (! $invoice || $invoice->status === 'cancelled') {
+            return;
+        }
+
+        $this->postSubstitutionDeltaLines($invoice, $item, $rxItem, (float) $item->unit_price, true);
+    }
+
+    /** The paired delta lines — substitute debit ↔ prescribed credit
+     *  (signs flip when reversing a cancelled dispense). */
+    protected function postSubstitutionDeltaLines(Invoice $invoice, DispensationItem $item, \App\Models\PrescriptionItem $rxItem, ?float $unitPrice, bool $reverse): void
+    {
+        $qty = (float) $item->quantity;
+        $billed = (float) (InvoiceItem::where('invoice_id', $invoice->id)
+            ->where('source_type', 'prescription_item')
+            ->where('source_id', $rxItem->id)
+            ->orderBy('id')->value('unit_price') ?? 0);
+        $debit = round($qty * ($unitPrice ?? 0), 2);
+        $credit = round($qty * $billed, 2);
+
+        InvoiceItem::create([
+            'invoice_id' => $invoice->id,
+            'description' => ($reverse ? 'Reversed substitute — ' : 'Substitute — ').$item->drugLabel(),
+            'quantity' => $reverse ? -$qty : $qty,
+            'unit_price' => $unitPrice ?? 0,
+            'total' => $reverse ? -$debit : $debit,
+            'source_type' => 'dispensation_item',
+            'source_id' => $item->id,
+            'price_unresolved' => $unitPrice === null,
+        ]);
+
+        InvoiceItem::create([
+            'invoice_id' => $invoice->id,
+            'description' => ($reverse ? 'Restored — ' : 'Substituted — ').$rxItem->drugLabel(),
+            'quantity' => $reverse ? $qty : -$qty,
+            'unit_price' => $billed,
+            'total' => $reverse ? $credit : -$credit,
+            'source_type' => 'prescription_item',
+            'source_id' => $rxItem->id,
+            'price_unresolved' => false,
+        ]);
+
+        $invoice->increment('total', $reverse ? ($credit - $debit) : ($debit - $credit));
+        $invoice = $invoice->fresh();
+        $status = (float) $invoice->paid_total >= (float) $invoice->total
+            ? 'paid'
+            : ((float) $invoice->paid_total > 0 ? 'part_paid' : 'unpaid');
+        if ($invoice->status !== $status) {
+            $invoice->forceFill(['status' => $status])->save();
+        }
+
+        AuditLogger::record('create', $invoice, new: [
+            'invoice' => $invoice->invoice_number, 'substitute' => $item->drugLabel(),
+            'qty' => $qty, 'debit' => $debit, 'credit' => $credit,
+            'reversal' => $reverse, 'status' => $status,
+        ], module: 'billing', pageKey: 'B8.4', reason: $reverse
+            ? "Substitution reversed — {$item->drugLabel()}"
+            : "Substitution billed — {$item->drugLabel()}");
     }
 
     /** Record a payment against an invoice (pay-first support + B9.3

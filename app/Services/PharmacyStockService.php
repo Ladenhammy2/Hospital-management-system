@@ -268,6 +268,14 @@ class PharmacyStockService
             $batch->save();
         }
 
+        // A8.3/B10 — a priced purchase receipt refreshes the catalogue's
+        // reference cost (Option B). Transfers are excluded: a carried
+        // leg cost isn't a new purchase price.
+        if ($type === 'receipt' && isset($data['unit_cost'])) {
+            $drug->syncCostPrice((float) $data['unit_cost'], $actor,
+                $data['page_key'] ?? 'B8.6');
+        }
+
         return $this->postLocked($store, $drug, $type, (float) $data['quantity'], $actor,
             ['batch' => $batch] + $data);
     }
