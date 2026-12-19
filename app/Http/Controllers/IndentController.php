@@ -84,7 +84,7 @@ class IndentController extends Controller
             $data['items'], $data['needed_by'] ?? null, $data['note'] ?? null,
             $request->user(), (bool) ($data['submit'] ?? false));
 
-        return redirect("/indents/{$indent->id}")
+        return to_route('indents.index')
             ->with('success', "Indent {$indent->indent_number} ".($indent->status === 'submitted' ? 'submitted.' : 'drafted.'));
     }
 

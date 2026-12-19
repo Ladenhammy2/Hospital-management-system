@@ -106,7 +106,9 @@ class ServiceItemController extends MasterController
                     'options' => [
                         ['id' => 'registration', 'name' => 'Patient registration / check-in'],
                         ['id' => 'consult', 'name' => 'Consultation start'],
+                        ['id' => 'consult_checkin', 'name' => 'Consultation fee — at check-in'],
                     ],
+                    'span' => 'half',
                     'hint' => 'Optional — the one item billed automatically at this event (B9.2)'],
             ],
             'importColumns' => 'code, name, billing_trigger, description, display_order, active, facilities',

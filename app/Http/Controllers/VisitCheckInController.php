@@ -73,7 +73,7 @@ class VisitCheckInController extends Controller
             ->map(fn (Visit $v) => [
                 'id' => $v->id,
                 'visit_number' => $v->visit_number,
-                'token' => $v->currentToken('triage')?->label(),
+                'token' => $v->currentToken('reception')?->label() ?? 'awaiting consult payment',
                 'patient' => $v->patient ? [
                     'id' => $v->patient->id,
                     'name' => $v->patient->fullName(),
@@ -114,8 +114,10 @@ class VisitCheckInController extends Controller
             return back()->withErrors($e->errors());
         }
 
+        $token = $visit->currentToken('reception')?->label() ?? 'awaiting consult payment';
+
         return back()->with('success',
-            "{$apt->appointment_number} checked in — {$visit->visit_number} · triage {$visit->currentToken('triage')?->label()}.");
+            "{$apt->appointment_number} checked in — {$visit->visit_number} · queue {$token}.");
     }
 
     /** Check in a walk-in / emergency patient with no booking. */
@@ -151,8 +153,10 @@ class VisitCheckInController extends Controller
             return back()->withErrors($e->errors());
         }
 
+        $token = $visit->currentToken('reception')?->label() ?? 'awaiting consult payment';
+
         return back()->with('success',
-            "{$visit->visit_number} checked in — triage {$visit->currentToken('triage')?->label()}.");
+            "{$visit->visit_number} checked in — queue {$token}.");
     }
 
     /** Cancel an arrival — status, never delete (D-7); the booking

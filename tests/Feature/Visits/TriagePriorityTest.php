@@ -157,7 +157,7 @@ class TriagePriorityTest extends TestCase
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
 
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
         $service = app(VisitService::class);
         $service->call($token, $user);
         $service->start($token, $user);
@@ -178,6 +178,8 @@ class TriagePriorityTest extends TestCase
         $first = $this->checkedIn($user);
         $second = $this->checkedIn($user);
         app(VisitService::class)->assessPriority($second, $user, 'emergency', null);
+        $this->callAtReception($first, $user);   // desk calls hand both to triage
+        $this->callAtReception($second, $user);
 
         $this->actingAs($user)->get('/visits/triage')
             ->assertOk()
@@ -198,11 +200,13 @@ class TriagePriorityTest extends TestCase
         $first = $this->checkedIn($user);   // arrived first, unassessed
         $second = $this->checkedIn($user);
         app(VisitService::class)->assessPriority($second, $user, 'emergency', null);
+        $t1 = $this->callAtReception($first, $user);
+        $t2 = $this->callAtReception($second, $user);
 
         $this->actingAs($user)->post('/visits/triage/call-next')->assertRedirect();
 
-        $this->assertSame('called', $second->currentToken('triage')->fresh()->status);
-        $this->assertSame('waiting', $first->currentToken('triage')->fresh()->status);
+        $this->assertSame('called', $t2->fresh()->status);
+        $this->assertSame('waiting', $t1->fresh()->status);
     }
 
     public function test_priority_carries_to_the_doctors_queue(): void
@@ -215,14 +219,14 @@ class TriagePriorityTest extends TestCase
         // Two visits both reach the doctor's queue; the later one is
         // urgent — the desk's call-next must pick it ahead of C-01.
         $routine = $this->checkedIn($user);
-        $t1 = $routine->currentToken('triage');
+        $t1 = $this->callAtReception($routine, $user);
         $service->call($t1, $user);
         $service->start($t1, $user);
         $service->complete($t1, $user); // C-01 waiting, no priority
 
         $urgent = $this->checkedIn($user);
         $service->assessPriority($urgent, $user, 'urgent', null);
-        $t2 = $urgent->currentToken('triage');
+        $t2 = $this->callAtReception($urgent, $user);
         $service->call($t2, $user);
         $service->start($t2, $user);
         $service->complete($t2, $user); // C-02 waiting, urgent

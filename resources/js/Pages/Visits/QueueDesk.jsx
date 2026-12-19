@@ -55,9 +55,9 @@ function TokenCard({ token, tone, children }) {
     );
 }
 
-/** B3.2 — the queue desk: announce waiting tokens, begin service,
- *  park no-answers, recall them, and end service (which walks the
- *  visit to its next state — triage done joins the doctor's queue). */
+/** B3.2 — the queue desk: announce waiting tokens, park no-answers,
+ *  recall them. The desk NEVER serves — call hands the patient to
+ *  the next lane; start/done live on the lanes (triage, consult). */
 export default function QueueDesk({ servicePoint, servicePoints, waiting, called, inService, noAnswer, stats }) {
         const { can } = usePermissions();
 
@@ -196,13 +196,7 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                         )}
                         <div className="space-y-3">
                             {inService.map((t) => (
-                                <TokenCard key={t.id} token={t} tone="border-teal-200 bg-teal-50/50">
-                                    {can('B3.2.edit') && (
-                                        <Button size="sm" onClick={() => act(t, 'done')}>
-                                            <CheckCircle2 className="h-4 w-4" /> Done
-                                        </Button>
-                                    )}
-                                </TokenCard>
+                                <TokenCard key={t.id} token={t} tone="border-teal-200 bg-teal-50/50" />
                             ))}
                         </div>
                     </Section>
@@ -215,14 +209,9 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                             {called.map((t) => (
                                 <TokenCard key={t.id} token={t} tone="border-amber-200 bg-amber-50/50">
                                     {can('B3.2.edit') && (
-                                        <>
-                                            <Button size="sm" onClick={() => act(t, 'start')}>
-                                                <Play className="h-4 w-4" /> Start
-                                            </Button>
-                                            <Button size="sm" variant="outline" onClick={() => act(t, 'no-answer')}>
-                                                <PhoneOff className="h-4 w-4" /> No answer
-                                            </Button>
-                                        </>
+                                        <Button size="sm" variant="outline" onClick={() => act(t, 'no-answer')}>
+                                            <PhoneOff className="h-4 w-4" /> No answer
+                                        </Button>
                                     )}
                                 </TokenCard>
                             ))}

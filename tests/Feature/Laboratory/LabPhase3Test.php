@@ -99,7 +99,7 @@ class LabPhase3Test extends TestCase
                 'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
             ]), null, 'walk_in', 'test complaint', $user);
 
-        $t = $visit->currentToken('triage');
+        $t = $this->callAtReception($visit, $user);
         $service->call($t, $user);
         $service->start($t->fresh(), $user);
         $service->complete($t->fresh(), $user);

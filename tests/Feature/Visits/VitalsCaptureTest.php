@@ -65,7 +65,7 @@ class VitalsCaptureTest extends TestCase
                 'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
             ]), null, 'walk_in', null, $user);
 
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
         app(VisitService::class)->call($token, $user);
         app(VisitService::class)->start($token, $user);
 
@@ -189,7 +189,7 @@ class VitalsCaptureTest extends TestCase
         $service = app(VisitService::class);
 
         // Drive the visit through triage → consultation.
-        $service->complete($visit->currentToken('triage')->fresh(), $user);
+        $service->complete($this->callAtReception($visit, $user)->fresh(), $user);
         $ct = $visit->fresh()->currentToken('consultation');
         $service->call($ct, $user);
         $service->start($ct->fresh(), $user);

@@ -7,9 +7,14 @@ use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
 use App\Models\Room;
 use App\Models\ShiftDefinition;
+use App\Services\AuditLogger;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** A3.5 — Doctor schedules: recurring weekly availability blocks that
  *  B2.x appointment booking computes from. Shared CRUD lives in
@@ -55,15 +60,77 @@ class DoctorScheduleController extends MasterController
         return $rules;
     }
 
+    /** `days` is a form-only field — store() expands it into one row
+     *  per selected day; it is never a model column. */
+    protected function exceptKeys(): array
+    {
+        return ['facility_ids', 'days'];
+    }
+
+    /** One schedule row per selected day — all-or-nothing inside one
+     *  transaction. Every day clears the same overlap rule the single-
+     *  day save enforces BEFORE anything writes; each row derives its
+     *  own name ("Dr. X · Mon 08:00–14:00 @ Clinic") and code —
+     *  a typed code on a multi-day create is suffixed "-D{day}". */
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate($this->rules($request));
+        $data['display_order'] ??= 0;
+        $companyId = $request->user()->company_id;
+
+        $days = collect($data['days'] ?? [$data['day_of_week']])
+            ->filter(fn ($d) => $d !== null && $d !== '')
+            ->map(fn ($d) => (int) $d)->unique()->sort()->values();
+        $typed = trim((string) ($data['code'] ?? ''));
+
+        $created = DB::transaction(function () use ($data, $days, $typed, $companyId) {
+            foreach ($days as $day) {
+                $this->assertNoOverlap($data, $day);
+            }
+
+            return $days->map(function ($day) use ($data, $days, $typed, $companyId) {
+                $row = $data;
+                $row['day_of_week'] = $day;
+                $row['code'] = $typed === ''
+                    ? $this->nextCode($companyId)
+                    : ($days->count() > 1 ? mb_substr($typed, 0, 26).'-D'.$day : $typed);
+
+                $model = $this->modelClass()::create(collect($row)->except($this->exceptKeys())->all());
+                $model->facilities()->sync($row['facility_ids'] ?? []);
+                $this->afterSave($model, $row);
+
+                AuditLogger::record('create', $model, new: $this->audited($model),
+                    module: $this->module, pageKey: $this->pageKey());
+
+                return $model;
+            });
+        });
+
+        return redirect()->route($this->routeBase())->with('success',
+            $created->count() === 1
+                ? "{$this->meta()['singular']} {$created->first()->name} created."
+                : "{$created->count()} schedules created — one per day.");
+    }
+
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
     {
         $scope = fn (string $table) => Rule::exists($table, 'id')
             ->when($companyId, fn ($r) => $r->where('company_id', $companyId));
 
+        $creating = $ignoreId === null;
+
         return [
             'doctor_profile_id' => ['required', 'integer', $scope('doctor_profiles'),
                 fn (string $attribute, $value, Closure $fail) => $this->checkOverlap($ignoreId, $fail)],
-            'day_of_week' => ['required', 'integer', 'between:0,6'],
+            // Create accepts `days[]` (one row per day) or a single
+            // `day_of_week` (CSV import); update edits one row's day.
+            'day_of_week' => $creating
+                ? ['nullable', 'integer', 'between:0,6', 'required_without:days']
+                : ['required', 'integer', 'between:0,6'],
+            'days' => $creating
+                ? ['nullable', 'array', 'required_without:day_of_week']
+                : ['nullable', 'array'],
+            'days.*' => ['integer', 'between:0,6'],
             'shift_definition_id' => ['nullable', 'integer', $scope('shift_definitions')],
             'start_time' => ['nullable', 'required_without:shift_definition_id', 'date_format:H:i'],
             'end_time' => ['nullable', 'required_without:shift_definition_id', 'date_format:H:i', 'different:start_time'],
@@ -106,11 +173,20 @@ class DoctorScheduleController extends MasterController
             return; // other rules flag the missing window
         }
 
-        $from = $req->input('valid_from');
-        $to = $req->input('valid_to');
+        $clash = $this->overlapClash($req->integer('doctor_profile_id'), $day,
+            $start, $end, $req->input('valid_from'), $req->input('valid_to'), $ignoreId);
 
-        $clash = DoctorSchedule::query()
-            ->where('doctor_profile_id', $req->integer('doctor_profile_id'))
+        if ($clash) {
+            $fail("Overlaps {$clash->dayLabel()} {$clash->windowLabel()} — the doctor can't be in two places at once.");
+        }
+    }
+
+    /** The shared clash query — used by the field rule (single-day
+     *  save) and by store() once per selected day. */
+    private function overlapClash(int $doctorId, $day, int $start, int $end, $from, $to, ?int $ignoreId): ?DoctorSchedule
+    {
+        return DoctorSchedule::query()
+            ->where('doctor_profile_id', $doctorId)
             ->where('day_of_week', $day)
             ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
             ->get()
@@ -119,9 +195,26 @@ class DoctorScheduleController extends MasterController
                 && $s->startMinutes() < $end && $start < $s->endMinutes()
                 && (! $s->valid_from || ! $to || $s->valid_from->toDateString() <= $to)
                 && (! $s->valid_to || ! $from || $s->valid_to->toDateString() >= $from));
+    }
+
+    /** Multi-day create — the same overlap rule the field closure runs,
+     *  checked once per selected day BEFORE any row writes (the caller's
+     *  transaction makes the whole batch all-or-nothing). */
+    private function assertNoOverlap(array $data, int $day): void
+    {
+        [$start, $end] = $this->resolveWindow($data['shift_definition_id'] ?? null,
+            $data['start_time'] ?? null, $data['end_time'] ?? null);
+        if ($start === null || $end === null) {
+            return;
+        }
+
+        $clash = $this->overlapClash((int) $data['doctor_profile_id'], $day, $start, $end,
+            $data['valid_from'] ?? null, $data['valid_to'] ?? null, null);
 
         if ($clash) {
-            $fail("Overlaps {$clash->dayLabel()} {$clash->windowLabel()} — the doctor can't be in two places at once.");
+            throw ValidationException::withMessages([
+                'days' => [DoctorSchedule::DAYS[$day]." overlaps {$clash->dayLabel()} {$clash->windowLabel()} — the doctor can't be in two places at once."],
+            ]);
         }
     }
 
@@ -151,6 +244,10 @@ class DoctorScheduleController extends MasterController
     protected function props(): array
     {
         return [
+            // Create-form day picker (Mon…Sun, ids match day_of_week).
+            'dayOptions' => collect(DoctorSchedule::DAYS)
+                ->map(fn (string $name, int $d) => ['id' => $d, 'name' => $name])
+                ->sortBy(fn (array $o) => ($o['id'] + 6) % 7)->values()->all(),
             'doctorProfileOptions' => DoctorProfile::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name', 'code'])
                 ->map(fn (DoctorProfile $d) => [
@@ -283,7 +380,14 @@ class DoctorScheduleController extends MasterController
             'fields' => [
                 ['name' => 'doctor_profile_id', 'label' => 'Doctor', 'type' => 'select', 'required' => true,
                     'optionsKey' => 'doctorProfileOptions', 'span' => 'half'],
+                // Create: pick any number of days (or all seven) — one
+                // row is created per day. Edit: a row still has ONE day.
+                ['name' => 'days', 'label' => 'Days', 'type' => 'multiselect', 'required' => true,
+                    'optionsKey' => 'dayOptions', 'selectAll' => 'Every day',
+                    'span' => 'full', 'createOnly' => true,
+                    'hint' => 'A separate schedule row is created for each day picked'],
                 ['name' => 'day_of_week', 'label' => 'Day of week', 'type' => 'select', 'required' => true,
+                    'editOnly' => true,
                     'options' => [
                         ['id' => '1', 'name' => 'Monday'], ['id' => '2', 'name' => 'Tuesday'],
                         ['id' => '3', 'name' => 'Wednesday'], ['id' => '4', 'name' => 'Thursday'],

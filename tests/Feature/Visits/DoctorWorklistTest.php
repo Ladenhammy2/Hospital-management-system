@@ -73,7 +73,7 @@ class DoctorWorklistTest extends TestCase
                 'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
             ]), null, 'walk_in', 'test complaint', $user);
 
-        $t = $visit->currentToken('triage');
+        $t = $this->callAtReception($visit, $user);
         $service->call($t, $user);
         $service->start($t->fresh(), $user);
         $service->complete($t->fresh(), $user, $doctorProfileId);
@@ -206,7 +206,7 @@ class DoctorWorklistTest extends TestCase
                 'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
             ]), null, 'walk_in', null, $user);
 
-        $triageToken = $visit->currentToken('triage');
+        $triageToken = $this->callAtReception($visit, $user);
 
         // Wrong point entirely — 404 (not this lane's token).
         $this->actingAs($user)->post("/consultations/tokens/{$triageToken->id}/start")

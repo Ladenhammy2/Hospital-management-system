@@ -98,10 +98,11 @@ class QueueBoardTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Visits/Board')
-                ->has('points', 2)
-                ->where('points.0.key', 'triage')
-                ->where('points.0.up_next.0', 'T-01')
-                ->where('points.1.key', 'consultation'));
+                ->has('points', 3)
+                ->where('points.0.key', 'reception')
+                ->where('points.0.up_next.0', 'Q-01')
+                ->where('points.1.key', 'triage')
+                ->where('points.2.key', 'consultation'));
 
         $this->assertDatabaseHas('audit_entries', ['action' => 'view', 'page_key' => 'B3.3']);
     }
@@ -112,20 +113,20 @@ class QueueBoardTest extends TestCase
         $this->grant($user);
         $service = app(VisitService::class);
 
-        $waiting = $this->checkedIn($user)->currentToken('triage');
+        $waiting = $this->callAtReception($this->checkedIn($user), $user);
 
         $calledVisit = $this->checkedIn($user);
-        $service->call($calledVisit->currentToken('triage'), $user);
+        $service->call($this->callAtReception($calledVisit, $user), $user);
 
         $servingVisit = $this->checkedIn($user);
-        $servingToken = $servingVisit->currentToken('triage');
+        $servingToken = $this->callAtReception($servingVisit, $user);
         $service->call($servingToken, $user);
         $service->start($servingToken, $user);
 
         // A done token and a no_answer token must stay off the board.
         $service->complete($servingToken->fresh(), $user);
         $noAnswerVisit = $this->checkedIn($user);
-        $naToken = $noAnswerVisit->currentToken('triage');
+        $naToken = $this->callAtReception($noAnswerVisit, $user);
         $service->call($naToken, $user);
         $service->noAnswer($naToken->fresh(), $user);
 
@@ -166,6 +167,7 @@ class QueueBoardTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user);
         $visit = $this->checkedIn($user);
+        $this->callAtReception($visit, $user); // desk call hands the visit to triage
 
         // Another branch's token — same company — must not appear.
         $otherBranch = Branch::factory()->create(['company_id' => $user->company_id]);

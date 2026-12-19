@@ -129,7 +129,7 @@ class BillingController extends Controller
             return back()->withErrors($e->errors());
         }
 
-        return to_route('billing.invoices.show', $invoice)
+        return to_route('billing.invoices.index', $invoice)
             ->with('success', "Invoice {$invoice->invoice_number} raised.");
     }
 

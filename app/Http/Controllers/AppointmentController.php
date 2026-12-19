@@ -97,8 +97,10 @@ class AppointmentController extends Controller
             return back()->withErrors($e->errors());
         }
 
+        $token = $visit->currentToken('reception')?->label() ?? 'awaiting consult payment';
+
         return back()->with('success',
-            "{$a->appointment_number} checked in — {$visit->visit_number} · triage {$visit->currentToken('triage')?->label()}.");
+            "{$a->appointment_number} checked in — {$visit->visit_number} · queue {$token}.");
     }
 
     public function startConsult(Request $request, int $appointment, AppointmentService $service): RedirectResponse

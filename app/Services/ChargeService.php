@@ -8,6 +8,7 @@ use App\Models\DispensationItem;
 use App\Models\Drug;
 use App\Models\DrugPrice;
 use App\Models\DepositApplication;
+use App\Models\DoctorProfile;
 use App\Models\InsuranceClaim;
 use App\Models\Invoice;
 use App\Models\InvoiceDiscount;
@@ -201,6 +202,10 @@ class ChargeService
                 'method' => $method, 'reference' => $reference,
                 'status' => $invoice->status, 'by' => $actor->name,
             ], module: 'billing', pageKey: 'B9.3', reason: "Payment {$payment->receipt_number}");
+
+            // B9.2 gate — a settled check-in consult fee releases the
+            // held triage token (no-op when nothing is held/settled).
+            $this->releaseConsultGate($invoice);
 
             return $payment;
         });
@@ -504,13 +509,16 @@ class ChargeService
     }
 
     /** The shared manual-line poster: catalogue rows resolve F-2
-     *  (client price discarded); free rows carry an explicit price. */
-    protected function postManualLine(Invoice $invoice, array $line, ?int $categoryId): InvoiceItem
+     *  (client price discarded); free rows carry an explicit price.
+     *  $priceOverride/$descriptionOverride are internal-only — B9.2's
+     *  per-doctor consult fee uses them; HTTP callers can't reach them. */
+    protected function postManualLine(Invoice $invoice, array $line, ?int $categoryId,
+        ?float $priceOverride = null, ?string $descriptionOverride = null): InvoiceItem
     {
         if (! empty($line['service_item_id'])) {
             $svc = \App\Models\ServiceItem::whereKey($line['service_item_id'])->firstOrFail();
-            $price = $this->priceForService($svc, $categoryId);
-            $description = $svc->name;
+            $price = $priceOverride ?? $this->priceForService($svc, $categoryId);
+            $description = $descriptionOverride ?? $svc->name;
             $unitPrice = $price ?? 0;
             $unresolved = $price === null;
             $serviceItemId = $svc->id;
@@ -551,10 +559,16 @@ class ChargeService
     }
 
     /** B9.2 — auto-charge hook: registration fires at check-in, consult
-     *  at consultation start. Reuses the visit's invoice; the
+     *  at consultation start, consult_checkin at check-in (the
+     *  pay-before-doctor consult fee). Reuses the visit's invoice; the
      *  `billing_tag` unique makes a repeated call a no-op (a visit is
-     *  billed once per event). Silent no-op when nothing is armed. */
-    public function postAutoCharge(Visit $visit, string $tag, User $actor): ?InvoiceItem
+     *  billed once per event). Silent no-op when nothing is armed.
+     *  For 'consult' and 'consult_checkin' the doctor's own fee wins
+     *  over the catalogue tariff: the booked snapshot when the visit's
+     *  appointment was with this doctor (D-8), else the live profile
+     *  fee (a covering doctor or a walk-in); null falls back to the
+     *  armed item's tariff. */
+    public function postAutoCharge(Visit $visit, string $tag, User $actor, ?DoctorProfile $doctor = null): ?InvoiceItem
     {
         $svc = \App\Models\ServiceItem::forTrigger($tag);
         if (! $svc) {
@@ -578,17 +592,73 @@ class ChargeService
             return null; // already billed — the tag dedupes the event.
         }
 
+        // The doctor's own fee wins for consult charges — booked
+        // snapshot when the appointment was theirs (D-8), live fee for
+        // a covering doctor or walk-in; null leaves the tariff to
+        // price it. Applies to 'consult' (at consult start) and
+        // 'consult_checkin' (the pay-before-doctor variant).
+        $fee = null;
+        if (in_array($tag, ['consult', 'consult_checkin'], true) && $doctor) {
+            $booked = $visit->appointment?->doctor_profile_id === $doctor->id
+                ? $visit->appointment->consultation_fee
+                : null;
+            $fee = $booked ?? $doctor->consultation_fee;
+        }
+        $doctorFee = $fee !== null ? (float) $fee : null;
+
         $item = $this->postManualLine($invoice,
             ['service_item_id' => $svc->id, 'quantity' => 1, 'billing_tag' => $tag],
-            $visit->patient?->patient_category_id);
+            $visit->patient?->patient_category_id,
+            $doctorFee,
+            $doctorFee !== null ? "{$svc->name} — {$doctor->name}" : null);
 
         AuditLogger::record('create', $item, new: [
             'invoice' => $invoice->invoice_number, 'tag' => $tag,
             'service' => $svc->name, 'total' => (float) $item->total,
+            'price_source' => $doctorFee !== null ? 'doctor_fee'
+                : ($item->price_unresolved ? 'unresolved' : 'tariff'),
         ], module: 'billing', pageKey: 'B9.2',
             reason: "Auto-billed {$tag} fee on {$visit->visit_number}");
 
         return $item;
+    }
+
+    // ---------- B9.2 — pay-before-triage gate ----------
+
+    /** True while an armed check-in consult fee is still collectable
+     *  from the patient's own pocket: a 'consult_checkin' line with
+     *  money on it sits on a patient-papered invoice that isn't
+     *  settled. Zero-amount lines and unarmed catalogues never hold
+     *  anyone — the queue only waits for a real bill. */
+    public function consultFeeOutstanding(Visit $visit): bool
+    {
+        $invoice = Invoice::where('visit_id', $visit->id)->first();
+        if (! $invoice || $invoice->payer !== 'patient') {
+            return false;
+        }
+        if (! $invoice->items()->where('billing_tag', 'consult_checkin')
+            ->where('total', '>', 0)->exists()) {
+            return false;
+        }
+
+        return (float) $invoice->paid_total + 0.005 < (float) $invoice->total;
+    }
+
+    /** Release — every settlement path calls this (receipt, deposit,
+     *  sponsor papering, discount approval). Issues the deferred
+     *  triage token once nothing collectable gates it; a visit that
+     *  already moved past triage is left alone. */
+    public function releaseConsultGate(Invoice $invoice): void
+    {
+        $visit = $invoice->visit;
+        if (! $visit || $visit->status !== 'waiting_triage') {
+            return;
+        }
+        if ($this->consultFeeOutstanding($visit)) {
+            return;
+        }
+
+        app(\App\Services\VisitService::class)->ensureEntryToken($visit);
     }
 
     // ---------- B9.5 — sponsor billing ----------
@@ -641,6 +711,10 @@ class ChargeService
                 reason: $payer === 'sponsor'
                     ? "Bill assigned to {$link->sponsor?->name} (credit)"
                     : 'Bill returned to patient payer', user: $actor);
+
+            // A sponsor-papered consult bill isn't the patient's to
+            // pay — release the triage gate if it was held.
+            $this->releaseConsultGate($invoice);
 
             return $invoice->fresh();
         });
@@ -754,6 +828,10 @@ class ChargeService
                 'new_total' => (float) $invoice->total,
             ], module: 'billing', pageKey: 'B9.6',
                 reason: $note ?: "Approved {$discount->kind}", user: $actor);
+
+            // A full waiver settles a held consult fee — release the
+            // triage gate when the balance drops to zero.
+            $this->releaseConsultGate($invoice);
 
             return $discount->fresh();
         });
@@ -979,6 +1057,10 @@ class ChargeService
                 'invoice_status' => $invoice->status,
             ], module: 'billing', pageKey: 'B9.11',
                 reason: "Deposit {$deposit->deposit_number} applied to {$invoice->invoice_number}", user: $actor);
+
+            // Deposit money settling the consult fee releases the
+            // triage gate the same as till cash does.
+            $this->releaseConsultGate($invoice);
 
             return $application;
         });

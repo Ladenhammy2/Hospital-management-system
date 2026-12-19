@@ -419,11 +419,44 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > document carries lines, receipts, discounts, claim, deposits, payer.
 >
 > **B9.2 — registration & consultation billing.** One armed item per
-> trigger auto-bills: `postAutoCharge` fires inside `checkInWalkIn`
-> ('registration') and `startConsultation` ('consult') on the visit's
-> own invoice (`visit_id`, `source_type='visit'`); the `billing_tag`
-> dedupes re-fired events; unarmed = silent no-op — the flow never
-> blocks on a missing catalogue row.
+> trigger auto-bills: `postAutoCharge` fires inside check-in
+> ('registration' + 'consult_checkin' — both in `openVisit`) and
+> `startConsultation` ('consult') on the visit's own invoice
+> (`visit_id`, `source_type='visit'`); the `billing_tag` dedupes
+> re-fired events; unarmed = silent no-op — the flow never blocks on a
+> missing catalogue row. 'registration' = a flat check-in charge
+> (tariff-priced, doctor-blind); 'consult_checkin' = the consult fee
+> collected at check-in for pay-before-doctor clinics.
+>
+> **Per-doctor consult fee (price precedence):** for 'consult' and
+> 'consult_checkin' the doctor's own `consultation_fee` wins over the
+> armed item's tariff — the appointment's snapshotted fee when the
+> visit's appointment was with that doctor (D-8 — the booked price
+> survives later profile edits), else the doctor's live profile fee
+> (covering doctor or walk-in). A null fee falls back to the
+> category-then-generic tariff; no fee + no tariff posts 0.00
+> `price_unresolved`. The line's description names the doctor; the
+> audit stamps `price_source` = doctor_fee|tariff|unresolved.
+>
+> **Pay-before-triage gate (two-stage queue):** the queue now runs
+> reception → triage → consultation. Check-in mints a `reception`
+> token (Q- prefix) — but ONLY when the consult fee is settled:
+> `openVisit` skips `issueToken` while `consultFeeOutstanding` is
+> true, so an unpaid patient has no token at all and appears on no
+> surface. Every settlement path calls `releaseConsultGate` —
+> `recordPayment` + `applyDeposit` (invoice settled), `assignPayer`
+> (sponsor-papered = not the patient's debt), `approveDiscount` (a
+> waiver dropping the balance to zero) — which mints the reception
+> token: the patient then appears on the **queue desk** to be called.
+> The B3.2 desk is announce-only (`calling_only`): it offers call /
+> no-answer / recall and refuses start/done — the call IS the
+> hand-off, minting the visit's `triage` token so the patient joins
+> the triage lane (no-answer pulls a still-waiting hand-off back;
+> recall re-announces). A lane `start` on a real point also closes
+> the desk's still-open announcement (→ done). Zero-amount lines,
+> unarmed catalogues and doctor-less visits never hold anyone. The
+> gate is entry-only — a reversed receipt doesn't pull a queued
+> patient back out.
 >
 > **B9.5 — credit/sponsor billing.** `assignPayer` re-papers an
 > UNTOUCHED bill to the patient's in-force `patient_sponsors` coverage

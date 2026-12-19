@@ -25,7 +25,8 @@ class QueueToken extends Model
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
 
     public const SERVICE_POINTS = [
-        'triage', 'consultation', 'lab', 'radiology', 'pharmacy', 'billing',
+        'reception', 'triage', 'consultation', 'lab', 'radiology',
+        'pharmacy', 'billing',
     ];
 
     public const STATUSES = [
@@ -34,8 +35,8 @@ class QueueToken extends Model
 
     /** Letter shown on the board + printed slips per service point. */
     public const PREFIXES = [
-        'triage' => 'T', 'consultation' => 'C', 'lab' => 'L',
-        'radiology' => 'R', 'pharmacy' => 'P', 'billing' => 'B',
+        'reception' => 'Q', 'triage' => 'T', 'consultation' => 'C',
+        'lab' => 'L', 'radiology' => 'R', 'pharmacy' => 'P', 'billing' => 'B',
     ];
 
     protected function casts(): array

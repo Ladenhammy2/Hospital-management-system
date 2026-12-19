@@ -172,10 +172,10 @@ class VisitCheckInTest extends TestCase
         $this->assertSame($apt->doctor_profile_id, $visit->doctor_profile_id);
         $this->assertMatchesRegularExpression('/^VIS-\d{6}$/', $visit->visit_number);
 
-        $token = $visit->currentToken('triage');
+        $token = $visit->currentToken('reception');
         $this->assertSame(1, $token->token_number);
         $this->assertSame('waiting', $token->status);
-        $this->assertSame('T-01', $token->label());
+        $this->assertSame('Q-01', $token->label());
 
         $this->assertDatabaseHas('audit_entries', ['action' => 'create', 'page_key' => 'B3.1']);
     }
@@ -211,7 +211,7 @@ class VisitCheckInTest extends TestCase
         $this->assertNull($visit->doctor_profile_id);
         $this->assertSame('chest pain', $visit->check_in_notes);
         $this->assertSame('waiting_triage', $visit->status);
-        $this->assertSame(1, $visit->currentToken('triage')->token_number);
+        $this->assertSame(1, $visit->currentToken('reception')->token_number);
     }
 
     public function test_patient_cannot_hold_two_open_visits(): void
@@ -267,7 +267,7 @@ class VisitCheckInTest extends TestCase
         $visit->refresh();
         $this->assertSame('cancelled', $visit->status);
         $this->assertNull($visit->open_key);
-        $this->assertSame('skipped', $visit->currentToken('triage')->status);
+        $this->assertSame('skipped', $visit->currentToken('reception')->status);
 
         // Mirror — the booking is released too.
         $this->assertSame('cancelled', $apt->fresh()->status);
@@ -307,7 +307,7 @@ class VisitCheckInTest extends TestCase
         $visit = Visit::first();
         $this->assertSame($apt->id, $visit->appointment_id);
         $this->assertSame('waiting_triage', $visit->status);
-        $this->assertSame('T-01', $visit->currentToken('triage')->label());
+        $this->assertSame('Q-01', $visit->currentToken('reception')->label());
     }
 
     public function test_b23_check_in_funnels_into_a_visit(): void
@@ -401,7 +401,7 @@ class VisitCheckInTest extends TestCase
         }
 
         $this->assertSame([1, 2, 3], QueueToken::orderBy('id')->pluck('token_number')->all());
-        $this->assertSame('T-03', QueueToken::latest('id')->first()->label());
+        $this->assertSame('Q-03', QueueToken::latest('id')->first()->label());
     }
 
     public function test_visit_status_transitions_are_enforced(): void

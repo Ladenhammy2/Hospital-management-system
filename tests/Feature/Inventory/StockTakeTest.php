@@ -433,9 +433,9 @@ class StockTakeTest extends TestCase
         $this->stock($counter, $store, $drug, 10);
         $reason = $this->reason();
 
-        // Open over HTTP → lands on the count sheet.
+        // Open over HTTP → lands back on the list; the take is opened for counting.
         $this->actingAs($counter)->post('/stock-takes', ['store_id' => $store->id])
-            ->assertRedirectContains('/stock-takes/');
+            ->assertRedirectContains('/stock-takes');
         $take = StockTake::sole();
         $item = $take->items()->sole();
 

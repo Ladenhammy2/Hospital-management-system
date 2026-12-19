@@ -63,7 +63,7 @@ class StockTakeController extends Controller
 
         $take = $svc->createTake($store, $data['note'] ?? null, $request->user());
 
-        return to_route('stock-takes.show', $take)
+        return to_route('stock-takes.index')
             ->with('success', "Stock take {$take->take_number} opened — count every line.");
     }
 

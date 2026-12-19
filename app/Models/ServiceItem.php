@@ -21,7 +21,7 @@ class ServiceItem extends Model
 {
     use BelongsToCompany, HasFactory, SoftDeletes;
 
-    public const TRIGGERS = ['registration', 'consult'];
+    public const TRIGGERS = ['registration', 'consult', 'consult_checkin'];
 
     protected $guarded = ['id', 'company_id'];
 
@@ -84,6 +84,7 @@ class ServiceItem extends Model
         return match ($this->billing_trigger) {
             'registration' => 'Bills at registration',
             'consult' => 'Bills at consultation',
+            'consult_checkin' => 'Bills at check-in (doctor fee)',
             default => 'Manual billing only',
         };
     }

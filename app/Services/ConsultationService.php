@@ -82,8 +82,9 @@ class ConsultationService
                 reason: "Consultation opened on {$visit->visit_number}");
 
             // B9.2 — an armed consult service item auto-bills the visit
-            // inside this transaction (no-op when unarmed or billed).
-            $this->charges->postAutoCharge($visit, 'consult', $actor);
+            // inside this transaction (no-op when unarmed or billed);
+            // the consulting doctor's own fee wins over the tariff.
+            $this->charges->postAutoCharge($visit, 'consult', $actor, $encounter->doctorProfile);
 
             return $encounter;
         });

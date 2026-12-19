@@ -123,7 +123,7 @@ class CashierShiftController extends Controller
         $shift = $svc->openShift($request->user(), (float) $data['opening_float'],
             $data['counter'] ?? null, $data['note'] ?? null);
 
-        return to_route('shifts.show', $shift)->with('success', "Shift {$shift->shift_number} opened.");
+        return to_route('shifts.index')->with('success', "Shift {$shift->shift_number} opened.");
     }
 
     public function close(Request $request, CashierShift $cashierShift, CashierShiftService $svc): RedirectResponse

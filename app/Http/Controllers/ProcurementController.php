@@ -206,7 +206,7 @@ class ProcurementController extends Controller
             $proc->submitOrder($po, $user);
         }
 
-        return to_route('procurement.orders.show', $po)
+        return to_route('procurement.orders')
             ->with('success', "Purchase order {$po->po_number} created.");
     }
 

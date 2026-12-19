@@ -26,9 +26,9 @@ class QueueController extends Controller
         AuditLogger::record('view', null, module: 'visits', pageKey: 'B3.2',
             reason: 'Queue desk viewed');
 
-        $point = $request->query('point', 'triage');
+        $point = $request->query('point', 'reception');
         if (! array_key_exists($point, VisitService::SERVICE_FLOW)) {
-            $point = 'triage';
+            $point = 'reception';
         }
 
         $tokens = QueueToken::query()
@@ -106,11 +106,14 @@ class QueueController extends Controller
             'call', fn ($t) => "Called {$t->label()}.");
     }
 
-    /** The called patient reached the point — begin service. */
+    /** The desk only announces — service happens on the point's own
+     *  lane (triage lane, doctor worklist). Start stays refused here
+     *  even for a token that would otherwise accept it. */
     public function start(Request $request, int $token, VisitService $service): RedirectResponse
     {
-        return $this->act($request, $service, QueueToken::query()->findOrFail($token),
-            'start', fn ($t) => "{$t->label()} in service.");
+        return back()->withErrors([
+            'token' => 'The queue desk only calls — service happens on the point\'s lane.',
+        ]);
     }
 
     /** Called but nobody answered. */
@@ -127,13 +130,12 @@ class QueueController extends Controller
             'recall', fn ($t) => "Recalled {$t->label()}.");
     }
 
-    /** Service ends at this point — the visit moves on per the flow
-     *  map (triage done → joins the doctor's queue; consultation done
-     *  → visit completed). */
+    /** The desk only announces — completion belongs to the lane. */
     public function done(Request $request, int $token, VisitService $service): RedirectResponse
     {
-        return $this->act($request, $service, QueueToken::query()->findOrFail($token),
-            'complete', fn ($t) => "{$t->label()} done.");
+        return back()->withErrors([
+            'token' => 'The queue desk only calls — completion happens on the point\'s lane.',
+        ]);
     }
 
     /** Shared op wrapper: scoped fetch happened at the call site

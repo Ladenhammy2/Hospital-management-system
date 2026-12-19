@@ -99,6 +99,9 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const fileRef = useRef(null);
 
     const extraFields = meta.fields ?? [];
+    // createOnly/editOnly fields render only in the matching dialog mode.
+    const visibleFields = extraFields.filter((f) =>
+        dialog?.mode === 'edit' ? !f.createOnly : !f.editOnly);
     const tree = meta.tree; // {levels, parentKey, levelField} — hierarchical masters
     const extraDefaults = Object.fromEntries(
         extraFields.map((f) => [
@@ -303,6 +306,18 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             return (
                 <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className="sm:col-span-2">
                     <div className="flex flex-wrap gap-2">
+                        {/* selectAll — one chip that toggles every option (e.g. "Every day") */}
+                        {f.selectAll && options.length > 0 && (
+                            <label className="flex items-center gap-2 rounded-md border border-dashed border-[#0d6b58] px-3 py-2 text-sm font-medium">
+                                <input
+                                    type="checkbox"
+                                    className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                                    checked={selected.length === options.length}
+                                    onChange={(e) => form.setData(f.name, e.target.checked ? options.map((o) => o.id) : [])}
+                                />
+                                {f.selectAll === true ? 'All' : f.selectAll}
+                            </label>
+                        )}
                         {options.map((o) => (
                             <label key={o.id} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
                                 <input
@@ -634,7 +649,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                             hint={meta.codeAuto ? `Leave blank to auto-generate (e.g. ${meta.codeExample})` : 'Short unique code for imports and reports'}>
                             <Input value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} />
                         </FormField>
-                        {extraFields.filter((f) => f.span === 'half').map(fieldControl)}
+                        {visibleFields.filter((f) => f.span === 'half').map(fieldControl)}
                         <FormField label="Name" required={!meta.nameOptional} error={form.errors.name} className="sm:col-span-2"
                             hint={meta.nameOptional ? 'Leave blank to auto-generate a label' : undefined}>
                             <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
@@ -646,7 +661,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                                 onChange={(e) => form.setData('description', e.target.value)}
                             />
                         </FormField>
-                        {extraFields.filter((f) => f.span === 'full').map(fieldControl)}
+                        {visibleFields.filter((f) => f.span === 'full').map(fieldControl)}
                         <FormField label="Display order" error={form.errors.display_order} hint="Controls sort order in dropdowns">
                             <Input type="number" min="0" value={form.data.display_order} onChange={(e) => form.setData('display_order', e.target.value)} />
                         </FormField>
@@ -661,7 +676,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                                 Available on new records
                             </label>
                         </FormField>
-                        {extraFields.filter((f) => f.span === 'inline').map(fieldControl)}
+                        {visibleFields.filter((f) => f.span === 'inline').map(fieldControl)}
                         <FormField label="Facility scope" error={form.errors.facility_ids} hint="Leave blank for all facilities" className="sm:col-span-2">
                             <div className="flex flex-wrap gap-2">
                                 {branchOptions.map((b) => (

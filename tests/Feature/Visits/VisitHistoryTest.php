@@ -118,8 +118,8 @@ class VisitHistoryTest extends TestCase
                 ->component('Visits/History')
                 ->where('patient.mrn', $patient->mrn)
                 ->has('visits', 2)
-                ->where('visits.0.journey.0.label', 'T-02')
-                ->where('visits.1.journey.0.label', 'T-01')
+                ->where('visits.0.journey.0.label', 'Q-02')
+                ->where('visits.1.journey.0.label', 'Q-01')
                 ->where('stats.total', 2)
                 ->where('stats.completed', 0));
 

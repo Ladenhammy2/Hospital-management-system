@@ -404,7 +404,7 @@ class ShiftsTest extends TestCase
         // Open over HTTP → lands on the show page.
         $this->actingAs($cashier)->post('/shifts', [
             'opening_float' => 100, 'counter' => 'Main',
-        ])->assertRedirectContains('/shifts/');
+        ])->assertRedirectContains('/shifts');
         $shift = CashierShift::sole();
         $this->assertStringStartsWith('SHF', $shift->shift_number);
 

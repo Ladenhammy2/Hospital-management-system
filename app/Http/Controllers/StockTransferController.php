@@ -81,7 +81,7 @@ class StockTransferController extends Controller
             Store::findOrFail($data['destination_store_id']),
             $data['items'], $data['note'] ?? null, $request->user());
 
-        return redirect("/transfers/{$transfer->id}")
+        return to_route('transfers.index')
             ->with('success', "Transfer {$transfer->trn_number} drafted.");
     }
 
