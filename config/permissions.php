@@ -90,6 +90,7 @@ return [
         'A9' => ['label' => 'Billing and Finance Masters', 'pages' => [
             'A9.1' => 'Service Catalogue', 'A9.2' => 'Service Categories / Departments',
             'A9.3' => 'Price Lists', 'A9.4' => 'Tariffs by Patient Category',
+            'A9.4S' => 'Tariffs: approve own price',
             'A9.5' => 'Consultation Fee Schedules', 'A9.6' => 'Payment Methods',
             'A9.7' => 'Currencies and Exchange Rates', 'A9.8' => 'Tax / VAT Settings',
             'A9.9' => 'Discount Types and Policies', 'A9.10' => 'Waiver / Exemption Reasons',

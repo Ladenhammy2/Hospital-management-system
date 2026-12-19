@@ -143,6 +143,9 @@ Route::middleware('auth')->group(function () {
         'certificate-templates' => [\App\Http\Controllers\CertificateTemplateController::class, 'A5.17'],
         // B1.8 — sponsor registry rides the shared master shape.
         'sponsors' => [\App\Http\Controllers\SponsorController::class, 'B1.8'],
+        // A9.1 — the chargeable service catalogue (B9.1 bills against
+        // it; a billing_trigger arms B9.2's auto-charge).
+        'service-items' => [\App\Http\Controllers\ServiceItemController::class, 'A9.1'],
     ] as $slug => [$controller, $key]) {
         Route::get("/masters/{$slug}", [$controller, 'index'])->middleware("permission:{$key},view")->name("masters.{$slug}");
         Route::post("/masters/{$slug}", [$controller, 'store'])->middleware("permission:{$key},create")->name("masters.{$slug}.store");
@@ -879,6 +882,85 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B9.8,edit')->name('shifts.close');
     Route::post('/shifts/{cashierShift}/approve', [\App\Http\Controllers\CashierShiftController::class, 'approve'])
         ->middleware('permission:B9.8,approve')->name('shifts.approve');
+
+    // B9.1 — the billing record surface: every invoice (manual, visit
+    // auto-charge, dispensation) is viewable here; manual bills post
+    // with a mandatory F-4 reason, lines append to open bills, payer
+    // assignment is B9.5's verb, cancel refuses once money moved.
+    Route::get('/billing/invoices', [\App\Http\Controllers\BillingController::class, 'index'])
+        ->middleware('permission:B9.1,view')->name('billing.invoices.index');
+    Route::get('/billing/invoices/create', [\App\Http\Controllers\BillingController::class, 'create'])
+        ->middleware('permission:B9.1,create')->name('billing.invoices.create');
+    Route::get('/billing/invoices/patient-search', [\App\Http\Controllers\BillingController::class, 'patientSearch'])
+        ->middleware('permission:B9.1,view')->name('billing.invoices.patient-search');
+    Route::post('/billing/invoices', [\App\Http\Controllers\BillingController::class, 'store'])
+        ->middleware('permission:B9.1,create')->name('billing.invoices.store');
+    Route::get('/billing/invoices/{invoice}', [\App\Http\Controllers\BillingController::class, 'show'])
+        ->middleware('permission:B9.1,view')->name('billing.invoices.show');
+    Route::post('/billing/invoices/{invoice}/lines', [\App\Http\Controllers\BillingController::class, 'addLine'])
+        ->middleware('permission:B9.1,edit')->name('billing.invoices.add-line');
+    Route::post('/billing/invoices/{invoice}/cancel', [\App\Http\Controllers\BillingController::class, 'cancel'])
+        ->middleware('permission:B9.1,void')->name('billing.invoices.cancel');
+
+    // B9.5 — credit / sponsor billing: point an untouched bill at the
+    // patient's in-force coverage; sponsor-billed invoices refuse till
+    // payments (ChargeService) and claim through B9.4 instead.
+    Route::post('/billing/invoices/{invoice}/payer', [\App\Http\Controllers\BillingController::class, 'assignPayer'])
+        ->middleware('permission:B9.5,edit')->name('billing.invoices.payer');
+
+    // B9.6 — discounts & waivers (F-4): reasoned requests; a DIFFERENT
+    // user approves (Z-4 — no override) and the approval posts a
+    // negative ledger line, never an edit (F-1/F-10).
+    Route::post('/billing/invoices/{invoice}/discounts', [\App\Http\Controllers\BillingDiscountController::class, 'store'])
+        ->middleware('permission:B9.6,create')->name('billing.discounts.store');
+    Route::post('/billing/discounts/{discount}/approve', [\App\Http\Controllers\BillingDiscountController::class, 'approve'])
+        ->middleware('permission:B9.6,approve')->name('billing.discounts.approve');
+    Route::post('/billing/discounts/{discount}/reject', [\App\Http\Controllers\BillingDiscountController::class, 'reject'])
+        ->middleware('permission:B9.6,approve')->name('billing.discounts.reject');
+
+    // B9.4 — claim preparation: CLM- shells on sponsor-billed invoices,
+    // draft → submitted (B11 owns the rest of the lifecycle).
+    Route::get('/billing/claims', [\App\Http\Controllers\BillingClaimController::class, 'index'])
+        ->middleware('permission:B9.4,view')->name('billing.claims.index');
+    Route::post('/billing/invoices/{invoice}/claim', [\App\Http\Controllers\BillingClaimController::class, 'store'])
+        ->middleware('permission:B9.4,create')->name('billing.claims.prepare');
+    Route::post('/billing/claims/{claim}/submit', [\App\Http\Controllers\BillingClaimController::class, 'submit'])
+        ->middleware('permission:B9.4,edit')->name('billing.claims.submit');
+
+    // B9.11 — deposits / advances (F-6 shift-bound, F-5 idempotent,
+    // F-10 derived balance); applying mints a 'deposit' RCP receipt.
+    Route::get('/billing/deposits', [\App\Http\Controllers\DepositController::class, 'index'])
+        ->middleware('permission:B9.11,view')->name('billing.deposits.index');
+    Route::get('/billing/deposits/patient-search', [\App\Http\Controllers\DepositController::class, 'patientSearch'])
+        ->middleware('permission:B9.11,view')->name('billing.deposits.patient-search');
+    Route::post('/billing/deposits', [\App\Http\Controllers\DepositController::class, 'store'])
+        ->middleware('permission:B9.11,create')->name('billing.deposits.store');
+    Route::post('/billing/deposits/{deposit}/apply', [\App\Http\Controllers\DepositController::class, 'apply'])
+        ->middleware('permission:B9.11,edit')->name('billing.deposits.apply');
+    Route::post('/billing/deposits/{deposit}/reverse', [\App\Http\Controllers\DepositController::class, 'reverse'])
+        ->middleware('permission:B9.11,void')->name('billing.deposits.reverse');
+
+    // A9.4 — service tariffs (effective-dated, M-6/Z-4 approve; A9.4S
+    // is the self-approval override — same grammar as drug prices).
+    Route::get('/billing/service-prices', [\App\Http\Controllers\ServicePriceController::class, 'index'])
+        ->middleware('permission:A9.4,view')->name('billing.service-prices.index');
+    Route::post('/billing/service-prices', [\App\Http\Controllers\ServicePriceController::class, 'store'])
+        ->middleware('permission:A9.4,create')->name('billing.service-prices.store');
+    Route::post('/billing/service-prices/{price}/approve', [\App\Http\Controllers\ServicePriceController::class, 'approve'])
+        ->middleware('permission:A9.4,approve')->name('billing.service-prices.approve');
+    Route::delete('/billing/service-prices/{price}', [\App\Http\Controllers\ServicePriceController::class, 'destroy'])
+        ->middleware('permission:A9.4,void')->name('billing.service-prices.destroy');
+
+    // B9.9 / B9.10 — billing reports (ledger-derived, F-10); CSV under
+    // the export cap, same -export route convention as the masters.
+    Route::get('/billing/reports/daily-collection', [\App\Http\Controllers\BillingReportController::class, 'dailyCollection'])
+        ->middleware('permission:B9.9,view')->name('billing.reports.daily-collection');
+    Route::get('/billing/reports/daily-collection-export', [\App\Http\Controllers\BillingReportController::class, 'dailyCollectionExport'])
+        ->middleware('permission:B9.9,export')->name('billing.reports.daily-collection-export');
+    Route::get('/billing/reports/debtors', [\App\Http\Controllers\BillingReportController::class, 'debtors'])
+        ->middleware('permission:B9.10,view')->name('billing.reports.debtors');
+    Route::get('/billing/reports/debtors-export', [\App\Http\Controllers\BillingReportController::class, 'debtorsExport'])
+        ->middleware('permission:B9.10,export')->name('billing.reports.debtors-export');
 
     // B10.1–B10.4 — procurement chain: requisition → PO → GRN →
     // supplier invoice (I-7 match). All rules live in

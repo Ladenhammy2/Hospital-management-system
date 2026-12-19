@@ -393,6 +393,76 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > `Shifts/Index` + `Shifts/Show` pages; Payments/Show warns and
 > disables collect/refund without an open shift.
 >
+> **B9 closeout — the billing domain is now complete.**
+>
+> **A9.1 service catalogue + A9.4 tariffs (the foundation):**
+> `service_items` rides the shared master (code/name/description/
+> display_order/active + `service_item_branch` facilities pivot +
+> `isInUse`); `billing_trigger` is unique-per-company — the ONE item
+> armed to auto-bill on `registration` or `consult`. `service_item_
+> prices` are effective-dated, land `pending`, and only resolve after
+> a DIFFERENT user approves (M-6/Z-4 — denied-audited; `A9.4S` is the
+> self-approval override); approving supersedes older approved rows
+> in the SAME scope only — a category tariff never kills the generic
+> fallback. `ServiceItemPrice::resolve` picks category-then-generic,
+> latest `effective_from <= today`.
+>
+> **B9.1 — bill/invoice creation.** `POST /billing/invoices` builds a
+> manual bill on a registered patient (tenant-scoped picker): lines
+> are catalogue picks (price resolved server-side via the patient's
+> category tariff — F-2, client prices discarded; unpriced services
+> still post, flagged `price_unresolved`) or free-text + explicit
+> price; the F-4 reason is mandatory. `POST …/lines` appends to
+> unpaid/part_paid bills; `POST …/cancel` voids an untouched bill —
+> refused once money moved (F-1: reverse receipts first).
+> `Billing/Invoices|InvoiceCreate|InvoiceShow` pages; the invoice
+> document carries lines, receipts, discounts, claim, deposits, payer.
+>
+> **B9.2 — registration & consultation billing.** One armed item per
+> trigger auto-bills: `postAutoCharge` fires inside `checkInWalkIn`
+> ('registration') and `startConsultation` ('consult') on the visit's
+> own invoice (`visit_id`, `source_type='visit'`); the `billing_tag`
+> dedupes re-fired events; unarmed = silent no-op — the flow never
+> blocks on a missing catalogue row.
+>
+> **B9.5 — credit/sponsor billing.** `assignPayer` re-papers an
+> UNTOUCHED bill to the patient's in-force `patient_sponsors` coverage
+> (or back); locked once `paid_total > 0` or a claim exists. A
+> sponsor-billed invoice refuses `recordPayment` outright — the till
+> never takes its money; it claims instead.
+>
+> **B9.6 — discount & waiver approval (F-4).** `invoice_discounts`
+> (kind discount|waiver × mode percent|amount, mandatory reason)
+> land `pending`; a DIFFERENT user approves — Z-4 with NO override
+> (the money-leak the rule exists for; denied-audited outside tx).
+> Approval posts a negative `invoice_items` row (total drops via a
+> ledger leg, never an edit — F-1/F-10), percent resolving against
+> the open total at approval, clamped to it. Rejection needs a note.
+>
+> **B9.4 — claim preparation.** `insurance_claims` (`CLM-*`, draft →
+> submitted) are prepared only on sponsor-billed invoices, one per
+> invoice (unique); the claim page lists them. B11 owns tracking,
+> remittance and resubmission from `submitted`.
+>
+> **B9.11 — deposits & advances.** `patient_deposits` (`DEP-*`,
+> posted → exhausted|reversed) hold money on account — collection
+> binds the collector's open shift (F-6), `client_ref` replays
+> (F-5), and `remaining()` DERIVES from `deposit_applications` legs
+> (F-10 — no typed balance). `applyDeposit` mints a real `deposit`-
+> method RCP receipt bound to the APPLIER's shift and rolls the
+> invoice like any collection. `reverseDeposit` is a second-user
+> status change on untouched money (Z-4, denied-audited); applied
+> money unwinds via the receipt reversal — and a deposit bound to a
+> closed shift is read-only. 'deposit' is a mint-only method — the
+> till's `METHODS` never accepts it over the counter.
+>
+> **B9.9 daily collection + B9.10 debtors.** Both reports derive from
+> the ledger (F-10): daily collection reconciles one cashier-day —
+> receipts by method/cashier/shift, refunds netted out, deposits
+> held; debtors ages open balances by raised date (0-30/31-60/61-90/
+> 90+) with patient-vs-sponsor splits. Both audit their views; CSV
+> rides `…-export` routes under the page's export cap.
+>
 > **Built:** B10.10 stock take — `stock_takes` + `stock_take_items`,
 > `STK-*` sequence; snapshot expected balances at creation, count →
 > submit stamps per-line variance, approve posts `adjustment`

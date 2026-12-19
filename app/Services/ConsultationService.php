@@ -16,7 +16,10 @@ use Illuminate\Validation\ValidationException;
  *  hang off). One click = call + start + encounter, atomically. */
 class ConsultationService
 {
-    public function __construct(protected VisitService $visits) {}
+    public function __construct(
+        protected VisitService $visits,
+        protected ChargeService $charges,
+    ) {}
 
     /** waiting|called → in_service; opens (or reuses) the encounter. */
     public function startConsultation(QueueToken $token, User $actor, string $pageKey = 'B5.1'): Encounter
@@ -77,6 +80,10 @@ class ConsultationService
                 ],
                 module: 'consultations', pageKey: $pageKey,
                 reason: "Consultation opened on {$visit->visit_number}");
+
+            // B9.2 — an armed consult service item auto-bills the visit
+            // inside this transaction (no-op when unarmed or billed).
+            $this->charges->postAutoCharge($visit, 'consult', $actor);
 
             return $encounter;
         });

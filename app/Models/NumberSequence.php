@@ -34,6 +34,8 @@ class NumberSequence extends Model
         'TRN' => ['prefix' => 'TRN-', 'pad_length' => 6],
         'IND' => ['prefix' => 'IND-', 'pad_length' => 6],
         'STK' => ['prefix' => 'STK-', 'pad_length' => 6],
+        'CLM' => ['prefix' => 'CLM-', 'pad_length' => 6],
+        'DEP' => ['prefix' => 'DEP-', 'pad_length' => 6],
     ];
 
     /**

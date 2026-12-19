@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\Auth;
  *  billing reconciles it later, medication handover is never blocked. */
 #[Fillable([
     'invoice_id', 'description', 'quantity', 'unit_price', 'total',
-    'source_type', 'source_id', 'price_unresolved',
+    'source_type', 'source_id', 'service_item_id', 'billing_tag',
+    'price_unresolved',
 ])]
 class InvoiceItem extends Model
 {
@@ -41,5 +42,10 @@ class InvoiceItem extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function serviceItem(): BelongsTo
+    {
+        return $this->belongsTo(ServiceItem::class);
     }
 }

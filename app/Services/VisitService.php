@@ -28,6 +28,8 @@ use Illuminate\Validation\ValidationException;
  *  and mirror onto the linked booking (D-9). */
 class VisitService
 {
+    public function __construct(protected ChargeService $charges) {}
+
     /** Visit status → appointment status mirror (only the states a
      *  booking understands; queue stages leave it at checked_in). */
     protected const APPOINTMENT_MIRROR = [
@@ -145,6 +147,10 @@ class VisitService
         }
 
         $token = $this->issueToken($visit, 'triage');
+
+        // B9.2 — an armed registration service item auto-bills the
+        // visit inside this same transaction (no-op when unarmed).
+        $this->charges->postAutoCharge($visit, 'registration', $actor);
 
         // 'queue_number' — keys containing 'token' are redacted by
         // AuditLogger's secret scrub.

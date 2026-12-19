@@ -7,12 +7,17 @@ use App\Models\Dispensation;
 use App\Models\DispensationItem;
 use App\Models\Drug;
 use App\Models\DrugPrice;
+use App\Models\DepositApplication;
+use App\Models\InsuranceClaim;
 use App\Models\Invoice;
+use App\Models\InvoiceDiscount;
 use App\Models\InvoiceItem;
 use App\Models\NumberSequence;
+use App\Models\PatientDeposit;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -160,6 +165,11 @@ class ChargeService
 
             if ($invoice->status === 'cancelled') {
                 throw ValidationException::withMessages(['invoice' => 'Invoice is cancelled.']);
+            }
+            if ($invoice->isSponsorBilled()) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'This bill sits on the sponsor — collect via the claim, not the till (B9.5).',
+                ]);
             }
             $due = (float) $invoice->total - (float) $invoice->paid_total;
             if ($amount > $due + 0.005) {
@@ -419,6 +429,609 @@ class ChargeService
             ], module: 'billing', pageKey: 'B9.7', reason: $reason, user: $actor);
 
             return $refund;
+        });
+    }
+
+    // ================= B9 closeout =================
+
+    /** F-2 — the chargeable unit price for a catalogue service: latest
+     *  approved effective row (+ patient category when present).
+     *  NULL = unresolved — the line posts at 0.00 flagged. */
+    public function priceForService(\App\Models\ServiceItem $item, ?int $patientCategoryId): ?float
+    {
+        $row = \App\Models\ServiceItemPrice::resolve($item->id, $patientCategoryId);
+
+        return $row ? (float) $row->price : null;
+    }
+
+    /** B9.1 — manual invoice. Lines are catalogue picks (price resolved
+     *  server-side — F-2, client prices ignored) or free-text charges
+     *  (explicit unit_price — F-4 needs the invoice-level reason). */
+    public function createManualInvoice(array $data, User $actor): Invoice
+    {
+        return DB::transaction(function () use ($data, $actor) {
+            $patient = \App\Models\Patient::whereKey($data['patient_id'])->lockForUpdate()->firstOrFail();
+
+            $invoice = Invoice::create([
+                'patient_id' => $patient->id,
+                'invoice_number' => NumberSequence::next($patient->company_id, 'INV'),
+                'status' => 'unpaid',
+                'payer' => 'patient',
+                'total' => 0,
+                'paid_total' => 0,
+                'source_type' => 'manual',
+                'source_id' => $actor->id,
+            ]);
+
+            $invoice->refresh();
+            foreach ($data['lines'] as $line) {
+                $this->postManualLine($invoice, $line, $patient->patient_category_id);
+            }
+
+            AuditLogger::record('create', $invoice, new: [
+                'invoice' => $invoice->invoice_number, 'patient' => $patient->mrn,
+                'lines' => count($data['lines']), 'total' => (float) $invoice->fresh()->total,
+            ], module: 'billing', pageKey: 'B9.1',
+                reason: 'Manual bill: '.mb_substr((string) $data['reason'], 0, 200));
+
+            return $invoice->fresh();
+        });
+    }
+
+    /** B9.1 — add a line to an open bill (F-1: appending is a new ledger
+     *  row, not an edit; clinical-sourced lines are never touched — F-3). */
+    public function addInvoiceLine(Invoice $invoice, array $line, string $reason, User $actor): InvoiceItem
+    {
+        return DB::transaction(function () use ($invoice, $line, $reason, $actor) {
+            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            if (in_array($invoice->status, ['paid', 'cancelled'], true)) {
+                throw ValidationException::withMessages([
+                    'invoice' => "This invoice is {$invoice->status} — it takes no new charges.",
+                ]);
+            }
+
+            $old = (float) $invoice->total;
+            $item = $this->postManualLine($invoice, $line, $invoice->patient?->patient_category_id);
+
+            AuditLogger::record('update', $invoice, old: ['total' => $old], new: [
+                'line' => $item->description, 'line_total' => (float) $item->total,
+                'total' => (float) $invoice->fresh()->total,
+            ], module: 'billing', pageKey: 'B9.1',
+                reason: 'Line added: '.mb_substr($reason, 0, 200), user: $actor);
+
+            return $item;
+        });
+    }
+
+    /** The shared manual-line poster: catalogue rows resolve F-2
+     *  (client price discarded); free rows carry an explicit price. */
+    protected function postManualLine(Invoice $invoice, array $line, ?int $categoryId): InvoiceItem
+    {
+        if (! empty($line['service_item_id'])) {
+            $svc = \App\Models\ServiceItem::whereKey($line['service_item_id'])->firstOrFail();
+            $price = $this->priceForService($svc, $categoryId);
+            $description = $svc->name;
+            $unitPrice = $price ?? 0;
+            $unresolved = $price === null;
+            $serviceItemId = $svc->id;
+        } else {
+            $description = mb_substr(trim((string) ($line['description'] ?? '')), 0, 200);
+            if ($description === '') {
+                throw ValidationException::withMessages(['lines' => 'Every line needs a service or a description.']);
+            }
+            $unitPrice = round((float) ($line['unit_price'] ?? -1), 2);
+            if ($unitPrice < 0) {
+                throw ValidationException::withMessages(['lines' => "Free-text line “{$description}” needs a unit price."]);
+            }
+            $unresolved = false;
+            $serviceItemId = null;
+        }
+
+        $qty = (float) ($line['quantity'] ?? 0);
+        if ($qty <= 0) {
+            throw ValidationException::withMessages(['lines' => 'Line quantity must be positive.']);
+        }
+        $qty = min($qty, 99999);
+
+        $item = InvoiceItem::create([
+            'invoice_id' => $invoice->id,
+            'description' => $description,
+            'quantity' => $qty,
+            'unit_price' => $unitPrice,
+            'total' => round($unitPrice * $qty, 2),
+            'source_type' => 'manual',
+            'source_id' => $invoice->id,
+            'service_item_id' => $serviceItemId,
+            'billing_tag' => $line['billing_tag'] ?? null,
+            'price_unresolved' => $unresolved,
+        ]);
+        $invoice->increment('total', (float) $item->total);
+
+        return $item;
+    }
+
+    /** B9.2 — auto-charge hook: registration fires at check-in, consult
+     *  at consultation start. Reuses the visit's invoice; the
+     *  `billing_tag` unique makes a repeated call a no-op (a visit is
+     *  billed once per event). Silent no-op when nothing is armed. */
+    public function postAutoCharge(Visit $visit, string $tag, User $actor): ?InvoiceItem
+    {
+        $svc = \App\Models\ServiceItem::forTrigger($tag);
+        if (! $svc) {
+            return null;
+        }
+
+        // The caller's transaction wraps check-in/consult — the invoice
+        // create + line post live inside it (I-4 shape).
+        $invoice = Invoice::where('visit_id', $visit->id)->lockForUpdate()->first()
+            ?? Invoice::create([
+                'patient_id' => $visit->patient_id,
+                'visit_id' => $visit->id,
+                'invoice_number' => NumberSequence::next($visit->company_id, 'INV'),
+                'status' => 'unpaid', 'payer' => 'patient',
+                'total' => 0, 'paid_total' => 0,
+                'source_type' => 'visit', 'source_id' => $visit->id,
+            ]);
+        $invoice->refresh();
+
+        if ($invoice->items()->where('billing_tag', $tag)->exists()) {
+            return null; // already billed — the tag dedupes the event.
+        }
+
+        $item = $this->postManualLine($invoice,
+            ['service_item_id' => $svc->id, 'quantity' => 1, 'billing_tag' => $tag],
+            $visit->patient?->patient_category_id);
+
+        AuditLogger::record('create', $item, new: [
+            'invoice' => $invoice->invoice_number, 'tag' => $tag,
+            'service' => $svc->name, 'total' => (float) $item->total,
+        ], module: 'billing', pageKey: 'B9.2',
+            reason: "Auto-billed {$tag} fee on {$visit->visit_number}");
+
+        return $item;
+    }
+
+    // ---------- B9.5 — sponsor billing ----------
+
+    /** Re-point an untouched bill at the patient's current coverage —
+     *  credit billing. Locked once money moved or a claim exists
+     *  (re-papering a collected invoice is a reversal+refund path). */
+    public function assignPayer(Invoice $invoice, string $payer, ?\App\Models\PatientSponsor $link, User $actor): Invoice
+    {
+        return DB::transaction(function () use ($invoice, $payer, $link, $actor) {
+            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($payer, Invoice::PAYERS, true)) {
+                throw ValidationException::withMessages(['payer' => 'Unknown payer.']);
+            }
+            if ($invoice->status === 'cancelled') {
+                throw ValidationException::withMessages(['invoice' => 'Invoice is cancelled.']);
+            }
+            if ((float) $invoice->paid_total > 0.005) {
+                throw ValidationException::withMessages([
+                    'payer' => 'Money already moved on this bill — re-paper it via reversal/refund.',
+                ]);
+            }
+            if ($invoice->claim()->exists()) {
+                throw ValidationException::withMessages([
+                    'payer' => 'A claim already references this invoice — the payer is locked.',
+                ]);
+            }
+            if ($payer === 'sponsor') {
+                if (! $link || (int) $link->patient_id !== (int) $invoice->patient_id) {
+                    throw ValidationException::withMessages([
+                        'patient_sponsor_id' => 'That coverage does not belong to this patient.',
+                    ]);
+                }
+                if (! $link->isCurrent()) {
+                    throw ValidationException::withMessages([
+                        'patient_sponsor_id' => 'That sponsor coverage is not in force.',
+                    ]);
+                }
+            }
+
+            $old = ['payer' => $invoice->payer, 'coverage' => $invoice->patient_sponsor_id];
+            $invoice->forceFill([
+                'payer' => $payer,
+                'patient_sponsor_id' => $payer === 'sponsor' ? $link->id : null,
+            ])->save();
+
+            AuditLogger::record('update', $invoice, old: $old, new: [
+                'payer' => $payer, 'coverage' => $link?->sponsor?->name,
+            ], module: 'billing', pageKey: 'B9.5',
+                reason: $payer === 'sponsor'
+                    ? "Bill assigned to {$link->sponsor?->name} (credit)"
+                    : 'Bill returned to patient payer', user: $actor);
+
+            return $invoice->fresh();
+        });
+    }
+
+    // ---------- B9.6 — discounts / waivers ----------
+
+    /** Request a discount or waiver (F-4: cap + reason; approval lands
+     *  the ledger leg). Percent caps at 100 — a waiver may still reach
+     *  the full open total at approval time. */
+    public function requestDiscount(Invoice $invoice, string $kind, string $mode, float $value, string $reason, User $actor): InvoiceDiscount
+    {
+        if (! in_array($kind, InvoiceDiscount::KINDS, true)) {
+            throw ValidationException::withMessages(['kind' => 'Unknown kind.']);
+        }
+        if (! in_array($mode, InvoiceDiscount::MODES, true)) {
+            throw ValidationException::withMessages(['mode' => 'Unknown mode.']);
+        }
+        if ($mode === 'percent' && ($value <= 0 || $value > 100)) {
+            throw ValidationException::withMessages(['value' => 'Percent must be between 0 and 100.']);
+        }
+        if ($mode === 'amount' && $value <= 0) {
+            throw ValidationException::withMessages(['value' => 'Amount must be positive.']);
+        }
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages(['reason' => 'A reason is mandatory (F-4).']);
+        }
+
+        return DB::transaction(function () use ($invoice, $kind, $mode, $value, $reason, $actor) {
+            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            if (in_array($invoice->status, ['paid', 'cancelled'], true)) {
+                throw ValidationException::withMessages([
+                    'invoice' => "This invoice is {$invoice->status} — no discounts apply.",
+                ]);
+            }
+
+            $discount = InvoiceDiscount::create([
+                'invoice_id' => $invoice->id,
+                'kind' => $kind, 'mode' => $mode, 'value' => $value,
+                'reason' => mb_substr(trim($reason), 0, 300),
+                'status' => 'pending', 'requested_by' => $actor->id,
+            ]);
+
+            AuditLogger::record('create', $discount, new: [
+                'invoice' => $invoice->invoice_number, 'kind' => $kind,
+                'mode' => $mode, 'value' => $value,
+            ], module: 'billing', pageKey: 'B9.6',
+                reason: mb_substr(trim($reason), 0, 250), user: $actor);
+
+            return $discount;
+        });
+    }
+
+    /** Approve → the negative ledger line posts (F-1/F-10: the bill's
+     *  total drops via an item, never an update). Z-4: the approver
+     *  must not be the requester — denied audited OUTSIDE the tx. */
+    public function approveDiscount(InvoiceDiscount $discount, ?string $note, User $actor): InvoiceDiscount
+    {
+        if ((int) $discount->requested_by === (int) $actor->id) {
+            AuditLogger::record('denied', $discount, new: [
+                'capability' => 'approve', 'reason' => 'Self-approval of own discount (Z-4)',
+            ], module: 'billing', pageKey: 'B9.6', user: $actor);
+            throw ValidationException::withMessages([
+                'discount' => 'You cannot approve a discount you requested (Z-4).',
+            ]);
+        }
+
+        return DB::transaction(function () use ($discount, $note, $actor) {
+            $discount = InvoiceDiscount::whereKey($discount->id)->lockForUpdate()->firstOrFail();
+            if (! $discount->isPending()) {
+                throw ValidationException::withMessages([
+                    'discount' => "This {$discount->kind} is already {$discount->status}.",
+                ]);
+            }
+            $invoice = Invoice::whereKey($discount->invoice_id)->lockForUpdate()->firstOrFail();
+            if (in_array($invoice->status, ['paid', 'cancelled'], true)) {
+                throw ValidationException::withMessages([
+                    'invoice' => "This invoice is {$invoice->status} — no discounts apply.",
+                ]);
+            }
+
+            $open = (float) $invoice->total;
+            $amount = $discount->mode === 'percent'
+                ? round($open * (float) $discount->value / 100, 2)
+                : round((float) $discount->value, 2);
+            $amount = min($amount, $open);
+            if ($amount <= 0.005) {
+                throw ValidationException::withMessages(['amount' => 'Nothing left to discount.']);
+            }
+
+            $line = InvoiceItem::create([
+                'invoice_id' => $invoice->id,
+                'description' => ucfirst($discount->kind).' — '.mb_substr($discount->reason, 0, 150),
+                'quantity' => -1, 'unit_price' => $amount, 'total' => -$amount,
+                'source_type' => 'invoice_discount', 'source_id' => $discount->id,
+                'price_unresolved' => false,
+            ]);
+            $invoice->decrement('total', $amount);
+            $invoice = $invoice->fresh();
+            $this->rollPaidStatus($invoice, (float) $invoice->paid_total);
+
+            $discount->forceFill([
+                'status' => 'approved', 'amount' => $amount,
+                'approved_by' => $actor->id, 'decided_at' => now(),
+                'decision_note' => $note ? mb_substr($note, 0, 300) : null,
+                'invoice_item_id' => $line->id,
+            ])->save();
+
+            AuditLogger::record('approve', $discount, new: [
+                'invoice' => $invoice->invoice_number, 'amount' => $amount,
+                'new_total' => (float) $invoice->total,
+            ], module: 'billing', pageKey: 'B9.6',
+                reason: $note ?: "Approved {$discount->kind}", user: $actor);
+
+            return $discount->fresh();
+        });
+    }
+
+    public function rejectDiscount(InvoiceDiscount $discount, string $note, User $actor): InvoiceDiscount
+    {
+        if (trim($note) === '') {
+            throw ValidationException::withMessages(['note' => 'A rejection note is required.']);
+        }
+
+        return DB::transaction(function () use ($discount, $note, $actor) {
+            $discount = InvoiceDiscount::whereKey($discount->id)->lockForUpdate()->firstOrFail();
+            if (! $discount->isPending()) {
+                throw ValidationException::withMessages([
+                    'discount' => "This {$discount->kind} is already {$discount->status}.",
+                ]);
+            }
+            $discount->forceFill([
+                'status' => 'rejected', 'approved_by' => $actor->id,
+                'decided_at' => now(), 'decision_note' => mb_substr($note, 0, 300),
+            ])->save();
+
+            AuditLogger::record('update', $discount, new: ['status' => 'rejected'],
+                module: 'billing', pageKey: 'B9.6', reason: mb_substr($note, 0, 250), user: $actor);
+
+            return $discount;
+        });
+    }
+
+    // ---------- B9.4 — claim preparation ----------
+
+    /** Prepare the claim shell on a sponsor-billed invoice. One claim
+     *  per invoice (unique) — B11 takes it from `submitted`. */
+    public function prepareClaim(Invoice $invoice, ?string $notes, User $actor): InsuranceClaim
+    {
+        return DB::transaction(function () use ($invoice, $notes, $actor) {
+            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            if (! $invoice->isSponsorBilled()) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'Only a sponsor-billed invoice can be claimed — assign the payer first (B9.5).',
+                ]);
+            }
+            if ($invoice->status === 'cancelled') {
+                throw ValidationException::withMessages(['invoice' => 'Invoice is cancelled.']);
+            }
+            if ($invoice->claim()->exists()) {
+                throw ValidationException::withMessages(['invoice' => 'A claim already exists for this invoice.']);
+            }
+
+            $link = $invoice->patientSponsor;
+            $claim = InsuranceClaim::create([
+                'claim_number' => NumberSequence::next($invoice->company_id, 'CLM'),
+                'invoice_id' => $invoice->id,
+                'patient_sponsor_id' => $link?->id,
+                'sponsor_id' => $link?->sponsor_id,
+                'amount' => (float) $invoice->total,
+                'status' => 'draft', 'prepared_by' => $actor->id,
+                'notes' => $notes ? mb_substr(trim($notes), 0, 500) : null,
+            ]);
+
+            AuditLogger::record('create', $claim, new: [
+                'claim' => $claim->claim_number, 'invoice' => $invoice->invoice_number,
+                'sponsor' => $link?->sponsor?->name, 'amount' => (float) $invoice->total,
+            ], module: 'billing', pageKey: 'B9.4', reason: 'Claim prepared', user: $actor);
+
+            return $claim;
+        });
+    }
+
+    public function submitClaim(InsuranceClaim $claim, User $actor): InsuranceClaim
+    {
+        return DB::transaction(function () use ($claim, $actor) {
+            $claim = InsuranceClaim::whereKey($claim->id)->lockForUpdate()->firstOrFail();
+            if (! $claim->isDraft()) {
+                throw ValidationException::withMessages(['claim' => "This claim is already {$claim->status}."]);
+            }
+            // Amount re-derives at submission — discounts since drafting
+            // are honest (F-10, never the typed figure).
+            $invoice = $claim->invoice()->lockForUpdate()->first();
+            $amount = (float) $invoice->total;
+
+            $claim->forceFill([
+                'status' => 'submitted', 'amount' => $amount,
+                'submitted_by' => $actor->id, 'submitted_at' => now(),
+            ])->save();
+
+            AuditLogger::record('update', $claim, old: ['status' => 'draft'], new: [
+                'status' => 'submitted', 'amount' => $amount,
+            ], module: 'billing', pageKey: 'B9.4',
+                reason: "Claim {$claim->claim_number} submitted to {$claim->sponsor?->name}", user: $actor);
+
+            return $claim;
+        });
+    }
+
+    // ---------- B9.11 — deposits / advances ----------
+
+    /** Take advance money — F-6 binds it to the collector's open shift,
+     *  F-5 makes `client_ref` a replay key per patient. */
+    public function collectDeposit(\App\Models\Patient $patient, float $amount, string $method, User $actor,
+        ?string $reference = null, ?string $clientRef = null): PatientDeposit
+    {
+        if ($amount <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Amount must be positive.']);
+        }
+        if (! in_array($method, Payment::METHODS, true)) {
+            throw ValidationException::withMessages(['method' => 'Unknown payment method.']);
+        }
+        if (in_array($method, Payment::REFERENCE_REQUIRED, true) && trim((string) $reference) === '') {
+            throw ValidationException::withMessages(['reference' => 'A transaction reference is required for this method.']);
+        }
+        if ($clientRef !== null) {
+            $existing = PatientDeposit::where('patient_id', $patient->id)
+                ->where('client_ref', $clientRef)->first();
+            if ($existing) {
+                return $existing; // V-8 replay.
+            }
+        }
+
+        return DB::transaction(function () use ($patient, $amount, $method, $actor, $reference, $clientRef) {
+            $shift = CashierShift::where('cashier_id', $actor->id)
+                ->where('status', 'open')->lockForUpdate()->first();
+            if (! $shift) {
+                throw ValidationException::withMessages([
+                    'shift' => 'You have no open cashier shift — open one before taking a deposit (F-6).',
+                ]);
+            }
+
+            $deposit = PatientDeposit::create([
+                'patient_id' => $patient->id,
+                'deposit_number' => NumberSequence::next($patient->company_id, 'DEP'),
+                'amount' => $amount, 'method' => $method,
+                'reference' => $reference, 'client_ref' => $clientRef,
+                'cashier_shift_id' => $shift->id, 'status' => 'posted',
+                'received_by' => $actor->id, 'received_at' => now(),
+            ]);
+
+            AuditLogger::record('create', $deposit, new: [
+                'deposit' => $deposit->deposit_number, 'patient' => $patient->mrn,
+                'amount' => $amount, 'method' => $method,
+            ], module: 'billing', pageKey: 'B9.11',
+                reason: "Deposit {$deposit->deposit_number} received", user: $actor);
+
+            return $deposit;
+        });
+    }
+
+    /** Apply deposit money to an invoice — mints a real `payments`
+     *  receipt (method 'deposit', bound to the APPLIER's open shift —
+     *  F-6 keeps the receipt vocabulary honest), posts the application
+     *  leg, and rolls the invoice like a normal collection. */
+    public function applyDeposit(PatientDeposit $deposit, Invoice $invoice, float $amount, User $actor): DepositApplication
+    {
+        if ($amount <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Amount must be positive.']);
+        }
+
+        return DB::transaction(function () use ($deposit, $invoice, $amount, $actor) {
+            $shift = CashierShift::where('cashier_id', $actor->id)
+                ->where('status', 'open')->lockForUpdate()->first();
+            if (! $shift) {
+                throw ValidationException::withMessages([
+                    'shift' => 'You have no open cashier shift — open one before applying a deposit (F-6).',
+                ]);
+            }
+
+            $deposit = PatientDeposit::whereKey($deposit->id)->lockForUpdate()->firstOrFail(); // V-9
+            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+
+            if (! $deposit->isOpen()) {
+                throw ValidationException::withMessages(['deposit' => "That deposit is {$deposit->status}."]);
+            }
+            if ((int) $deposit->patient_id !== (int) $invoice->patient_id) {
+                throw ValidationException::withMessages([
+                    'deposit' => 'The deposit belongs to a different patient.',
+                ]);
+            }
+            if ($invoice->status === 'cancelled') {
+                throw ValidationException::withMessages(['invoice' => 'Invoice is cancelled.']);
+            }
+            $remaining = $deposit->fresh()->remaining();
+            if ($amount > $remaining + 0.005) {
+                throw ValidationException::withMessages([
+                    'amount' => "Only {$remaining} left on that deposit.",
+                ]);
+            }
+            $due = (float) $invoice->total - (float) $invoice->paid_total;
+            if ($amount > $due + 0.005) {
+                throw ValidationException::withMessages([
+                    'amount' => "Only {$due} outstanding on the invoice.",
+                ]);
+            }
+
+            $payment = Payment::create([
+                'invoice_id' => $invoice->id,
+                'cashier_shift_id' => $shift->id,
+                'receipt_number' => NumberSequence::next($invoice->company_id, 'RCP'),
+                'amount' => $amount, 'method' => 'deposit',
+                'reference' => $deposit->deposit_number,
+                'received_by' => $actor->id, 'received_at' => now(),
+            ]);
+
+            $application = DepositApplication::create([
+                'deposit_id' => $deposit->id, 'invoice_id' => $invoice->id,
+                'payment_id' => $payment->id, 'amount' => $amount,
+                'applied_by' => $actor->id, 'applied_at' => now(),
+            ]);
+
+            $paid = (float) $invoice->paid_total + $amount;
+            $invoice->forceFill([
+                'paid_total' => $paid,
+                'status' => $paid + 0.005 >= (float) $invoice->total ? 'paid' : 'part_paid',
+            ])->save();
+
+            if ($deposit->fresh()->remaining() <= 0.005) {
+                $deposit->forceFill(['status' => 'exhausted'])->save();
+            }
+
+            AuditLogger::record('create', $application, new: [
+                'deposit' => $deposit->deposit_number, 'invoice' => $invoice->invoice_number,
+                'receipt' => $payment->receipt_number, 'amount' => $amount,
+                'invoice_status' => $invoice->status,
+            ], module: 'billing', pageKey: 'B9.11',
+                reason: "Deposit {$deposit->deposit_number} applied to {$invoice->invoice_number}", user: $actor);
+
+            return $application;
+        });
+    }
+
+    /** Reverse an untouched deposit (F-1 status change + reason; Z-4 —
+     *  the collector can't reverse their own, denied audited outside
+     *  the tx). A partially applied deposit can't unwind — refund via
+     *  the invoice leg instead. */
+    public function reverseDeposit(PatientDeposit $deposit, string $reason, User $actor): PatientDeposit
+    {
+        if ((int) $deposit->received_by === (int) $actor->id) {
+            AuditLogger::record('denied', $deposit, new: [
+                'capability' => 'void', 'reason' => 'Self-reversal of own deposit (Z-4)',
+            ], module: 'billing', pageKey: 'B9.11', user: $actor);
+            throw ValidationException::withMessages([
+                'deposit' => 'You cannot reverse a deposit you collected — a second user must do it (Z-4).',
+            ]);
+        }
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages(['reason' => 'A reversal reason is mandatory.']);
+        }
+
+        return DB::transaction(function () use ($deposit, $reason, $actor) {
+            $deposit = PatientDeposit::whereKey($deposit->id)->lockForUpdate()->firstOrFail();
+            if (! $deposit->isOpen()) {
+                throw ValidationException::withMessages(['deposit' => "That deposit is {$deposit->status}."]);
+            }
+            if ($deposit->applications()->exists()) {
+                throw ValidationException::withMessages([
+                    'deposit' => 'Money already applied off this deposit — unwind via the receipt reversal.',
+                ]);
+            }
+            if ($deposit->cashier_shift_id) {
+                $shift = CashierShift::whereKey($deposit->cashier_shift_id)->lockForUpdate()->first();
+                if (! $shift?->isOpen()) {
+                    throw ValidationException::withMessages([
+                        'deposit' => "That deposit belongs to a {$shift->status} shift — read-only (F-6).",
+                    ]);
+                }
+            }
+
+            $deposit->forceFill([
+                'status' => 'reversed', 'reversed_reason' => mb_substr($reason, 0, 300),
+                'reversed_by' => $actor->id, 'reversed_at' => now(),
+            ])->save();
+
+            AuditLogger::record('reverse', $deposit, new: [
+                'status' => 'reversed', 'deposit' => $deposit->deposit_number,
+                'amount' => (float) $deposit->amount,
+            ], module: 'billing', pageKey: 'B9.11', reason: $reason, user: $actor);
+
+            return $deposit;
         });
     }
 

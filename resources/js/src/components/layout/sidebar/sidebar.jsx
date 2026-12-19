@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
     Award,
+    Banknote,
     BarChart3,
     BedDouble,
     BellRing,
@@ -86,6 +87,7 @@ import {
     UserPlus,
     Users,
     UsersRound,
+    Wallet,
     Warehouse,
 } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
@@ -145,8 +147,16 @@ const MAIN_MENU = [
         { label: 'Stock Takes', href: 'stock-takes', icon: ClipboardCheck, permission: 'B10.10.view' },
         { label: 'Suppliers', href: 'masters/suppliers', icon: Package, permission: 'A8.14.view' },
     ] },
-    { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
-    { label: 'Cashier Shifts', href: 'shifts', icon: DoorOpen, permission: 'B9.8.view' },
+    { label: 'Billing', href: 'billing/invoices', icon: CreditCard, children: [
+        { label: 'Invoices', href: 'billing/invoices', icon: FileText, permission: 'B9.1.view' },
+        { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
+        { label: 'Claims', href: 'billing/claims', icon: ShieldCheck, permission: 'B9.4.view' },
+        { label: 'Deposits', href: 'billing/deposits', icon: Wallet, permission: 'B9.11.view' },
+        { label: 'Cashier Shifts', href: 'shifts', icon: DoorOpen, permission: 'B9.8.view' },
+        { label: 'Service Tariffs', href: 'billing/service-prices', icon: Tag, permission: 'A9.4.view' },
+        { label: 'Daily Collection', href: 'billing/reports/daily-collection', icon: Banknote, permission: 'B9.9.view' },
+        { label: 'Debtors', href: 'billing/reports/debtors', icon: ReceiptText, permission: 'B9.10.view' },
+    ] },
     { label: 'HRM', href: 'hr', icon: Briefcase, children: [
         { label: 'Staff / Employees', href: 'hr/staff', icon: Users, permission: 'A3.1.view' },
         { label: 'Designations', href: 'hr/designations', icon: Award, permission: 'A3.2.view' },
@@ -196,6 +206,7 @@ const MASTER_MENU = [
     { label: 'Procedure Catalogue', href: 'masters/procedure-catalogue', icon: Scissors, permission: 'A5.6.view' },
     { label: 'Referral Reasons', href: 'masters/referral-reasons', icon: Share2, permission: 'A5.14.view' },
     { label: 'Certificate Templates', href: 'masters/certificate-templates', icon: Stamp, permission: 'A5.17.view' },
+    { label: 'Service Catalogue', href: 'masters/service-items', icon: ListChecks, permission: 'A9.1.view' },
 ];
 
 const LAB_MASTER_MENU = [

@@ -20,6 +20,9 @@ class Payment extends Model
 
     public const STATUSES = ['posted', 'reversed'];
     public const METHODS = ['cash', 'mobile', 'card', 'bank'];
+    /** Till-side collect methods — 'deposit' is only ever written by a
+     *  deposit application (B9.11), never offered on the collect card. */
+    public const ALL_METHODS = ['cash', 'mobile', 'card', 'bank', 'deposit'];
 
     /** Methods that must carry an external transaction reference. */
     public const REFERENCE_REQUIRED = ['mobile', 'card', 'bank'];

@@ -21,6 +21,9 @@ class Invoice extends Model
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
 
     public const STATUSES = ['unpaid', 'part_paid', 'paid', 'cancelled'];
+    /** B9.5 — who the bill sits against: the patient, or their active
+     *  sponsor coverage (credit billing — no till money moves). */
+    public const PAYERS = ['patient', 'sponsor'];
 
     protected $guarded = ['id', 'company_id', 'branch_id'];
 
@@ -58,6 +61,32 @@ class Invoice extends Model
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class);
+    }
+
+    public function discounts(): HasMany
+    {
+        return $this->hasMany(InvoiceDiscount::class);
+    }
+
+    public function claim(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(InsuranceClaim::class);
+    }
+
+    public function patientSponsor(): BelongsTo
+    {
+        return $this->belongsTo(PatientSponsor::class);
+    }
+
+    public function visit(): BelongsTo
+    {
+        return $this->belongsTo(Visit::class);
+    }
+
+    /** B9.5 — the money lands on the sponsor, not the till. */
+    public function isSponsorBilled(): bool
+    {
+        return $this->payer === 'sponsor';
     }
 
     public function balanceDue(): float
