@@ -1,5 +1,5 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     AlertTriangle,
     BookMarked,
@@ -33,8 +33,9 @@ import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Input, Textarea } from '@/src/components/ui/inputs';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/tables';
 import { usePermissions } from '@/src/hooks/use-permissions';
-import { formatDate, formatDateTime } from '@/src/lib/formatters';
+import { formatCurrency, formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
@@ -225,7 +226,33 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
     const cancelForm = useForm({ reason: '' });
 
     const prescriptions = encounter?.prescriptions ?? [];
+    // What the pharmacy will bill — signed Rxs read their posted
+    // lines; drafts read the live A8.24 estimate for this patient.
+    const rxGrandTotal = prescriptions
+        .filter((r) => r.status !== 'cancelled')
+        .flatMap((r) => r.items)
+        .reduce((s, i) => s + (i.line_total ?? 0), 0);
     const allergenNames = (patient?.allergies ?? []).map((a) => a.allergen);
+
+    // C-3 quantity math — dose per administration × times-per-day ×
+    // days. PRN/clock frequencies carry no times_per_day → no auto-qty
+    // (the prescriber types it). A manual qty edit wins until the
+    // field is cleared or the dose/freq/days change again.
+    const freqTimesPerDay = useMemo(() => new Map(
+        (prescriptionVocab?.frequencies ?? []).map((f) => [String(f.id), f.times_per_day])
+    ), [prescriptionVocab]);
+    const [qtyManual, setQtyManual] = useState(false);
+    const qtyFormula = (() => {
+        const dose = parseFloat(itemForm.data.dose_amount);
+        const tpd = freqTimesPerDay.get(String(itemForm.data.frequency_id));
+        const days = parseFloat(itemForm.data.duration_days);
+        return dose > 0 && tpd > 0 && days > 0 ? { dose, tpd, days, qty: dose * tpd * days } : null;
+    })();
+    useEffect(() => {
+        if (qtyFormula && !qtyManual) {
+            itemForm.setData('quantity', String(qtyFormula.qty));
+        }
+    }, [itemForm.data.dose_amount, itemForm.data.frequency_id, itemForm.data.duration_days]);
     const patientPregnant = (patient?.conditions ?? []).some((c) =>
         /pregnan/i.test(c.name) || /^(O\d|Z3[3-6])/i.test(c.code ?? ''));
 
@@ -234,7 +261,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
         if (q.length < 2) { setDrugOptions([]); return undefined; }
         setDrugSearching(true);
         const t = setTimeout(() => {
-            fetch(`${url('drugs/search')}?q=${encodeURIComponent(q)}`)
+            fetch(`${url('drugs/search')}?q=${encodeURIComponent(q)}&patient_id=${patient?.id ?? ''}`)
                 .then((r) => (r.ok ? r.json() : []))
                 .then(setDrugOptions)
                 .catch(() => setDrugOptions([]))
@@ -268,7 +295,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
         }
         itemForm.post(url(`visits/${visit.id}/consult/prescriptions/items`), {
             preserveScroll: true,
-            onSuccess: () => { setDrugSelected(null); setDrugQuery(''); itemForm.reset(); },
+            onSuccess: () => { setDrugSelected(null); setDrugQuery(''); setQtyManual(false); itemForm.reset(); },
         });
     };
     const removeItem = (id) => {
@@ -735,9 +762,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                 )}
             </div>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6">
                 {/* ── Work area — the dock the B5.3+ slices fill ── */}
-                <div className="space-y-6 lg:col-span-2">
+                <div className="space-y-6">
                     <Section title="Encounter" icon={Stethoscope} empty="No encounter opened yet — Start the patient from the worklist.">
                         {encounter && (
                             <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -753,6 +780,111 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                             </div>
                         )}
                     </Section>
+
+                    {/* What the lanes produced before the doctor sits
+                        down — vitals, nursing notes, treatment room
+                        and nursing tasks in one row. */}
+                    <div className="grid items-start gap-6 sm:grid-cols-2 xl:grid-cols-4">
+                        <Section title="Vitals" icon={HeartPulse} count={context.vitals.length} empty="No vitals recorded.">
+                            {latestVitals && (
+                                <div className="space-y-3">
+                                    {outOfRange.length > 0 && (
+                                        <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                            <span>{outOfRange.length} value(s) out of range — latest set.</span>
+                                        </div>
+                                    )}
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {latestVitals.values.map((v) => (
+                                            <div key={v.name}
+                                                className={cn('rounded border px-2 py-1.5',
+                                                    v.out_of_range ? 'border-red-200 bg-red-50' : 'bg-slate-50')}>
+                                                <div className="text-[10px] text-muted-foreground">{v.name}</div>
+                                                <div className={cn('text-sm font-medium', v.out_of_range && 'text-red-700')}>
+                                                    {v.display}{v.unit ? ` ${v.unit}` : ''}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="text-[10px] text-muted-foreground">
+                                        {formatDateTime(latestVitals.taken_at)}{latestVitals.taken_by ? ` · ${latestVitals.taken_by}` : ''}
+                                    </div>
+                                    {context.vitals.length > 1 && (
+                                        <p className="text-[10px] text-muted-foreground">
+                                            +{context.vitals.length - 1} earlier reading set(s) this visit
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                            {!latestVitals && (
+                                <p className="text-xs text-muted-foreground">No vitals recorded.</p>
+                            )}
+                            {/* Mid-consult re-measure — the B4.1 form opens
+                                for the same visit while it's live. */}
+                            {encounterOpen && can('B4.1.create') && (
+                                <Button size="sm" variant="outline" className="mt-3 w-full" asChild>
+                                    <Link href={url(`visits/${visit.id}/vitals`)}>Record vitals</Link>
+                                </Button>
+                            )}
+                        </Section>
+
+                        <Section title="Nursing notes" icon={NotebookPen} count={context.notes.length} empty="No notes yet.">
+                            <div className="space-y-2">
+                                {context.notes.map((n) => (
+                                    <div key={n.id} className="rounded border px-2.5 py-2 text-xs">
+                                        <div className="mb-1 flex items-center justify-between gap-2">
+                                            <Badge variant={NOTE_VARIANTS[n.category] ?? 'outline'} className="text-[10px]">
+                                                {String(n.category).replace('_', ' ')}
+                                            </Badge>
+                                            <span className="text-[10px] text-muted-foreground">{formatDateTime(n.at)}</span>
+                                        </div>
+                                        <p>{n.note}</p>
+                                        {n.author && <p className="mt-1 text-[10px] text-muted-foreground">{n.author}</p>}
+                                    </div>
+                                ))}
+                            </div>
+                        </Section>
+
+                        <Section title="Treatment room" icon={Syringe} count={context.procedures.length} empty="Nothing recorded.">
+                            <div className="space-y-2">
+                                {context.procedures.map((p) => (
+                                    <div key={p.id} className="rounded border px-2.5 py-2 text-xs">
+                                        <div className="mb-1 flex items-center justify-between gap-2">
+                                            <Badge variant={KIND_VARIANTS[p.kind] ?? 'outline'} className="text-[10px]">{p.kind}</Badge>
+                                            <span className="text-[10px] text-muted-foreground">{formatDateTime(p.done_at)}</span>
+                                        </div>
+                                        <p>{p.summary}</p>
+                                        {p.outcome && <p className="mt-1 italic text-muted-foreground">outcome: {p.outcome}</p>}
+                                    </div>
+                                ))}
+                            </div>
+                        </Section>
+
+                        <Section title="Nursing tasks" icon={ClipboardList} count={context.tasks.length} empty="None raised.">
+                            <div className="space-y-2">
+                                {context.tasks.map((t) => (
+                                    <div key={t.id} className="rounded border px-2.5 py-2 text-xs">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <p className="flex-1">{t.task}</p>
+                                            <Badge
+                                                variant={t.status === 'pending' ? (t.overdue ? 'destructive' : 'info') : 'outline'}
+                                                className="text-[10px]"
+                                            >
+                                                {t.status}{t.overdue ? ' — overdue' : ''}
+                                            </Badge>
+                                        </div>
+                                        <div className="mt-1 text-[10px] text-muted-foreground">
+                                            {t.due_at ? `due ${t.due_at}` : ''}
+                                            {t.done_by ? ` · ${t.done_by}` : ''}
+                                        </div>
+                                        {t.completion_note && (
+                                            <p className="mt-1 italic text-muted-foreground">{t.completion_note}</p>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </Section>
+                    </div>
 
                     <Section title="Presenting complaint & triage" icon={FileText} empty="No complaint recorded at check-in.">
                         <dl className="space-y-3 text-sm">
@@ -1151,55 +1283,108 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 </p>
                                             )}
 
-                                            <div className="space-y-1.5">
-                                                {rx.items.map((i) => (
-                                                    <div key={i.id} className="flex items-start justify-between gap-2 rounded border bg-white px-2.5 py-1.5 text-sm">
-                                                        <div className="min-w-0">
-                                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                                <span className="font-medium">{i.drug}</span>
-                                                                {i.controlled && <Badge variant="destructive" className="text-[10px]">controlled</Badge>}
-                                                                {i.allergy_conflict && <Badge variant="destructive" className="text-[10px]">⚠ allergy</Badge>}
-                                                                {i.pregnancy_flag && <Badge variant="warning" className="text-[10px]">pregnancy caution</Badge>}
-                                                                {i.unchecked && <Badge variant="outline" className="text-[10px]">unlisted</Badge>}
-                                                            </div>
-                                                            <div className="text-xs text-muted-foreground">
-                                                                {i.dose}
-                                                                {i.indication ? ` — for ${i.indication}` : ''}
-                                                            </div>
-                                                            {/* B8 read-back — what actually left the shelf. */}
-                                                            {i.dispensed_qty > 0 && (
-                                                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
-                                                                    <Badge variant={i.dispensed?.status === 'returned' ? 'outline' : 'success'} className="text-[10px]">
-                                                                        dispensed {i.dispensed_qty}/{i.quantity}
-                                                                    </Badge>
-                                                                    {i.dispensed?.substituted && (
-                                                                        <Badge variant="warning" className="text-[10px]">
-                                                                            → {i.dispensed.drug}
+                                            {/* The structured script — one row per line, columns
+                                                read exactly like the entry row below. */}
+                                            <Table className="min-w-[820px]">
+                                                <TableHeader>
+                                                    <TableRow className="text-[10px] uppercase tracking-wide">
+                                                        <TableHead className="h-8 px-2">Medicine</TableHead>
+                                                        <TableHead className="h-8 px-2">Dose</TableHead>
+                                                        <TableHead className="h-8 px-2">Measure</TableHead>
+                                                        <TableHead className="h-8 px-2">Freq</TableHead>
+                                                        <TableHead className="h-8 px-2">Days</TableHead>
+                                                        <TableHead className="h-8 px-2">Qty</TableHead>
+                                                        <TableHead className="h-8 px-2">Route</TableHead>
+                                                        <TableHead className="h-8 px-2">Instructions</TableHead>
+                                                        <TableHead className="h-8 px-2 text-right">Price</TableHead>
+                                                        <TableHead className="h-8 px-2 text-right">Total</TableHead>
+                                                        <TableHead className="h-8 w-9" />
+                                                    </TableRow>
+                                                </TableHeader>
+                                                <TableBody>
+                                                    {rx.items.map((i) => (
+                                                        <TableRow key={i.id} className="align-top">
+                                                            <TableCell className="px-2 py-2">
+                                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                                    <span className="font-medium">{i.drug}</span>
+                                                                    {i.controlled && <Badge variant="destructive" className="text-[10px]">controlled</Badge>}
+                                                                    {i.allergy_conflict && <Badge variant="destructive" className="text-[10px]">⚠ allergy</Badge>}
+                                                                    {i.pregnancy_flag && <Badge variant="warning" className="text-[10px]">pregnancy caution</Badge>}
+                                                                    {i.unchecked && <Badge variant="outline" className="text-[10px]">unlisted</Badge>}
+                                                                </div>
+                                                                {i.indication && (
+                                                                    <div className="mt-0.5 text-[10px] text-muted-foreground">for {i.indication}</div>
+                                                                )}
+                                                                {/* B8 read-back — what actually left the shelf. */}
+                                                                {i.dispensed_qty > 0 && (
+                                                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                                                        <Badge variant={i.dispensed?.status === 'returned' ? 'outline' : 'success'} className="text-[10px]">
+                                                                            dispensed {i.dispensed_qty}/{i.quantity}
                                                                         </Badge>
-                                                                    )}
-                                                                    {i.dispensed?.status === 'returned' && (
-                                                                        <span className="text-red-700">returned</span>
-                                                                    )}
-                                                                    {i.dispensed?.counselling_note && (
-                                                                        <span className="text-muted-foreground">· {i.dispensed.counselling_note}</span>
-                                                                    )}
-                                                                </div>
-                                                            )}
-                                                            {i.override_reason && (
-                                                                <div className="mt-0.5 text-[10px] text-amber-700">
-                                                                    Override: {i.override_reason}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                        {mineDraft && can('B5.6.edit') && (
-                                                            <button type="button" onClick={() => removeItem(i.id)}
-                                                                className="shrink-0 text-muted-foreground hover:text-red-600">
-                                                                <Trash2 className="h-3.5 w-3.5" />
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                ))}
-                                            </div>
+                                                                        {i.dispensed?.substituted && (
+                                                                            <Badge variant="warning" className="text-[10px]">
+                                                                                → {i.dispensed.drug}
+                                                                            </Badge>
+                                                                        )}
+                                                                        {i.dispensed?.status === 'returned' && (
+                                                                            <span className="text-red-700">returned</span>
+                                                                        )}
+                                                                        {i.dispensed?.counselling_note && (
+                                                                            <span className="text-muted-foreground">· {i.dispensed.counselling_note}</span>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                                {i.override_reason && (
+                                                                    <div className="mt-0.5 text-[10px] text-amber-700">
+                                                                        Override: {i.override_reason}
+                                                                    </div>
+                                                                )}
+                                                            </TableCell>
+                                                            <TableCell className="whitespace-nowrap px-2 py-2">{i.dose_amount ?? '—'}</TableCell>
+                                                            <TableCell className="whitespace-nowrap px-2 py-2">{i.dose_unit}</TableCell>
+                                                            <TableCell className="whitespace-nowrap px-2 py-2">{i.frequency ?? '—'}</TableCell>
+                                                            <TableCell className="whitespace-nowrap px-2 py-2 text-center">{i.duration_days}</TableCell>
+                                                            <TableCell className="whitespace-nowrap px-2 py-2">{i.quantity} {i.quantity_unit}</TableCell>
+                                                            <TableCell className="whitespace-nowrap px-2 py-2">{i.route ?? '—'}</TableCell>
+                                                            <TableCell className="px-2 py-2">{i.sig || '—'}</TableCell>
+                                                            <TableCell className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
+                                                                {i.unit_price != null
+                                                                    ? formatCurrency(i.unit_price)
+                                                                    : <span className="text-[10px] text-amber-700">unpriced</span>}
+                                                            </TableCell>
+                                                            <TableCell className="whitespace-nowrap px-2 py-2 text-right font-medium tabular-nums">
+                                                                {i.line_total != null ? (
+                                                                    <>
+                                                                        {formatCurrency(i.line_total)}
+                                                                        {i.price_source === 'estimate' && (
+                                                                            <span className="ml-1 text-[10px] font-normal text-muted-foreground">est.</span>
+                                                                        )}
+                                                                    </>
+                                                                ) : '—'}
+                                                            </TableCell>
+                                                            <TableCell className="px-2 py-2">
+                                                                {mineDraft && can('B5.6.edit') && (
+                                                                    <button type="button" onClick={() => removeItem(i.id)}
+                                                                        className="text-muted-foreground hover:text-red-600">
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                    </button>
+                                                                )}
+                                                            </TableCell>
+                                                        </TableRow>
+                                                    ))}
+                                                </TableBody>
+                                            </Table>
+
+                                            {rx.items.length > 0 && rx.status !== 'cancelled' && (
+                                                <div className="mt-2 flex justify-end border-t pt-2 text-xs">
+                                                    <span className="text-muted-foreground">
+                                                        Rx total{rx.status === 'draft' ? ' (estimate)' : ''}:
+                                                    </span>
+                                                    <span className="ml-1 font-semibold tabular-nums">
+                                                        {formatCurrency(rx.items.reduce((s, i) => s + (i.line_total ?? 0), 0))}
+                                                    </span>
+                                                </div>
+                                            )}
 
                                             {/* C-2 override gate — reason per flagged item. */}
                                             {signing && (
@@ -1259,64 +1444,121 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                 )}
                                 {encounterOpen && can('B5.6.create') && composerOpen && (
                                     <div className="space-y-2 rounded-md border border-teal-200 bg-teal-50/40 p-3">
-                                        <div className="text-xs font-medium text-muted-foreground">Add item</div>
-                                        {drugSelected ? (
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <Badge variant="secondary" className="gap-1">
-                                                    {drugSelected.label ?? drugSelected.name}
-                                                </Badge>
-                                                {drugSelected.stock != null && (
-                                                    <Badge variant={drugSelected.stock > 0 ? 'outline' : 'destructive'} className="text-[10px]">
-                                                        {drugSelected.stock} in stock
-                                                    </Badge>
+                                        <div className="text-xs font-medium text-muted-foreground">Add item — same columns as the script</div>
+
+                                        {/* The entry row — one line: medicine | dose | freq | days |
+                                            qty | route, then instructions + indication below. */}
+                                        <div className="grid grid-cols-12 items-start gap-2">
+                                            <div className="col-span-12 xl:col-span-3">
+                                                {drugSelected ? (
+                                                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                                        <Badge variant="secondary" className="gap-1">
+                                                            {drugSelected.label ?? drugSelected.name}
+                                                        </Badge>
+                                                        {drugSelected.stock != null && (
+                                                            <Badge variant={drugSelected.stock > 0 ? 'outline' : 'destructive'} className="text-[10px]">
+                                                                {drugSelected.stock} in stock
+                                                            </Badge>
+                                                        )}
+                                                        {drugSelected.price != null ? (
+                                                            <Badge variant="outline" className="text-[10px]">{formatCurrency(drugSelected.price)}</Badge>
+                                                        ) : drugSelected.id ? (
+                                                            <Badge variant="warning" className="text-[10px]">no approved price</Badge>
+                                                        ) : null}
+                                                        {drugSelected.controlled && <Badge variant="destructive" className="text-[10px]">controlled</Badge>}
+                                                        <button type="button" onClick={clearDrug}
+                                                            className="text-muted-foreground hover:text-foreground">
+                                                            <X className="h-3.5 w-3.5" />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <div>
+                                                        <Input
+                                                            value={drugQuery}
+                                                            onChange={(e) => setDrugQuery(e.target.value)}
+                                                            placeholder="Medicine name…"
+                                                        />
+                                                        {drugOptions.length > 0 && (
+                                                            <ul className="mt-1 max-h-40 overflow-y-auto rounded border bg-white">
+                                                                {drugOptions.map((d) => {
+                                                                    const conflicts = (d.allergens ?? []).filter((a) => allergenNames.includes(a));
+                                                                    return (
+                                                                        <li key={d.id}>
+                                                                            <button type="button" onClick={() => pickDrug(d)}
+                                                                                className="w-full px-3 py-1.5 text-left text-sm hover:bg-accent">
+                                                                                {d.label}
+                                                                                {d.stock != null && (
+                                                                                    <span className={cn('ml-2 text-xs', d.stock > 0 ? 'text-muted-foreground' : 'font-medium text-red-600')}>
+                                                                                        · {d.stock} in stock
+                                                                                    </span>
+                                                                                )}
+                                                                                {d.price != null && (
+                                                                                    <span className="ml-2 text-xs text-muted-foreground">
+                                                                                        · {formatCurrency(d.price)}
+                                                                                    </span>
+                                                                                )}
+                                                                                {d.controlled && <span className="ml-1 text-red-600">⊘</span>}
+                                                                                {conflicts.length > 0 && (
+                                                                                    <span className="ml-1 font-medium text-red-600">
+                                                                                        ⚠ {conflicts.join(', ')} allergy
+                                                                                    </span>
+                                                                                )}
+                                                                            </button>
+                                                                        </li>
+                                                                    );
+                                                                })}
+                                                            </ul>
+                                                        )}
+                                                        {drugQuery.trim().length >= 2 && !drugSearching && drugOptions.length === 0 && (
+                                                            <button type="button" onClick={() => pickOtherDrug(drugQuery.trim())}
+                                                                className="mt-1.5 text-xs text-teal-700 underline">
+                                                                Add “{drugQuery.trim()}” as unlisted (unchecked)
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 )}
-                                                {drugSelected.controlled && <Badge variant="destructive" className="text-[10px]">controlled</Badge>}
-                                                <button type="button" onClick={clearDrug}
-                                                    className="text-muted-foreground hover:text-foreground">
-                                                    <X className="h-3.5 w-3.5" />
-                                                </button>
                                             </div>
-                                        ) : (
-                                            <div>
-                                                <Input
-                                                    value={drugQuery}
-                                                    onChange={(e) => setDrugQuery(e.target.value)}
-                                                    placeholder="Search the drug catalogue…"
-                                                />
-                                                {drugOptions.length > 0 && (
-                                                    <ul className="mt-1 max-h-40 overflow-y-auto rounded border bg-white">
-                                                        {drugOptions.map((d) => {
-                                                            const conflicts = (d.allergens ?? []).filter((a) => allergenNames.includes(a));
-                                                            return (
-                                                                <li key={d.id}>
-                                                                    <button type="button" onClick={() => pickDrug(d)}
-                                                                        className="w-full px-3 py-1.5 text-left text-sm hover:bg-accent">
-                                                                        {d.label}
-                                                                        {d.stock != null && (
-                                                                            <span className={cn('ml-2 text-xs', d.stock > 0 ? 'text-muted-foreground' : 'font-medium text-red-600')}>
-                                                                                · {d.stock} in stock
-                                                                            </span>
-                                                                        )}
-                                                                        {d.controlled && <span className="ml-1 text-red-600">⊘</span>}
-                                                                        {conflicts.length > 0 && (
-                                                                            <span className="ml-1 font-medium text-red-600">
-                                                                                ⚠ {conflicts.join(', ')} allergy
-                                                                            </span>
-                                                                        )}
-                                                                    </button>
-                                                                </li>
-                                                            );
-                                                        })}
-                                                    </ul>
-                                                )}
-                                                {drugQuery.trim().length >= 2 && !drugSearching && drugOptions.length === 0 && (
-                                                    <button type="button" onClick={() => pickOtherDrug(drugQuery.trim())}
-                                                        className="mt-1.5 text-xs text-teal-700 underline">
-                                                        Add “{drugQuery.trim()}” as unlisted (unchecked)
-                                                    </button>
+                                            <div className="col-span-6 flex gap-1 xl:col-span-2">
+                                                <Input placeholder="Dose" value={itemForm.data.dose_amount}
+                                                    onChange={(e) => itemForm.setData('dose_amount', e.target.value)} />
+                                                <SearchableSelect value={itemForm.data.dose_unit} className="w-24"
+                                                    onChange={(v) => itemForm.setData('dose_unit', v)}
+                                                    options={prescriptionVocab?.dose_units ?? []} />
+                                            </div>
+                                            <SearchableSelect value={itemForm.data.frequency_id} className="col-span-6 xl:col-span-1"
+                                                placeholder="Freq"
+                                                onChange={(v) => itemForm.setData('frequency_id', v)}
+                                                options={prescriptionVocab?.frequencies ?? []} />
+                                            <div className="col-span-3 xl:col-span-1">
+                                                <Input placeholder="Days" value={itemForm.data.duration_days}
+                                                    onChange={(e) => itemForm.setData('duration_days', e.target.value)} />
+                                            </div>
+                                            <div className="col-span-3 xl:col-span-2">
+                                                <div className="flex gap-1">
+                                                    <Input placeholder="Qty" value={itemForm.data.quantity}
+                                                        onChange={(e) => {
+                                                            // Manual edit pauses the auto-fill until
+                                                            // the field is cleared again.
+                                                            setQtyManual(e.target.value !== '');
+                                                            itemForm.setData('quantity', e.target.value);
+                                                        }} />
+                                                    <SearchableSelect value={itemForm.data.quantity_unit} className="w-24"
+                                                        onChange={(v) => itemForm.setData('quantity_unit', v)}
+                                                        options={prescriptionVocab?.quantity_units ?? []} />
+                                                </div>
+                                                {qtyFormula && (
+                                                    <div className="mt-0.5 text-[10px] text-muted-foreground">
+                                                        {qtyManual ? 'auto:' : '='} {qtyFormula.dose} × {qtyFormula.tpd}/day × {qtyFormula.days}d
+                                                        {qtyManual ? ` = ${qtyFormula.qty}` : ''}
+                                                    </div>
                                                 )}
                                             </div>
-                                        )}
+                                            <SearchableSelect value={itemForm.data.route_id} className="col-span-6 xl:col-span-3"
+                                                placeholder="Route…"
+                                                optionsClassName="left-auto right-0 w-max min-w-full max-w-80"
+                                                onChange={(v) => itemForm.setData('route_id', v)}
+                                                options={prescriptionVocab?.routes ?? []} />
+                                        </div>
 
                                         {/* Pre-pick warnings — the C-2 heads-up before the hard stop. */}
                                         {drugSelected && (drugSelected.allergens ?? []).some((a) => allergenNames.includes(a)) && (
@@ -1337,56 +1579,60 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                             </p>
                                         )}
 
-                                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                            <div className="flex gap-1">
-                                                <Input placeholder="Dose" value={itemForm.data.dose_amount}
-                                                    onChange={(e) => itemForm.setData('dose_amount', e.target.value)} />
-                                                <SearchableSelect value={itemForm.data.dose_unit} className="w-24"
-                                                    onChange={(v) => itemForm.setData('dose_unit', v)}
-                                                    options={prescriptionVocab?.dose_units ?? []} />
-                                            </div>
-                                            <SearchableSelect value={itemForm.data.frequency_id}
-                                                placeholder="frequency…"
-                                                onChange={(v) => itemForm.setData('frequency_id', v)}
-                                                options={prescriptionVocab?.frequencies ?? []} />
-                                            <SearchableSelect value={itemForm.data.route_id}
-                                                placeholder="route…"
-                                                onChange={(v) => itemForm.setData('route_id', v)}
-                                                options={prescriptionVocab?.routes ?? []} />
-                                            <Input placeholder="Days" value={itemForm.data.duration_days}
-                                                onChange={(e) => itemForm.setData('duration_days', e.target.value)} />
-                                            <div className="flex gap-1">
-                                                <Input placeholder="Qty" value={itemForm.data.quantity}
-                                                    onChange={(e) => itemForm.setData('quantity', e.target.value)} />
-                                                <SearchableSelect value={itemForm.data.quantity_unit} className="w-24"
-                                                    onChange={(v) => itemForm.setData('quantity_unit', v)}
-                                                    options={prescriptionVocab?.quantity_units ?? []} />
-                                            </div>
-                                            <SearchableSelect value={itemForm.data.diagnosis_id}
-                                                placeholder="indication (dx)…"
-                                                onChange={(v) => itemForm.setData('diagnosis_id', v)}
-                                                options={activeDx.map((d) => ({ value: d.id, label: d.label }))} />
-                                            <div className="col-span-2">
-                                                <Input placeholder="Sig — e.g. after food, at night (optional)"
+                                        <div className="grid grid-cols-12 items-center gap-2">
+                                            <div className="col-span-12 xl:col-span-5">
+                                                <Input placeholder="Instructions — e.g. after food, at night (optional)"
                                                     value={itemForm.data.sig}
                                                     onChange={(e) => itemForm.setData('sig', e.target.value)} />
+                                            </div>
+                                            <SearchableSelect value={itemForm.data.diagnosis_id} className="col-span-12 xl:col-span-3"
+                                                placeholder="Indication (dx)…"
+                                                optionsClassName="left-auto right-0 w-max min-w-full max-w-96"
+                                                onChange={(v) => itemForm.setData('diagnosis_id', v)}
+                                                options={activeDx.map((d) => ({ value: d.id, label: d.label }))} />
+                                            <div className="col-span-12 flex items-center justify-end gap-3 xl:col-span-4">
+                                                {/* A8.24 line preview — what this item posts to the
+                                                    meds bill at signing (patient's category price). */}
+                                                {drugSelected?.id && (
+                                                    drugSelected.price == null ? (
+                                                        <span className="text-xs text-amber-700">bills 0.00 — unpriced</span>
+                                                    ) : (
+                                                        <span className="text-sm">
+                                                            <span className="text-muted-foreground">
+                                                                {formatCurrency(drugSelected.price)} × {parseFloat(itemForm.data.quantity) || 0}
+                                                            </span>
+                                                            {' = '}
+                                                            <span className="font-semibold tabular-nums">
+                                                                {formatCurrency(drugSelected.price * (parseFloat(itemForm.data.quantity) || 0))}
+                                                            </span>
+                                                        </span>
+                                                    )
+                                                )}
+                                                <Button size="sm" onClick={addItem} disabled={itemForm.processing}>Add item</Button>
+                                                <Button size="sm" variant="outline"
+                                                    onClick={() => { setComposerOpen(false); clearDrug(); setQtyManual(false); itemForm.reset(); itemForm.clearErrors(); }}>
+                                                    Done
+                                                </Button>
                                             </div>
                                         </div>
 
                                         {Object.values(itemForm.errors)[0] && (
                                             <p className="text-xs text-red-600">{Object.values(itemForm.errors)[0]}</p>
                                         )}
-                                        <div className="flex gap-2">
-                                            <Button size="sm" onClick={addItem} disabled={itemForm.processing}>Add item</Button>
-                                            <Button size="sm" variant="outline"
-                                                onClick={() => { setComposerOpen(false); clearDrug(); itemForm.reset(); itemForm.clearErrors(); }}>
-                                                Done
-                                            </Button>
-                                        </div>
                                     </div>
                                 )}
                                 {!encounterOpen && prescriptions.length === 0 && (
                                     <p className="text-xs text-muted-foreground">Encounter closed.</p>
+                                )}
+
+                                {rxGrandTotal > 0 && (
+                                    <div className="flex items-center justify-end gap-6 rounded-md border bg-muted/40 px-4 py-2.5">
+                                        <span className="text-sm text-muted-foreground">
+                                            Total across prescriptions — estimate until signed; the
+                                            bill posts at signing and the pharmacy gate holds until it settles.
+                                        </span>
+                                        <span className="text-base font-semibold tabular-nums">{formatCurrency(rxGrandTotal)}</span>
+                                    </div>
                                 )}
                             </div>
                         )}
@@ -2509,109 +2755,6 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                         )}
                     </Section>
 
-                </div>
-
-                {/* ── Context rail — everything the lane produced ── */}
-                <div className="space-y-6">
-                    <Section title="Vitals" icon={HeartPulse} count={context.vitals.length} empty="No vitals recorded.">
-                        {latestVitals && (
-                            <div className="space-y-3">
-                                {outOfRange.length > 0 && (
-                                    <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                                        <span>{outOfRange.length} value(s) out of range — latest set.</span>
-                                    </div>
-                                )}
-                                <div className="grid grid-cols-2 gap-2">
-                                    {latestVitals.values.map((v) => (
-                                        <div key={v.name}
-                                            className={cn('rounded border px-2 py-1.5',
-                                                v.out_of_range ? 'border-red-200 bg-red-50' : 'bg-slate-50')}>
-                                            <div className="text-[10px] text-muted-foreground">{v.name}</div>
-                                            <div className={cn('text-sm font-medium', v.out_of_range && 'text-red-700')}>
-                                                {v.display}{v.unit ? ` ${v.unit}` : ''}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                                <div className="text-[10px] text-muted-foreground">
-                                    {formatDateTime(latestVitals.taken_at)}{latestVitals.taken_by ? ` · ${latestVitals.taken_by}` : ''}
-                                </div>
-                                {context.vitals.length > 1 && (
-                                    <p className="text-[10px] text-muted-foreground">
-                                        +{context.vitals.length - 1} earlier reading set(s) this visit
-                                    </p>
-                                )}
-                            </div>
-                        )}
-                        {!latestVitals && (
-                            <p className="text-xs text-muted-foreground">No vitals recorded.</p>
-                        )}
-                        {/* Mid-consult re-measure — the B4.1 form opens
-                            for the same visit while it's live. */}
-                        {encounterOpen && can('B4.1.create') && (
-                            <Button size="sm" variant="outline" className="mt-3 w-full" asChild>
-                                <Link href={url(`visits/${visit.id}/vitals`)}>Record vitals</Link>
-                            </Button>
-                        )}
-                    </Section>
-
-                    <Section title="Nursing notes" icon={NotebookPen} count={context.notes.length} empty="No notes yet.">
-                        <div className="space-y-2">
-                            {context.notes.map((n) => (
-                                <div key={n.id} className="rounded border px-2.5 py-2 text-xs">
-                                    <div className="mb-1 flex items-center justify-between gap-2">
-                                        <Badge variant={NOTE_VARIANTS[n.category] ?? 'outline'} className="text-[10px]">
-                                            {String(n.category).replace('_', ' ')}
-                                        </Badge>
-                                        <span className="text-[10px] text-muted-foreground">{formatDateTime(n.at)}</span>
-                                    </div>
-                                    <p>{n.note}</p>
-                                    {n.author && <p className="mt-1 text-[10px] text-muted-foreground">{n.author}</p>}
-                                </div>
-                            ))}
-                        </div>
-                    </Section>
-
-                    <Section title="Treatment room" icon={Syringe} count={context.procedures.length} empty="Nothing recorded.">
-                        <div className="space-y-2">
-                            {context.procedures.map((p) => (
-                                <div key={p.id} className="rounded border px-2.5 py-2 text-xs">
-                                    <div className="mb-1 flex items-center justify-between gap-2">
-                                        <Badge variant={KIND_VARIANTS[p.kind] ?? 'outline'} className="text-[10px]">{p.kind}</Badge>
-                                        <span className="text-[10px] text-muted-foreground">{formatDateTime(p.done_at)}</span>
-                                    </div>
-                                    <p>{p.summary}</p>
-                                    {p.outcome && <p className="mt-1 italic text-muted-foreground">outcome: {p.outcome}</p>}
-                                </div>
-                            ))}
-                        </div>
-                    </Section>
-
-                    <Section title="Nursing tasks" icon={ClipboardList} count={context.tasks.length} empty="None raised.">
-                        <div className="space-y-2">
-                            {context.tasks.map((t) => (
-                                <div key={t.id} className="rounded border px-2.5 py-2 text-xs">
-                                    <div className="flex items-start justify-between gap-2">
-                                        <p className="flex-1">{t.task}</p>
-                                        <Badge
-                                            variant={t.status === 'pending' ? (t.overdue ? 'destructive' : 'info') : 'outline'}
-                                            className="text-[10px]"
-                                        >
-                                            {t.status}{t.overdue ? ' — overdue' : ''}
-                                        </Badge>
-                                    </div>
-                                    <div className="mt-1 text-[10px] text-muted-foreground">
-                                        {t.due_at ? `due ${t.due_at}` : ''}
-                                        {t.done_by ? ` · ${t.done_by}` : ''}
-                                    </div>
-                                    {t.completion_note && (
-                                        <p className="mt-1 italic text-muted-foreground">{t.completion_note}</p>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    </Section>
                 </div>
             </div>
         </AppLayout>

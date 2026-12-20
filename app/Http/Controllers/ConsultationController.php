@@ -114,6 +114,31 @@ class ConsultationController extends Controller
         $encounter = $visit->encounters()->latest('id')->first();
         $token = $visit->queueTokens->first();
 
+        // A8.24 money preview for the prescription list: a signed Rx
+        // shows its POSTED bill lines (the snapshot the cashier sees);
+        // a draft shows the live pricebook estimate — the patient's
+        // category row wins over the generic, latest effective wins.
+        $rxItems = $encounter ? $encounter->prescriptions->flatMap->items : collect();
+        $billLines = \App\Models\InvoiceItem::where('source_type', 'prescription_item')
+            ->whereIn('source_id', $rxItems->pluck('id')->all())
+            ->get()->keyBy('source_id');
+        $catId = $visit->patient?->patient_category_id;
+        $generic = [];
+        $byCategory = [];
+        foreach (\App\Models\DrugPrice::whereIn('drug_id', $rxItems->pluck('drug_id')->filter()->unique())
+            ->where('status', 'approved')->where('effective_from', '<=', now())
+            ->orderByDesc('effective_from')->orderByDesc('id')
+            ->get(['drug_id', 'patient_category_id', 'price']) as $p) {
+            if ($p->patient_category_id === null) {
+                $generic[$p->drug_id] ??= (float) $p->price;
+            } else {
+                $byCategory[$p->drug_id][$p->patient_category_id] ??= (float) $p->price;
+            }
+        }
+        $rxPrice = fn (?int $drugId) => $drugId && $catId && isset($byCategory[$drugId][$catId])
+            ? $byCategory[$drugId][$catId]
+            : ($drugId ? ($generic[$drugId] ?? null) : null);
+
         return Inertia::render('Visits/Consult', [
             'visit' => [
                 'id' => $visit->id,
@@ -204,12 +229,16 @@ class ConsultationController extends Controller
                     'signed_at' => $rx->signed_at?->toIso8601String(),
                     'cancelled_by' => $rx->cancelledBy?->name,
                     'cancelled_reason' => $rx->cancelled_reason,
-                    'items' => $rx->items->map(function ($i) {
+                    'items' => $rx->items->map(function ($i) use ($billLines, $rxPrice) {
                         // B8 read-back — what actually left the shelf on
                         // this line (substitutes show the dispensed drug).
                         $dispensed = \App\Models\DispensationItem::where('prescription_item_id', $i->id)
                             ->with('drug:id,name,strength,dosage_form_id', 'drug.dosageForm:id,name')
                             ->orderByDesc('id')->first();
+
+                        // Posted bill line beats the live estimate.
+                        $billLine = $billLines[$i->id] ?? null;
+                        $unit = $billLine ? (float) $billLine->unit_price : $rxPrice($i->drug_id);
 
                         return [
                             'id' => $i->id,
@@ -217,7 +246,16 @@ class ConsultationController extends Controller
                             'drug_id' => $i->drug_id,
                             'other_drug' => $i->other_drug,
                             'dose' => $i->doseLine(),
+                            'dose_amount' => $i->dose_amount !== null ? (float) $i->dose_amount : null,
+                            'dose_unit' => $i->dose_unit,
+                            'frequency' => $i->frequency?->code ?? $i->frequency?->name,
+                            'duration_days' => $i->duration_days,
+                            'quantity_unit' => $i->quantity_unit,
+                            'route' => $i->route?->name,
                             'sig' => $i->sig,
+                            'unit_price' => $unit,
+                            'price_source' => $billLine ? 'billed' : 'estimate',
+                            'line_total' => $unit !== null ? round($unit * (float) $i->quantity, 2) : null,
                             'controlled' => (bool) $i->drug?->controlled,
                             'allergy_conflict' => $i->allergy_conflict,
                             'pregnancy_flag' => $i->pregnancy_flag,
@@ -443,7 +481,8 @@ class ConsultationController extends Controller
                     ->get(['id', 'name', 'code', 'times_per_day'])
                     ->map(fn ($f) => [
                         'id' => $f->id,
-                        'label' => $f->name.($f->code ? " ({$f->code})" : ''),
+                        'label' => $f->code ?: $f->name,
+                        'times_per_day' => $f->times_per_day,
                     ])->all(),
                 'routes' => AdministrationRoute::query()->where('active', true)
                     ->forBranch(request()->user()->branch_id)

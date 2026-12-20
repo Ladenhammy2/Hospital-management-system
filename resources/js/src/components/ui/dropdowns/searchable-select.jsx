@@ -26,6 +26,7 @@ export function SearchableSelect({
     emptyText = 'No matches.',
     disabled = false,
     className,
+    optionsClassName,
 }) {
     const opts = useMemo(() => options.map(toOption), [options]);
     const [query, setQuery] = useState('');
@@ -57,7 +58,10 @@ export function SearchableSelect({
 
                 <ComboboxOptions
                     modal={false}
-                    className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-md border bg-white p-1 shadow-md empty:hidden"
+                    className={cn(
+                        'absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-md border bg-white p-1 shadow-md empty:hidden',
+                        optionsClassName
+                    )}
                 >
                     <div className="sticky top-0 mb-1 flex items-center gap-2 border-b bg-white px-2 pb-1.5 pt-0.5">
                         <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

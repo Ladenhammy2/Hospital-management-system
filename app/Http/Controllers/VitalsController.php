@@ -74,6 +74,13 @@ class VitalsController extends Controller
                     $latest[$v->vital_sign_type_id] = [
                         'display' => $v->type->renderValue($v),
                         'out_of_range' => $v->type->isOutOfRange($v),
+                        // Raw values — the form pre-fills its inputs so a
+                        // returning nurse sees what was already captured.
+                        'value' => $v->value,
+                        'value_2' => $v->value_2,
+                        'value_text' => $v->value_text,
+                        'taken_by' => $reading->takenBy?->name,
+                        'taken_at' => $reading->taken_at?->toIso8601String(),
                     ];
                 }
             }

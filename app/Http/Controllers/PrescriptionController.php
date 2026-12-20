@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\AdministrationRoute;
 use App\Models\Drug;
+use App\Models\DrugPrice;
 use App\Models\Frequency;
+use App\Models\Patient;
 use App\Models\PharmacyStockMovement;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
@@ -61,6 +63,27 @@ class PrescriptionController extends Controller
                 ->pluck('bal', 'drug_id')
             : collect();
 
+        // A8.24 price preview — the composer shows what the line will
+        // bill. Optional patient_id picks that patient's category row
+        // (the Rx bill resolves the same way at signing).
+        $catId = ($pid = $request->integer('patient_id'))
+            ? Patient::find($pid)?->patient_category_id
+            : null;
+        $generic = [];
+        $byCategory = [];
+        foreach (DrugPrice::whereIn('drug_id', $rows->pluck('id'))
+            ->where('status', 'approved')->where('effective_from', '<=', now())
+            ->orderByDesc('effective_from')->orderByDesc('id')
+            ->get(['drug_id', 'patient_category_id', 'price']) as $p) {
+            if ($p->patient_category_id === null) {
+                $generic[$p->drug_id] ??= (float) $p->price;
+            } else {
+                $byCategory[$p->drug_id][$p->patient_category_id] ??= (float) $p->price;
+            }
+        }
+        $priceFor = fn (int $id) => $catId && isset($byCategory[$id][$catId])
+            ? $byCategory[$id][$catId] : ($generic[$id] ?? null);
+
         return response()->json($rows->map(fn ($d) => [
             'id' => $d->id,
             'name' => $d->name,
@@ -70,6 +93,7 @@ class PrescriptionController extends Controller
             'pregnancy_caution' => $d->pregnancy_caution,
             'allergens' => $d->allergens->pluck('name')->all(),
             'stock' => $store ? (float) ($stock[$d->id] ?? 0) : null,
+            'price' => $priceFor($d->id),
         ])->all());
     }
 

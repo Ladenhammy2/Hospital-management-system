@@ -18,13 +18,23 @@ import { cn } from '@/src/lib/utils';
 export default function Vitals({ visit, patient, types, latest, readings }) {
         const { can } = usePermissions();
 
+    // Pre-fill each input from the visit's latest reading — a nurse
+    // reopening the page sees what was already captured (and edits
+    // only what changed); saving always creates a new reading set.
     const form = useForm({
         readings: types.map((t) => ({
             type_id: t.id, code: t.code, value_kind: t.value_kind,
-            value: '', value_2: '', value_text: '',
+            value: latest[t.id]?.value ?? '',
+            value_2: latest[t.id]?.value_2 ?? '',
+            value_text: latest[t.id]?.value_text ?? '',
         })),
         note: '',
     });
+
+    const anyPrefilled = Object.keys(latest).length > 0;
+    const lastTaken = Object.values(latest).reduce((a, l) =>
+        !a || (l.taken_at && l.taken_at > a) ? l.taken_at : a, null);
+    const lastTaker = Object.values(latest).find((l) => l.taken_at === lastTaken)?.taken_by;
 
     const bmi = (() => {
         const w = form.data.readings.find((r) => r.code === 'weight');
@@ -128,6 +138,13 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                             </p>
                         ) : (
                             <form onSubmit={submit} className="space-y-4">
+                                {anyPrefilled && (
+                                    <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">
+                                        Pre-filled from the last capture{lastTaker ? ` by ${lastTaker}` : ''}
+                                        {lastTaken ? ` at ${formatDateTime(lastTaken)}` : ''} —
+                                        review and correct what changed; saving records a new reading set.
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                     {types.map((t) => {
                                         const row = rowFor(t);
