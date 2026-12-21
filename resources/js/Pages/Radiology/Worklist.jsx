@@ -28,6 +28,7 @@ import {
 import { FormField } from '@/src/components/ui/forms';
 import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
+import { formatCurrency } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
 
@@ -62,9 +63,12 @@ function SafetyFlags({ item }) {
     );
 }
 
-/** B7.1 — the radiology desk: studies flowing booked → performed →
- *  dictated → approved. The desk books and runs (B7.2); the
- *  radiologist dictates and the approver signs (B7.3). */
+/** B7.1 — the radiology desk: studies flowing to perform → performed →
+ *  dictated → approved. Consultation requests arrive ready — the
+ *  visit's appointment IS the booking, so the desk performs them
+ *  directly (B7.2); the book/drop verbs remain for the booked lane
+ *  and the separate walk-in page. The radiologist dictates and the
+ *  approver signs (B7.3). */
 export default function Worklist({ lanes, stats, filters, modalityOptions, roomOptions = [] }) {
         const { can } = usePermissions();
 
@@ -136,9 +140,14 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
 
     const patientCell = (p) => p ? (
         <div className="flex flex-col">
-            <span className="font-medium">{p.name}</span>
+            <span className="font-medium">
+                {p.name}
+                {p.walkin && (
+                    <Badge variant="secondary" className="ml-1.5 px-1 text-[9px]">WALK-IN</Badge>
+                )}
+            </span>
             <span className="text-xs text-muted-foreground">
-                {p.mrn}{p.sex ? ` · ${p.sex}` : ''}{p.age ? ` · ${p.age}` : ''}
+                {p.mrn ?? 'unregistered'}{p.sex ? ` · ${p.sex}` : ''}{p.age ? ` · ${p.age}` : ''}
             </span>
         </div>
     ) : '—';
@@ -157,6 +166,11 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                 {i.modality}{i.region ? ` · ${i.region}` : ''}{i.code ? ` · ${i.code}` : ''}
             </span>
             <span className="mt-0.5"><SafetyFlags item={i} /></span>
+            {i.payment_gate && (
+                <Badge variant="warning" className="mt-0.5 px-1 text-[9px]">
+                    AWAITING PAYMENT — {i.payment_gate.invoice}
+                </Badge>
+            )}
             {i.pacs_url && (
                 <a href={i.pacs_url} target="_blank" rel="noreferrer"
                     className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-teal-700 hover:underline">
@@ -191,23 +205,28 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                 const i = row.original;
                 return (
                     <div className="flex flex-wrap justify-end gap-1.5">
-                        {can('B7.2.edit') && (
-                            <Button size="sm" onClick={() => openSchedule(i)}>
-                                <CalendarClock className="h-4 w-4" /> Book
-                            </Button>
-                        )}
-                        {can('B7.2.edit') && i.uses_contrast && (
-                            <Button size="sm" variant={i.checklist?.complete ? 'outline' : 'default'}
-                                title="Contrast pre-checklist (gates performing)"
-                                onClick={() => openChecklist(i)}>
-                                <ClipboardCheck className="h-4 w-4" />
-                                {i.checklist?.complete ? 'Checklist ✓' : 'Checklist'}
-                            </Button>
-                        )}
-                        {can('B7.2.edit') && (
-                            <Button size="sm" variant="outline" onClick={() => setPerformTarget(i)}>
-                                <Play className="h-4 w-4" /> Walk-in
-                            </Button>
+                        {i.payment_gate ? (
+                            <Badge variant="outline" className="text-[10px]">
+                                Pay first — {formatCurrency(i.payment_gate.total)}
+                            </Badge>
+                        ) : (
+                            <>
+                                {can('B7.2.edit') && i.uses_contrast && (
+                                    <Button size="sm" variant={i.checklist?.complete ? 'outline' : 'default'}
+                                        title="Contrast pre-checklist (gates performing)"
+                                        onClick={() => openChecklist(i)}>
+                                        <ClipboardCheck className="h-4 w-4" />
+                                        {i.checklist?.complete ? 'Checklist ✓' : 'Checklist'}
+                                    </Button>
+                                )}
+                                {can('B7.2.edit') && (
+                                    <Button size="sm" onClick={() => setPerformTarget(i)}
+                                        variant={i.uses_contrast && !i.checklist?.complete ? 'outline' : 'default'}
+                                        title={i.uses_contrast && !i.checklist?.complete ? 'Pre-checklist required first' : ''}>
+                                        <Play className="h-4 w-4" /> Perform
+                                    </Button>
+                                )}
+                            </>
                         )}
                     </div>
                 );
@@ -238,7 +257,11 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                                 <ClipboardCheck className="h-4 w-4" /> Checklist
                             </Button>
                         )}
-                        {can('B7.2.edit') && (
+                        {i.payment_gate ? (
+                            <Badge variant="outline" className="text-[10px]">
+                                Pay first — {formatCurrency(i.payment_gate.total)}
+                            </Badge>
+                        ) : can('B7.2.edit') && (
                             <Button size="sm" onClick={() => setPerformTarget(i)}
                                 variant={i.uses_contrast && !i.checklist?.complete ? 'outline' : 'default'}
                                 title={i.uses_contrast && !i.checklist?.complete ? 'Pre-checklist required first' : ''}>
@@ -343,7 +366,7 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
     return (
         <AppLayout
             title="Radiology worklist"
-            description={`${stats.unscheduled} unscheduled · ${stats.booked} booked · ${stats.awaiting_report} to report · ${stats.awaiting_approval} to approve.`}
+            description={`${stats.unscheduled} to perform · ${stats.booked} booked · ${stats.awaiting_report} to report · ${stats.awaiting_approval} to approve.`}
             breadcrumbs={[{ label: 'Radiology' }, { label: 'Worklist' }]}
         >
 
@@ -351,7 +374,7 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-5">
-                    <StatCard title="Unscheduled" value={stats.unscheduled} icon={Radiation} />
+                    <StatCard title="To perform" value={stats.unscheduled} icon={Radiation} />
                     <StatCard title="Booked" value={stats.booked} icon={CalendarClock} />
                     <StatCard title="Awaiting report" value={stats.awaiting_report} icon={FileText} />
                     <StatCard title="Awaiting approval" value={stats.awaiting_approval} icon={Signature} />
@@ -374,8 +397,8 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
             </div>
 
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                {laneProps('Unscheduled orders', lanes.unscheduled, deskColumns,
-                    'Nothing waiting for a slot — the desk is caught up.')}
+                {laneProps('To perform', lanes.unscheduled, deskColumns,
+                    'Nothing waiting — consult studies land here ready to run.')}
                 {laneProps('Booked', lanes.booked, bookedColumns, 'No studies on the book.')}
                 {laneProps('Awaiting report', lanes.awaiting_report, dictationColumns,
                     'No performed studies waiting on dictation.')}
@@ -428,7 +451,7 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                         <DialogTitle>Drop slot — {unscheduleTarget?.study}</DialogTitle>
                         <DialogDescription>
                             {unscheduleTarget?.patient?.name} · booked {unscheduleTarget?.scheduled_for}
-                            {' '}— the study returns to the unscheduled lane.
+                            {' '}— the study returns to the to-perform lane.
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" hint="Optional — audited either way">

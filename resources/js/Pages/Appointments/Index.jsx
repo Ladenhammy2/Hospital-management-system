@@ -4,7 +4,6 @@ import {
     Ban,
     CalendarDays,
     CalendarPlus,
-    CheckCircle2,
     ClipboardList,
     Clock,
     LogIn,
@@ -44,9 +43,10 @@ import { cn } from '@/src/lib/utils';
 
 
 /** B2.3 — the day's appointments for this facility: filter by date,
- *  doctor, status; act per lifecycle (check-in → consult → complete,
- *  reschedule, cancel, no-show). Other B2.x surfaces open from the
- *  header actions. */
+ *  doctor, status; act per lifecycle (check-in → consult, reschedule,
+ *  cancel, no-show). Completion belongs to the consultation itself —
+ *  finishing the chart mirrors visit.completed onto the booking.
+ *  Other B2.x surfaces open from the header actions. */
 export default function Index({ rows, filters, doctorOptions, statusOptions }) {
     const { can } = usePermissions();
     const [rescheduling, setRescheduling] = useState(null);
@@ -193,11 +193,6 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
                         {a.status === 'checked_in' && canEdit && (
                             <ActionButton label="Start consultation" onClick={() => act(a, 'start-consult')}>
                                 <Play className="h-4 w-4" />
-                            </ActionButton>
-                        )}
-                        {a.status === 'in_consultation' && canEdit && (
-                            <ActionButton label="Mark completed" onClick={() => act(a, 'complete')}>
-                                <CheckCircle2 className="h-4 w-4" />
                             </ActionButton>
                         )}
                         {['scheduled', 'no_show'].includes(a.status) && canEdit && (

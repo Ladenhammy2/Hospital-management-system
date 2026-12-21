@@ -56,7 +56,9 @@ class CashierController extends Controller
         $rows = $invoices->map(fn (Invoice $inv) => [
             'id' => $inv->id,
             'number' => $inv->invoice_number,
-            'patient' => $inv->patient?->fullName() ?? $buyerNames[$inv->source_id] ?? 'Walk-in sale',
+            'patient' => $inv->patient?->fullName()
+                ?? $buyerNames["{$inv->source_type}:{$inv->source_id}"]
+                ?? 'Walk-in sale',
             'mrn' => $inv->patient?->mrn,
             'source' => $inv->source_type ?? 'manual',
             'raised_at' => $inv->created_at?->toDateTimeString(),
@@ -104,6 +106,8 @@ class CashierController extends Controller
         if ($invoice->source_type === 'dispensation' && $invoice->source_id) {
             $source = Dispensation::whereKey($invoice->source_id)
                 ->value('dispensation_number');
+        } elseif ($invoice->source_type === 'imaging_order' && $invoice->source_id) {
+            $source = "Imaging order #{$invoice->source_id}";
         }
 
         return Inertia::render('Payments/Show', [
@@ -324,15 +328,24 @@ class CashierController extends Controller
         ]);
     }
 
-    /** OTC counter-sale invoices have no patient — the buyer name lives
-     *  on the source dispensation. One lookup for the whole page. */
+    /** Anonymous-buyer invoices have no patient — the buyer name lives
+     *  on the source document (B8.3 dispensation, B7.6 imaging order).
+     *  Keyed `source_type:id` — ids collide across source tables. */
     protected function buyerNames(\Illuminate\Support\Collection $invoices): array
     {
-        $ids = $invoices->where('source_type', 'dispensation')
-            ->whereNull('patient_id')->pluck('source_id')->filter()->all();
+        $anon = $invoices->whereNull('patient_id');
+        $dispIds = $anon->where('source_type', 'dispensation')->pluck('source_id')->filter()->all();
+        $imgIds = $anon->where('source_type', 'imaging_order')->pluck('source_id')->filter()->all();
 
-        return $ids
-            ? Dispensation::whereIn('id', $ids)->pluck('buyer_name', 'id')->all()
-            : [];
+        return array_merge(
+            $dispIds
+                ? Dispensation::whereIn('id', $dispIds)->pluck('buyer_name', 'id')
+                    ->mapWithKeys(fn ($n, $id) => ["dispensation:{$id}" => $n])->all()
+                : [],
+            $imgIds
+                ? \App\Models\ImagingOrder::whereIn('id', $imgIds)->pluck('buyer_name', 'id')
+                    ->mapWithKeys(fn ($n, $id) => ["imaging_order:{$id}" => $n])->all()
+                : [],
+        );
     }
 }

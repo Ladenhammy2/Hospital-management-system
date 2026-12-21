@@ -792,6 +792,20 @@ Route::middleware('auth')->group(function () {
     Route::get('/radiology/reports/{report}/print', [\App\Http\Controllers\RadiologyPrintController::class, 'show'])
         ->middleware('permission:B7.5,view')->name('radiology.reports.print');
 
+    // B7.6 — walk-in imaging: the desk raises a requisition for a
+    // patient with no appointment (shell visit+encounter behind it);
+    // the order bills at creation and lands in the to-perform lane.
+    Route::get('/radiology/walk-in', [\App\Http\Controllers\RadiologyWalkInController::class, 'index'])
+        ->middleware('permission:B7.6,view')->name('radiology.walk-in');
+    Route::get('/radiology/walk-in/patients', [\App\Http\Controllers\RadiologyWalkInController::class, 'searchPatients'])
+        ->middleware('permission:B7.6,view')->name('radiology.walk-in.patients');
+    Route::get('/radiology/walk-in/tests', [\App\Http\Controllers\RadiologyWalkInController::class, 'searchTests'])
+        ->middleware('permission:B7.6,view')->name('radiology.walk-in.tests');
+    Route::post('/radiology/walk-in', [\App\Http\Controllers\RadiologyWalkInController::class, 'store'])
+        ->middleware('permission:B7.6,create')->name('radiology.walk-in.store');
+    Route::post('/radiology/walk-in/{order}/cancel', [\App\Http\Controllers\RadiologyWalkInController::class, 'cancel'])
+        ->middleware('permission:B7.6,void')->name('radiology.walk-in.cancel');
+
     // B8.x — pharmacy dispensing: signed-Rx queue → dispense desk (FEFO
     // batch picks, partial issue, controlled double-signature, allergy
     // re-check, per-dispense pay-first|dispense-first choice) → counter

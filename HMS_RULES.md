@@ -95,6 +95,23 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > override) → B6.7 release/print → chart read-back (C-6). Parent
 > order status rolls up from items (`LabOrder::syncFromItems`).
 >
+> **Pay-before-collect gate (B5.7↔B9).** Ordering a requisition
+> raises THE lab bill in the same transaction — `source_type='lab_order'`
+> invoice, one `lab_order_item` line per test at the catalogue
+> `lab_tests.price` snapshot (D-8; unresolved → 0.00 flagged, never
+> blocking; a zero-total bill self-settles). Restricted tests bill
+> under the S-9 mask (`Restricted test`) — the invoice is a shared
+> screen. Drawing is gated on it: `assertLabBillSettled` requires a
+> patient-papered bill fully paid — sponsor-papered settles by
+> claim, missing/cancelled bills never block. An unbilled (legacy)
+> order gets its bill raised lazily at the first draw attempt —
+> outside the collect transaction so the payable invoice survives
+> the refusal. The worklist shows `AWAITING PAYMENT` and swaps the
+> Collect button for a pay-first chip while the gate holds. F-3:
+> cancelling the order voids an untouched bill (paid/claimed ride
+> to B9.7/B9.4); cancelling one line posts a
+> `lab_order_item_credit` reversal at the billed price.
+>
 > **Restricted class:** enforced — `B6.R` view is the class
 > permission; `RestrictedLab` masks names/codes/values on every lab
 > surface incl. the consult chart and tube labels; audit reasons use
@@ -146,16 +163,36 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > **Radiology module status (Dec 2026).** Full pipeline live: B5.8
 > requisition (per-line `side` + stamped `contrast_flag`/
 > `pregnancy_flag` safety markers) → B7.1 worklist lanes
-> (unscheduled/booked/awaiting_report/awaiting_approval; modality and
+> (to_perform/booked/awaiting_report/awaiting_approval; modality and
 > slot-date filters are a *view* choice, not an access rule) → B7.2
-> book/drop/perform (C-9 radiographer stamp; walk-in performs stamp an
-> implicit slot) → B7.3 dictate draft → submit → second-signature
+> book/drop/perform (C-9 radiographer stamp; consult requests arrive
+> pre-booked by the visit's appointment and perform straight off the
+> order — an unbooked perform stamps an implicit slot; the desk's
+> walk-in entry lives on a separate page) → B7.3 dictate draft →
+> submit → second-signature
 > approval (Z-4 SoD; `B7.3S` is the assignable self-approval override)
 > → C-5 amendments (new version, mandatory reason, prior version
 > frozen — print shows both AMENDED/SUPERSEDED banners) → B7.4
 > attachments (strict extension allow-list jpg/png/webp/dcm/pdf,
 > 20 MB cap, private `local` disk, downloads only through the scoped
-> route, detach soft-deletes the row) → B7.5 print → chart read-back.
+> route, detach soft-deletes the row — B7.4.view holders also read
+> the approved version's attachments back on the consult chart, and
+> a `pacs_url` on the item deep-links the node's own viewer) → B7.5
+> print → chart read-back. B7.6 walk-in requests: the desk raises a
+> billed requisition for a patient with no appointment — a shell
+> `walk_in` visit + doctor-less encounter is created
+> `in_consultation`, carries the order's lineage, then transitions
+> `completed` in the same transaction (open_key releases, the
+> encounter force-closes — no queue tokens, no registration/consult
+> auto-charges; the imaging bill IS the charge). The buyer is either
+> a registered patient (search, open-visit guard via `open_key`) or
+> an anonymous walk-in — `buyer_*` fields ride the order like the
+> counter sale's `dispensations.buyer_*`: the shell visit's
+> `patient_id` is null (no file is fabricated), the bill posts with
+> `invoices.patient_id` null, and the cashier list + worklist cell
+> resolve `buyer_name` instead of a patient. Desk-originated
+> orders are identified by the doctor-less encounter; a pending one
+> voids through B7.6 with its untouched bill.
 > `approved_at` is the single visibility gate — the consult chart and
 > B7.5 print only ever render approved versions. Parent order rolls
 > `ordered → in_progress → completed` via `ImagingOrder::syncFromItems`
@@ -164,6 +201,26 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > A7.4 report templates feed the dictation desk (modality-bound or
 > generic boilerplate, copied into the draft — no FK back, so
 > template edits can't rewrite signed history).
+>
+> **Pay-before-imaging gate (B5.8↔B9).** Ordering a requisition
+> raises THE imaging bill in the same transaction —
+> `source_type='imaging_order'` invoice, one `imaging_order_item`
+> line per study at the catalogue `imaging_tests.price` snapshot
+> (D-8; unresolved → 0.00 flagged, never blocking; a zero-total
+> bill self-settles; the line description carries the side).
+> The desk is gated on it: `assertImagingBillSettled` runs inside
+> `schedule` AND `perform` (unbooked performs skip the booking
+> lane) —
+> patient-papered bills must be fully paid; sponsor-papered
+> settles by claim, missing/cancelled bills never block. An
+> unbilled (legacy) order gets its bill raised lazily at the
+> first desk action — outside the transaction so the payable
+> invoice survives the refusal. The worklist shows
+> `AWAITING PAYMENT` and swaps Book/Perform for a pay-first
+> chip while the gate holds. F-3: cancelling the order voids an
+> untouched bill (paid/claimed ride to B9.7/B9.4); cancelling
+> one study posts an `imaging_order_item_credit` reversal at
+> the billed price.
 >
 > **Phase-2 built.** S-9 modality scoping (`imaging_modality_user`,
 > assigned on the A1.1 user form — company-scoped `exists`): dormant

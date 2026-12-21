@@ -9,10 +9,14 @@ use App\Models\Drug;
 use App\Models\DrugPrice;
 use App\Models\DepositApplication;
 use App\Models\DoctorProfile;
+use App\Models\ImagingOrder;
+use App\Models\ImagingOrderItem;
 use App\Models\InsuranceClaim;
 use App\Models\Invoice;
 use App\Models\InvoiceDiscount;
 use App\Models\InvoiceItem;
+use App\Models\LabOrder;
+use App\Models\LabOrderItem;
 use App\Models\NumberSequence;
 use App\Models\PatientDeposit;
 use App\Models\Payment;
@@ -231,6 +235,300 @@ class ChargeService
             ->orderBy('id')->value('unit_price');
 
         return $price !== null ? (float) $price : null;
+    }
+
+    // ---------- B5.7↔B9 — the lab bill (pay-before-collect) ----------
+
+    /** The lab order's bill — posted when the requisition lands: one
+     *  line per test at the catalogue list price snapshot (D-8).
+     *  Unpriced tests post at 0 flagged `price_unresolved` — ordering
+     *  is never blocked by missing pricing (F-2). One bill per order
+     *  (idempotent); a zero-total bill settles itself. Caller MUST
+     *  hold the order-create transaction (I-4). */
+    public function billLabOrder(LabOrder $order, User $actor): ?Invoice
+    {
+        $patient = $order->encounter?->visit?->patient;
+        if (! $patient) {
+            return null;
+        }
+        if ($existing = $this->labBill($order)) {
+            return $existing;
+        }
+
+        // Owns its transaction (a savepoint inside order-create) so a
+        // lazy bill raised before the collect gate survives the
+        // refusal — the patient must be able to pay it.
+        return DB::transaction(function () use ($order, $patient, $actor) {
+            $invoice = Invoice::create([
+                'patient_id' => $patient->id,
+                'encounter_id' => $order->encounter_id,
+                'invoice_number' => NumberSequence::next($order->company_id, 'INV'),
+                'status' => 'unpaid',
+                'total' => 0,
+                'paid_total' => 0,
+                'source_type' => 'lab_order',
+                'source_id' => $order->id,
+            ]);
+
+            // Cancelled lines never charge — a lazy bill raised at a
+            // legacy order's first draw only covers live tests.
+            foreach ($order->items()->with('test')->where('status', '!=', 'cancelled')->get() as $item) {
+                // S-9 — the invoice is a shared screen: a restricted
+                // test's identity stays masked on its own charge line.
+                $description = $item->test?->restricted
+                    ? \App\Support\RestrictedLab::MASKED_NAME
+                    : ($item->test?->name ?? 'Lab test');
+                $price = $item->test?->price !== null ? (float) $item->test->price : null;
+                $lineTotal = $price ?? 0.0;
+                InvoiceItem::create([
+                    'invoice_id' => $invoice->id,
+                    'description' => $description,
+                    'quantity' => 1,
+                    'unit_price' => $price ?? 0,
+                    'total' => $lineTotal,
+                    'source_type' => 'lab_order_item',
+                    'source_id' => $item->id,
+                    'price_unresolved' => $price === null,
+                ]);
+                $invoice->increment('total', $lineTotal);
+            }
+
+            $invoice = $invoice->fresh();
+            if ((float) $invoice->total <= 0) {
+                $invoice->forceFill(['status' => 'paid'])->save();
+            }
+
+            AuditLogger::record('create', $invoice, new: [
+                'invoice' => $invoice->invoice_number, 'order' => $order->id,
+                'lines' => $order->items()->where('status', '!=', 'cancelled')->count(),
+                'total' => (float) $invoice->total,
+                'patient' => $patient->mrn,
+            ], module: 'billing', pageKey: 'B5.7',
+                reason: "Lab bill {$invoice->invoice_number} posted on ordering");
+
+            return $invoice;
+        });
+    }
+
+    /** The order's lab bill, if one exists. */
+    public function labBill(LabOrder $order): ?Invoice
+    {
+        return Invoice::where('source_type', 'lab_order')
+            ->where('source_id', $order->id)->first();
+    }
+
+    /** Pay-before-collect gate: a patient-papered lab bill must be
+     *  fully paid before a tube is drawn. Sponsor-papered = settled;
+     *  missing or cancelled bills never block — same semantics as the
+     *  meds gate (assertRxBillSettled). */
+    public function assertLabBillSettled(LabOrder $order): void
+    {
+        $invoice = $this->labBill($order);
+        if (! $invoice || $invoice->status === 'cancelled') {
+            return;
+        }
+        if ($invoice->payer !== 'patient') {
+            return;
+        }
+        if ($invoice->status !== 'paid') {
+            throw ValidationException::withMessages([
+                'payment' => "Lab bill {$invoice->invoice_number} is {$invoice->status} — "
+                    .'the patient must settle it at Payments before any sample is drawn.',
+            ]);
+        }
+    }
+
+    /** F-3 — a withdrawn test's charge reverses on the order's bill:
+     *  a negative line at the BILLED price (never re-resolved — D-8).
+     *  On a paid bill the credit becomes a refundable balance for
+     *  B9.7; on an open bill it shrinks what the cashier collects. */
+    public function creditLabItem(Invoice $invoice, LabOrderItem $item, User $actor): ?InvoiceItem
+    {
+        $charge = InvoiceItem::where('invoice_id', $invoice->id)
+            ->where('source_type', 'lab_order_item')
+            ->where('source_id', $item->id)->orderBy('id')->first();
+        if (! $charge) {
+            return null;
+        }
+        // A retried cancel can't double-credit the same line.
+        if (InvoiceItem::where('invoice_id', $invoice->id)
+            ->where('source_type', 'lab_order_item_credit')
+            ->where('source_id', $item->id)->exists()) {
+            return null;
+        }
+
+        $credit = InvoiceItem::create([
+            'invoice_id' => $invoice->id,
+            'description' => "Withdrawn — {$charge->description}",
+            'quantity' => -(float) $charge->quantity,
+            'unit_price' => (float) $charge->unit_price,
+            'total' => -(float) $charge->total,
+            'source_type' => 'lab_order_item_credit',
+            'source_id' => $item->id,
+            'price_unresolved' => false,
+        ]);
+        $invoice->increment('total', (float) $credit->total);
+
+        $invoice = $invoice->fresh();
+        $status = (float) $invoice->paid_total + 0.005 >= (float) $invoice->total
+            ? 'paid'
+            : ((float) $invoice->paid_total > 0 ? 'part_paid' : 'unpaid');
+        if ($invoice->status !== $status) {
+            $invoice->forceFill(['status' => $status])->save();
+        }
+
+        AuditLogger::record('create', $credit, new: [
+            'invoice' => $invoice->invoice_number, 'line' => $credit->description,
+            'total' => (float) $credit->total, 'status' => $invoice->status,
+        ], module: 'billing', pageKey: 'B5.7',
+            reason: 'Lab charge reversed — test withdrawn', user: $actor);
+
+        return $credit;
+    }
+
+    /** The imaging order's bill — posted when the requisition lands:
+     *  one line per study at the catalogue list price snapshot (D-8,
+     *  the flat imaging_tests.price column — no pricebook). Unpriced
+     *  studies post at 0 flagged `price_unresolved` — ordering is
+     *  never blocked by missing pricing. One bill per order
+     *  (idempotent); a zero-total bill self-settles. Caller MUST
+     *  hold the order-create transaction (I-4). */
+    public function billImagingOrder(ImagingOrder $order, User $actor): ?Invoice
+    {
+        $patient = $order->encounter?->visit?->patient;
+        if ($existing = $this->imagingBill($order)) {
+            return $existing;
+        }
+
+        // Owns its transaction so a lazy bill raised before the desk
+        // gate survives the refusal — the patient must be able to
+        // pay it. An anonymous walk-in (B7.6) gets a patient-less
+        // bill like the counter sale's — the cashier resolves the
+        // buyer name off the source order.
+        return DB::transaction(function () use ($order, $patient, $actor) {
+            $invoice = Invoice::create([
+                'patient_id' => $patient?->id,
+                'encounter_id' => $order->encounter_id,
+                'invoice_number' => NumberSequence::next($order->company_id, 'INV'),
+                'status' => 'unpaid',
+                'total' => 0,
+                'paid_total' => 0,
+                'source_type' => 'imaging_order',
+                'source_id' => $order->id,
+            ]);
+
+            // Cancelled lines never charge — a lazy bill raised at a
+            // legacy order's first booking only covers live studies.
+            foreach ($order->items()->with('test')->where('status', '!=', 'cancelled')->get() as $item) {
+                // The side keeps a left and right knee X-ray readable
+                // as two distinct lines on the cashier's screen.
+                $description = ($item->test?->name ?? 'Imaging study')
+                    .($item->side ? " ({$item->side})" : '');
+                $price = $item->test?->price !== null ? (float) $item->test->price : null;
+                $lineTotal = $price ?? 0.0;
+                InvoiceItem::create([
+                    'invoice_id' => $invoice->id,
+                    'description' => $description,
+                    'quantity' => 1,
+                    'unit_price' => $price ?? 0,
+                    'total' => $lineTotal,
+                    'source_type' => 'imaging_order_item',
+                    'source_id' => $item->id,
+                    'price_unresolved' => $price === null,
+                ]);
+                $invoice->increment('total', $lineTotal);
+            }
+
+            $invoice = $invoice->fresh();
+            if ((float) $invoice->total <= 0) {
+                $invoice->forceFill(['status' => 'paid'])->save();
+            }
+
+            AuditLogger::record('create', $invoice, new: [
+                'invoice' => $invoice->invoice_number, 'order' => $order->id,
+                'lines' => $order->items()->where('status', '!=', 'cancelled')->count(),
+                'total' => (float) $invoice->total,
+                'patient' => $patient?->mrn ?? $order->buyer_name,
+            ], module: 'billing', pageKey: 'B5.8',
+                reason: "Imaging bill {$invoice->invoice_number} posted on ordering");
+
+            return $invoice;
+        });
+    }
+
+    /** The order's imaging bill, if one exists. */
+    public function imagingBill(ImagingOrder $order): ?Invoice
+    {
+        return Invoice::where('source_type', 'imaging_order')
+            ->where('source_id', $order->id)->first();
+    }
+
+    /** Pay-before-imaging gate: a patient-papered bill must be fully
+     *  paid before the desk books or runs a study. Sponsor-papered =
+     *  settled; missing or cancelled bills never block — same
+     *  semantics as the lab collect gate (assertLabBillSettled). */
+    public function assertImagingBillSettled(ImagingOrder $order): void
+    {
+        $invoice = $this->imagingBill($order);
+        if (! $invoice || $invoice->status === 'cancelled') {
+            return;
+        }
+        if ($invoice->payer !== 'patient') {
+            return;
+        }
+        if ($invoice->status !== 'paid') {
+            throw ValidationException::withMessages([
+                'payment' => "Imaging bill {$invoice->invoice_number} is {$invoice->status} — "
+                    .'the patient must settle it at Payments before the study can proceed.',
+            ]);
+        }
+    }
+
+    /** F-3 — a withdrawn study's charge reverses on the order's bill:
+     *  a negative line at the BILLED price (never re-resolved — D-8).
+     *  Same rule as the lab credit. */
+    public function creditImagingItem(Invoice $invoice, ImagingOrderItem $item, User $actor): ?InvoiceItem
+    {
+        $charge = InvoiceItem::where('invoice_id', $invoice->id)
+            ->where('source_type', 'imaging_order_item')
+            ->where('source_id', $item->id)->orderBy('id')->first();
+        if (! $charge) {
+            return null;
+        }
+        // A retried cancel can't double-credit the same line.
+        if (InvoiceItem::where('invoice_id', $invoice->id)
+            ->where('source_type', 'imaging_order_item_credit')
+            ->where('source_id', $item->id)->exists()) {
+            return null;
+        }
+
+        $credit = InvoiceItem::create([
+            'invoice_id' => $invoice->id,
+            'description' => "Withdrawn — {$charge->description}",
+            'quantity' => -(float) $charge->quantity,
+            'unit_price' => (float) $charge->unit_price,
+            'total' => -(float) $charge->total,
+            'source_type' => 'imaging_order_item_credit',
+            'source_id' => $item->id,
+            'price_unresolved' => false,
+        ]);
+        $invoice->increment('total', (float) $credit->total);
+
+        $invoice = $invoice->fresh();
+        $status = (float) $invoice->paid_total + 0.005 >= (float) $invoice->total
+            ? 'paid'
+            : ((float) $invoice->paid_total > 0 ? 'part_paid' : 'unpaid');
+        if ($invoice->status !== $status) {
+            $invoice->forceFill(['status' => $status])->save();
+        }
+
+        AuditLogger::record('create', $credit, new: [
+            'invoice' => $invoice->invoice_number, 'line' => $credit->description,
+            'total' => (float) $credit->total, 'status' => $invoice->status,
+        ], module: 'billing', pageKey: 'B5.8',
+            reason: 'Imaging charge reversed — study withdrawn', user: $actor);
+
+        return $credit;
     }
 
     /** B8.4↔B9 — a substitution bills the delta on the Rx's invoice:

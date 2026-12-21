@@ -23,7 +23,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
 import { usePermissions } from '@/src/hooks/use-permissions';
-import { formatDate } from '@/src/lib/formatters';
+import { formatCurrency, formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
@@ -237,6 +237,11 @@ export default function Worklist({
                                                 <Badge variant={PRIORITY_VARIANT[o.priority] ?? 'outline'} className="text-[10px]">
                                                     {o.priority.toUpperCase()}
                                                 </Badge>
+                                                {o.payment_gate && (
+                                                    <Badge variant="warning" className="text-[10px]">
+                                                        AWAITING PAYMENT — {o.payment_gate.invoice}
+                                                    </Badge>
+                                                )}
                                             </div>
                                             <div className="mt-0.5 text-xs text-muted-foreground">
                                                 {o.patient?.mrn}{o.patient?.sex ? ` · ${o.patient.sex}` : ''}
@@ -271,9 +276,15 @@ export default function Worklist({
                                                     </div>
                                                 </div>
                                                 {can('B6.2.edit') && (
-                                                    <Button size="sm" onClick={() => openCollect(o, g)}>
-                                                        Collect {g.items.length > 1 ? `(${g.items.length})` : ''}
-                                                    </Button>
+                                                    o.payment_gate ? (
+                                                        <Badge variant="outline" className="text-[10px]">
+                                                            Pay first — {formatCurrency(o.payment_gate.total)}
+                                                        </Badge>
+                                                    ) : (
+                                                        <Button size="sm" onClick={() => openCollect(o, g)}>
+                                                            Collect {g.items.length > 1 ? `(${g.items.length})` : ''}
+                                                        </Button>
+                                                    )
                                                 )}
                                             </div>
                                         ))}

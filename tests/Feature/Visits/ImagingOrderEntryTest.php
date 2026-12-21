@@ -439,4 +439,78 @@ class ImagingOrderEntryTest extends TestCase
                 ->where('encounter.imaging_orders.0.items.0.status', 'ordered')
                 ->where('encounter.imaging_orders.0.items.0.side', 'right'));
     }
+
+    public function test_search_feed_ships_the_catalogue_price(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B5.8' => ['view']]);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        $this->study($user, ['name' => 'Chest X-ray AP — unpriced', 'price' => null]);
+        $this->study($user, ['name' => 'Chest X-ray PA', 'price' => 1200.50]);
+
+        // Name-ordered: the AP view sorts first.
+        $this->actingAs($user)->get('/imaging-tests/search?q=chest')
+            ->assertOk()
+            ->assertJsonCount(2)
+            ->assertJsonPath('0.price', null)
+            ->assertJsonPath('1.price', 1200.5);
+    }
+
+    /** The ordered line carries the price onto the chart so the
+     *  imaging requisition reads like the lab/Rx sections. */
+    public function test_chart_payload_carries_item_prices(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B5.2' => ['view'], 'B5.8' => ['create', 'view']]);
+        $visit = $this->consulting($user);
+        $this->orderOn($visit, $user, [$this->study($user, ['price' => 2500.75])->id]);
+
+        $this->actingAs($user)->get("/visits/{$visit->id}/consult")
+            ->assertInertia(fn ($page) => $page
+                ->where('encounter.imaging_orders.0.items.0.price', 2500.75));
+    }
+
+    /** The approved report's attachments read back on the chart —
+     *  only for viewers holding B7.4 view (the image itself still
+     *  streams through the scoped route). */
+    public function test_chart_report_ships_images_for_b74_viewers_only(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B5.2' => ['view'], 'B5.8' => ['create', 'view'], 'B7.4' => ['view']]);
+        $visit = $this->consulting($user);
+        $order = $this->orderOn($visit, $user, [$this->study($user)->id]);
+        $item = $order->items->sole();
+
+        TenantContext::set($user->company_id, $user->branch_id);
+        $report = \App\Models\ImagingReport::factory()->create([
+            'imaging_order_item_id' => $item->id,
+            'status' => 'approved',
+            'approved_at' => now(),
+            'approved_by' => $user->id,
+            // The factory defaults mint their own tenant — scope the
+            // report + image to this facility or the tenant scope
+            // hides them.
+            'company_id' => $user->company_id,
+            'branch_id' => $user->branch_id,
+        ]);
+        \App\Models\ImagingReportImage::factory()->create([
+            'imaging_report_id' => $report->id,
+            'original_name' => 'cxr-ap.png',
+            'company_id' => $user->company_id,
+            'branch_id' => $user->branch_id,
+        ]);
+
+        $this->actingAs($user)->get("/visits/{$visit->id}/consult")
+            ->assertInertia(fn ($page) => $page
+                ->where('encounter.imaging_orders.0.items.0.report.images.0.name', 'cxr-ap.png'));
+
+        // A chart viewer without B7.4 gets an empty list — no leak.
+        $plain = $this->makeUser();
+        $plain->forceFill(['branch_id' => $user->branch_id])->save(); // same facility, in scope
+        $this->grant($plain, ['B5.2' => ['view'], 'B5.8' => ['view']]);
+        $this->actingAs($plain)->get("/visits/{$visit->id}/consult")
+            ->assertInertia(fn ($page) => $page
+                ->has('encounter.imaging_orders.0.items.0.report.images', 0));
+    }
 }

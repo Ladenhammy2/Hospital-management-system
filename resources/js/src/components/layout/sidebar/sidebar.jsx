@@ -128,6 +128,7 @@ const MAIN_MENU = [
     ] },
     { label: 'Radiology', href: 'radiology', icon: Radiation, children: [
         { label: 'Worklist', href: 'radiology', icon: ScanLine, permission: 'B7.1.view' },
+        { label: 'Walk-in Request', href: 'radiology/walk-in', icon: UserPlus, permission: 'B7.6.view' },
     ] },
     { label: 'Pharmacy', href: 'pharmacy', icon: Pill, children: [
         { label: 'Queue & Returns', href: 'pharmacy', icon: ListOrdered, permission: 'B8.1.view' },

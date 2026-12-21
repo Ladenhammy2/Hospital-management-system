@@ -21,7 +21,8 @@ use Illuminate\Validation\ValidationException;
  *                 audited).
  *   unschedule  — the desk drops a booked slot: scheduled → ordered.
  *   perform     — the radiographer runs the study: scheduled (or
- *                 ordered — walk-ins) → performed, stamping
+ *                 ordered — consult requests and walk-ins go
+ *                 straight through) → performed, stamping
  *                 performed_by/at + the perform note (C-9).
  *   enter       — the radiologist's dictation save. Creates the v1
  *                 draft, or rewrites the author's own draft in place
@@ -46,6 +47,8 @@ use Illuminate\Validation\ValidationException;
  *                 chain. */
 class ImagingReportService
 {
+    public function __construct(protected ChargeService $charges) {}
+
     /** Book (or re-book) the study's slot, optionally on a room. */
     public function schedule(ImagingOrderItem $item, string $when, User $actor, ?int $roomId = null, string $pageKey = 'B7.2'): ImagingOrderItem
     {
@@ -61,6 +64,14 @@ class ImagingReportService
             ]);
         }
 
+        // B5.8↔B9 — the imaging bill must exist before the gate can
+        // hold the booking; billing runs in its own transaction so an
+        // unbilled (legacy) order leaves a payable invoice behind
+        // when the gate refuses below.
+        if ($order = $item->order) {
+            $this->charges->billImagingOrder($order->fresh(), $actor);
+        }
+
         return DB::transaction(function () use ($item, $at, $actor, $pageKey, $room) {
             $item = ImagingOrderItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
             if (! in_array($item->status, ['ordered', 'scheduled'], true)) {
@@ -68,6 +79,14 @@ class ImagingReportService
                     'item' => "This study is {$item->status} — only a pending or booked study can be scheduled.",
                 ]);
             }
+
+            // Pay-before-imaging — the desk can't commit machine time
+            // to an unsettled patient-papered bill (same gate as the
+            // lab's collect).
+            if ($order = $item->order) {
+                $this->charges->assertImagingBillSettled($order);
+            }
+
             if ($room) {
                 $this->assertRoomFree($room, $item, $at);
             }
@@ -128,12 +147,20 @@ class ImagingReportService
         });
     }
 
-    /** The radiographer runs the study — scheduled or walk-in. A
-     *  contrast study refuses to start without its completed
-     *  pre-checklist (C-2 hardening). */
+    /** The radiographer runs the study — booked or straight off the
+     *  consult order. A contrast study refuses to start without its
+     *  completed pre-checklist (C-2 hardening). */
     public function perform(ImagingOrderItem $item, ?string $note, User $actor, string $pageKey = 'B7.2'): ImagingOrderItem
     {
         ImagingScope::assertDesk($actor, $item, $pageKey);
+
+        // B5.8↔B9 — an unbooked perform skips the booking lane, so
+        // the bill check lives here too; billing runs in its own
+        // transaction so an unbilled (legacy) order leaves a payable
+        // invoice behind when the gate refuses below.
+        if ($order = $item->order) {
+            $this->charges->billImagingOrder($order->fresh(), $actor);
+        }
 
         return DB::transaction(function () use ($item, $note, $actor, $pageKey) {
             $item = ImagingOrderItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
@@ -142,6 +169,13 @@ class ImagingReportService
                     'item' => "This study is {$item->status} — only a pending or booked study can be performed.",
                 ]);
             }
+
+            // Pay-before-imaging — the absolute hard stop: the study
+            // can't run while a patient-papered bill is unsettled.
+            if ($order = $item->order) {
+                $this->charges->assertImagingBillSettled($order);
+            }
+
             if ($item->test?->uses_contrast && ! $item->contrastChecklist?->isComplete()) {
                 throw ValidationException::withMessages([
                     'checklist' => 'Contrast study — complete the pre-checklist (allergy, renal function, consent) before performing.',

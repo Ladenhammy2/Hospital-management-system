@@ -28,11 +28,13 @@ use Illuminate\Validation\ValidationException;
  *  ordering clinician is stamped for C-9. */
 class ImagingOrderService
 {
+    public function __construct(protected ChargeService $charges) {}
+
     /** Atomic: one requisition + its study lines. The same study on the
      *  same side can't repeat on one requisition — a left and right
      *  knee X-ray are legitimately two lines, two identical lines are
      *  a slip. */
-    public function create(Encounter $encounter, User $actor, array $data, string $pageKey = 'B5.8'): ImagingOrder
+    public function create(Encounter $encounter, User $actor, array $data, string $pageKey = 'B5.8', string $module = 'consultations'): ImagingOrder
     {
         if (! $encounter->isOpen()) {
             throw ValidationException::withMessages([
@@ -64,13 +66,21 @@ class ImagingOrderService
         $contrastAllergy = $patient ? $this->hasContrastAllergy($patient) : false;
         $pregnant = $patient ? $this->isPregnant($patient) : false;
 
-        return DB::transaction(function () use ($encounter, $actor, $data, $lines, $contrastAllergy, $pregnant, $pageKey) {
+        return DB::transaction(function () use ($encounter, $actor, $data, $lines, $contrastAllergy, $pregnant, $pageKey, $module) {
             $order = ImagingOrder::create([
                 'encounter_id' => $encounter->id,
                 'ordered_by' => $actor->id,
                 'ordered_at' => now(),
                 'priority' => $data['priority'],
                 'clinical_note' => isset($data['clinical_note']) ? (trim($data['clinical_note']) ?: null) : null,
+                // B7.6 — an anonymous walk-in's captured buyer (a
+                // registered patient stays null — the file carries it).
+                'buyer_first_name' => isset($data['buyer_first_name']) ? (trim($data['buyer_first_name']) ?: null) : null,
+                'buyer_middle_name' => isset($data['buyer_middle_name']) ? (trim($data['buyer_middle_name']) ?: null) : null,
+                'buyer_last_name' => isset($data['buyer_last_name']) ? (trim($data['buyer_last_name']) ?: null) : null,
+                'buyer_age' => $data['buyer_age'] ?? null,
+                'buyer_gender_id' => $data['buyer_gender_id'] ?? null,
+                'buyer_name' => $data['buyer_name'] ?? null,
             ]);
 
             $names = [];
@@ -93,8 +103,14 @@ class ImagingOrderService
                     'studies' => $names,
                     'clinical_note' => $order->clinical_note,
                 ],
-                module: 'consultations', pageKey: $pageKey,
+                module: $module, pageKey: $pageKey,
                 reason: "Imaging order #{$order->id}: ".implode(', ', $names));
+
+            // B5.8↔B9 — the imaging bill posts inside the same
+            // transaction (I-4): the patient settles it at Payments,
+            // and the desk gate holds every booking/run until it
+            // clears.
+            $this->charges->billImagingOrder($order->fresh(), $actor);
 
             return $order;
         });
@@ -126,13 +142,33 @@ class ImagingOrderService
                 module: 'consultations', pageKey: $pageKey,
                 reason: "{$item->test?->name} removed from imaging order #{$item->imaging_order_id}");
 
+            $item->order?->syncFromItems($actor, $pageKey);
+
+            // F-3 — reverse this line's charge on the order's bill.
+            // The whole order dying here cancels an untouched bill
+            // outright; a paid/claimed bill keeps the credit as
+            // refundable balance for B9.7.
+            $order = $item->order;
+            $bill = $order ? $this->charges->imagingBill($order) : null;
+            if ($bill && $bill->status !== 'cancelled') {
+                if ($order->status === 'cancelled'
+                    && (float) $bill->paid_total <= 0 && ! $bill->claim()->exists()) {
+                    $this->charges->cancelInvoice($bill, "Imaging order #{$order->id} cancelled", $actor);
+                } else {
+                    $this->charges->creditImagingItem($bill, $item, $actor);
+                }
+            }
+
             return $item;
         });
     }
 
     /** Withdraw the whole requisition — refused the moment any study is
-     *  past `ordered` (a slot means radiology owns it now). */
-    public function cancelOrder(ImagingOrder $order, User $actor, ?string $reason, string $pageKey = 'B5.8'): ImagingOrder
+     *  past `ordered` (a slot means radiology owns it now). The
+     *  encounter-open guard is consult-side finality; a desk-owned
+     *  (walk-in) order outlives its shell encounter, so B7.6 cancels
+     *  pass `$requireOpenEncounter = false`. */
+    public function cancelOrder(ImagingOrder $order, User $actor, ?string $reason, string $pageKey = 'B5.8', string $module = 'consultations', bool $requireOpenEncounter = true): ImagingOrder
     {
         if (! $order->isOrdered()) {
             throw ValidationException::withMessages([
@@ -144,11 +180,11 @@ class ImagingOrderService
                 'order' => 'Radiology has started on this order — call the desk to stop it.',
             ]);
         }
-        if (! $order->encounter?->isOpen()) {
+        if ($requireOpenEncounter && ! $order->encounter?->isOpen()) {
             throw ValidationException::withMessages(['order' => 'The encounter is closed.']);
         }
 
-        return DB::transaction(function () use ($order, $actor, $reason, $pageKey) {
+        return DB::transaction(function () use ($order, $actor, $reason, $pageKey, $module) {
             foreach ($order->items()->where('status', 'ordered')->get() as $item) {
                 $item->update([
                     'status' => 'cancelled',
@@ -168,8 +204,16 @@ class ImagingOrderService
             AuditLogger::record('update', $order,
                 old: ['status' => 'ordered'],
                 new: ['status' => 'cancelled', 'reason' => $order->cancelled_reason],
-                module: 'consultations', pageKey: $pageKey,
+                module: $module, pageKey: $pageKey,
                 reason: "Imaging order #{$order->id} cancelled");
+
+            // An untouched imaging bill dies with the order; a paid
+            // or claimed bill stays — the money path (B9.7 refund /
+            // B9.4 claim) owns it, same as a cancelled lab order.
+            $bill = $this->charges->imagingBill($order);
+            if ($bill && (float) $bill->paid_total <= 0 && ! $bill->claim()->exists()) {
+                $this->charges->cancelInvoice($bill, "Imaging order #{$order->id} cancelled", $actor);
+            }
 
             return $order;
         });

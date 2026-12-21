@@ -49,8 +49,8 @@ class SecuritySeeder extends Seeder
             'Doctor' => [Role::SCOPE_DEPARTMENT, false, [
                 'app.dashboard', 'B1.2', 'B1.3', 'B3.4', 'B3.5', 'B4.1', 'B4.2', 'B4.5',
                 'B5.1', 'B5.2', 'B5.3', 'B5.4', 'B5.5', 'B5.6', 'B5.7', 'B5.8', 'B5.9',
-                'B5.10', 'B5.11', 'B5.12', 'B5.13', 'B5.15', 'B6.7', 'B7.5',
-            ], ['B3.4', 'B4.1', 'B4.2', 'B4.5', 'B6.7', 'B7.5']],
+                'B5.10', 'B5.11', 'B5.12', 'B5.13', 'B5.15', 'B6.7', 'B7.4', 'B7.5',
+            ], ['B3.4', 'B4.1', 'B4.2', 'B4.5', 'B6.7', 'B7.4', 'B7.5']],
             'Nurse' => [Role::SCOPE_DEPARTMENT, false, [
                 'app.dashboard', 'B1.2', 'B1.3', 'B3.4', 'B4.1', 'B4.2', 'B4.3',
                 'B4.4', 'B4.5', 'B5.15',

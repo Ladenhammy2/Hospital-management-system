@@ -4,9 +4,11 @@ import {
     AlertTriangle,
     BookMarked,
     ClipboardList,
+    ExternalLink,
     FileSignature,
     FileText,
     HeartPulse,
+    Image as ImageIcon,
     Lock,
     Microscope,
     ScanLine,
@@ -326,6 +328,12 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
     const labCancelForm = useForm({ reason: '' });
 
     const labOrders = encounter?.lab_orders ?? [];
+    // What the requisitions will bill — cancelled orders/lines drop
+    // out like cancelled Rxs do in rxGrandTotal.
+    const labGrandTotal = labOrders
+        .filter((o) => o.status !== 'cancelled')
+        .flatMap((o) => o.items)
+        .reduce((s, i) => s + (i.status === 'cancelled' ? 0 : (i.price ?? 0)), 0);
 
     useEffect(() => {
         const q = labQuery.trim();
@@ -394,6 +402,12 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
     const imgCancelForm = useForm({ reason: '' });
 
     const imagingOrders = encounter?.imaging_orders ?? [];
+    // What the requisitions will bill — cancelled orders/lines drop
+    // out like the lab/Rx totals above.
+    const imgGrandTotal = imagingOrders
+        .filter((o) => o.status !== 'cancelled')
+        .flatMap((o) => o.items)
+        .reduce((s, i) => s + (i.status === 'cancelled' ? 0 : (i.price ?? 0)), 0);
 
     useEffect(() => {
         const q = imgQuery.trim();
@@ -1667,6 +1681,11 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     </Badge>
                                                     <Badge variant={o.priority === 'stat' ? 'destructive' : o.priority === 'urgent' ? 'warning' : 'secondary'}
                                                         className="text-[10px]">{o.priority}</Badge>
+                                                    {o.bill && !['paid', 'cancelled'].includes(o.bill.status) && (
+                                                        <Badge variant="warning" className="text-[10px]">
+                                                            {o.bill.status === 'part_paid' ? 'part paid' : 'unpaid'} — cashier first
+                                                        </Badge>
+                                                    )}
                                                     <span className="text-xs font-medium">Order #{o.id}</span>
                                                     <span className="text-[10px] text-muted-foreground">
                                                         {o.ordered_by} · {formatDateTime(o.ordered_at)}
@@ -1700,11 +1719,17 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                 {i.restricted && <Lock className="h-3 w-3 text-muted-foreground" />}
                                                                 <Badge variant={i.status === 'ordered' ? 'warning' : i.status === 'cancelled' ? 'destructive' : 'success'}
                                                                     className="text-[10px]">{i.status}</Badge>
+                                                                {i.price != null && (
+                                                                    <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(i.price)}</Badge>
+                                                                )}
                                                                 {i.fasting && <Badge variant="outline" className="text-[10px]">fasting</Badge>}
                                                                 {i.consent_obtained && <Badge variant="outline" className="text-[10px] text-emerald-700">consent ✓</Badge>}
                                                             </div>
                                                             <div className="text-[10px] text-muted-foreground">
                                                                 {[i.section, i.specimen, i.indication && `for ${i.indication}`].filter(Boolean).join(' · ')}
+                                                                {i.price == null && !i.restricted && i.status !== 'cancelled' && (
+                                                                    <span className="font-medium text-amber-700"> · unpriced</span>
+                                                                )}
                                                             </div>
                                                             {i.cancelled_reason && (
                                                                 <div className="text-[10px] text-red-700">withdrawn: {i.cancelled_reason}</div>
@@ -1740,6 +1765,15 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     </div>
                                                 ))}
                                             </div>
+
+                                            {o.status !== 'cancelled' && o.items.some((i) => i.status !== 'cancelled') && (
+                                                <div className="mt-2 flex justify-end border-t pt-2 text-xs">
+                                                    <span className="text-muted-foreground">Order total:</span>
+                                                    <span className="ml-1 font-semibold tabular-nums">
+                                                        {formatCurrency(o.items.reduce((s, i) => s + (i.status === 'cancelled' ? 0 : (i.price ?? 0)), 0))}
+                                                    </span>
+                                                </div>
+                                            )}
 
                                             {cancelFor === `order-${o.id}` && (
                                                 <CancelBox form={labCancelForm} onConfirm={() => cancelLabOrder(o.id)} onClose={() => setCancelFor(null)} />
@@ -1783,6 +1817,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                 <span className="ml-1 text-[10px] text-muted-foreground">
                                                                     {t.section}{t.specimen ? ` · ${t.specimen}` : ''}{t.fasting ? ' · fasting' : ''}
                                                                 </span>
+                                                                {t.price != null
+                                                                    ? <span className="ml-2 text-xs text-muted-foreground">· {formatCurrency(t.price)}</span>
+                                                                    : <span className="ml-2 text-[10px] text-amber-700">· unpriced</span>}
                                                             </button>
                                                         </li>
                                                     ))}
@@ -1799,6 +1836,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                 {t.name}
                                                                 {t.restricted && <Lock className="h-3 w-3" />}
                                                             </Badge>
+                                                            {t.price != null
+                                                                ? <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(t.price)}</Badge>
+                                                                : <Badge variant="warning" className="text-[10px]">no price</Badge>}
                                                             <SearchableSelect className="h-7 flex-1 text-xs" value={t.diagnosis_id}
                                                                 placeholder="indication (dx)…"
                                                                 onChange={(v) => testDx(t.id, v)}
@@ -1848,7 +1888,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 A consent-required test is in the order — record the patient's consent flag first (C-11).
                                             </p>
                                         )}
-                                        <div className="flex gap-2">
+                                        <div className="flex items-center gap-2">
                                             <Button size="sm" onClick={submitOrder}
                                                 disabled={labForm.processing || pickedTests.length === 0 || consentMissing}>
                                                 Send order ({pickedTests.length})
@@ -1857,11 +1897,28 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 onClick={() => { setLabComposerOpen(false); setPickedTests([]); labForm.reset(); labForm.clearErrors(); }}>
                                                 Cancel
                                             </Button>
+                                            {pickedTests.length > 0 && (
+                                                <span className="ml-auto text-xs text-muted-foreground">
+                                                    Order total:
+                                                    <span className="ml-1 font-semibold tabular-nums text-foreground">
+                                                        {formatCurrency(pickedTests.reduce((s, t) => s + (t.price ?? 0), 0))}
+                                                    </span>
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
                                 )}
                                 {!encounterOpen && labOrders.length === 0 && (
                                     <p className="text-xs text-muted-foreground">Encounter closed.</p>
+                                )}
+
+                                {labGrandTotal > 0 && (
+                                    <div className="flex items-center justify-end gap-6 rounded-md border bg-muted/40 px-4 py-2.5">
+                                        <span className="text-sm text-muted-foreground">
+                                            Total across lab orders — the catalogue list price per test.
+                                        </span>
+                                        <span className="text-base font-semibold tabular-nums">{formatCurrency(labGrandTotal)}</span>
+                                    </div>
                                 )}
                             </div>
                         )}
@@ -1891,6 +1948,11 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     </Badge>
                                                     <Badge variant={o.priority === 'stat' ? 'destructive' : o.priority === 'urgent' ? 'warning' : 'secondary'}
                                                         className="text-[10px]">{o.priority}</Badge>
+                                                    {o.bill && !['paid', 'cancelled'].includes(o.bill.status) && (
+                                                        <Badge variant="warning" className="text-[10px]">
+                                                            {o.bill.status === 'part_paid' ? 'part paid' : 'unpaid'} — cashier first
+                                                        </Badge>
+                                                    )}
                                                     <span className="text-xs font-medium">Order #{o.id}</span>
                                                     <span className="text-[10px] text-muted-foreground">
                                                         {o.ordered_by} · {formatDateTime(o.ordered_at)}
@@ -1924,6 +1986,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                 {i.side && <Badge variant="secondary" className="text-[10px]">{i.side}</Badge>}
                                                                 <Badge variant={i.status === 'ordered' ? 'warning' : i.status === 'cancelled' ? 'destructive' : 'success'}
                                                                     className="text-[10px]">{i.status}</Badge>
+                                                                {i.price != null && (
+                                                                    <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(i.price)}</Badge>
+                                                                )}
                                                                 {i.contrast_flag && (
                                                                     <Badge variant="destructive" className="text-[10px]">⚠ contrast allergy</Badge>
                                                                 )}
@@ -1936,6 +2001,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             </div>
                                                             <div className="text-[10px] text-muted-foreground">
                                                                 {[i.modality, i.region, i.indication && `for ${i.indication}`].filter(Boolean).join(' · ')}
+                                                                {i.price == null && i.status !== 'cancelled' && (
+                                                                    <span className="font-medium text-amber-700"> · unpriced</span>
+                                                                )}
                                                             </div>
                                                             {i.cancelled_reason && (
                                                                 <div className="text-[10px] text-red-700">withdrawn: {i.cancelled_reason}</div>
@@ -1963,7 +2031,26 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                     {i.report.impression && (
                                                                         <p className="whitespace-pre-wrap text-[11px] font-medium"><span className="text-muted-foreground">Impression:</span> {i.report.impression}</p>
                                                                     )}
+                                                                    {/* B7.4↔chart — the attached images the radiographer
+                                                                        filed open inline via the scoped download route. */}
+                                                                    {i.report.images?.length > 0 && (
+                                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
+                                                                            <span className="font-medium text-muted-foreground">Images:</span>
+                                                                            {i.report.images.map((im) => (
+                                                                                <a key={im.id} href={url(`radiology/images/${im.id}`)} target="_blank" rel="noreferrer"
+                                                                                    className="inline-flex items-center gap-1 text-teal-700 hover:underline">
+                                                                                    <ImageIcon className="h-3 w-3" /> {im.name}
+                                                                                </a>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
                                                                 </div>
+                                                            )}
+                                                            {i.pacs_url && (
+                                                                <a href={i.pacs_url} target="_blank" rel="noreferrer"
+                                                                    className="mt-1 inline-flex items-center gap-1 text-[11px] text-teal-700 hover:underline">
+                                                                    <ExternalLink className="h-3 w-3" /> Open study in the PACS viewer
+                                                                </a>
                                                             )}
                                                         </div>
                                                         {o.status === 'ordered' && i.status === 'ordered' && encounterOpen && can('B5.8.edit') && (
@@ -1975,6 +2062,15 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     </div>
                                                 ))}
                                             </div>
+
+                                            {o.status !== 'cancelled' && o.items.some((i) => i.status !== 'cancelled') && (
+                                                <div className="mt-2 flex justify-end border-t pt-2 text-xs">
+                                                    <span className="text-muted-foreground">Order total:</span>
+                                                    <span className="ml-1 font-semibold tabular-nums">
+                                                        {formatCurrency(o.items.reduce((s, i) => s + (i.status === 'cancelled' ? 0 : (i.price ?? 0)), 0))}
+                                                    </span>
+                                                </div>
+                                            )}
 
                                             {cancelFor === `imgorder-${o.id}` && (
                                                 <CancelBox form={imgCancelForm} onConfirm={() => cancelImgOrder(o.id)} onClose={() => setCancelFor(null)} />
@@ -2020,6 +2116,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                     {t.duration ? ` · ${t.duration} min` : ''}
                                                                     {t.uses_contrast ? ' · contrast' : ''}
                                                                 </span>
+                                                                {t.price != null
+                                                                    ? <span className="ml-2 text-xs text-muted-foreground">· {formatCurrency(t.price)}</span>
+                                                                    : <span className="ml-2 text-[10px] text-amber-700">· unpriced</span>}
                                                             </button>
                                                         </li>
                                                     ))}
@@ -2032,6 +2131,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 {pickedStudies.map((t) => (
                                                     <div key={t.id} className="flex items-center gap-2 rounded border bg-white px-2.5 py-1.5">
                                                         <Badge variant="secondary" className="gap-1 text-xs">{t.name}</Badge>
+                                                        {t.price != null
+                                                            ? <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(t.price)}</Badge>
+                                                            : <Badge variant="warning" className="text-[10px]">no price</Badge>}
                                                         <SearchableSelect className="h-7 w-24 text-xs" value={t.side}
                                                             placeholder="side…"
                                                             onChange={(v) => studyField(t.id, 'side', v)}
@@ -2063,7 +2165,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         {(imgForm.errors.tests || imgForm.errors.priority) && (
                                             <p className="text-xs text-red-600">{imgForm.errors.tests ?? imgForm.errors.priority}</p>
                                         )}
-                                        <div className="flex gap-2">
+                                        <div className="flex items-center gap-2">
                                             <Button size="sm" onClick={submitImaging}
                                                 disabled={imgForm.processing || pickedStudies.length === 0}>
                                                 Send order ({pickedStudies.length})
@@ -2072,11 +2174,28 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 onClick={() => { setImgComposerOpen(false); setPickedStudies([]); imgForm.reset(); imgForm.clearErrors(); }}>
                                                 Cancel
                                             </Button>
+                                            {pickedStudies.length > 0 && (
+                                                <span className="ml-auto text-xs text-muted-foreground">
+                                                    Order total:
+                                                    <span className="ml-1 font-semibold tabular-nums text-foreground">
+                                                        {formatCurrency(pickedStudies.reduce((s, t) => s + (t.price ?? 0), 0))}
+                                                    </span>
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
                                 )}
                                 {!encounterOpen && imagingOrders.length === 0 && (
                                     <p className="text-xs text-muted-foreground">Encounter closed.</p>
+                                )}
+
+                                {imgGrandTotal > 0 && (
+                                    <div className="flex items-center justify-end gap-6 rounded-md border bg-muted/40 px-4 py-2.5">
+                                        <span className="text-sm text-muted-foreground">
+                                            Total across imaging orders — the catalogue list price per study.
+                                        </span>
+                                        <span className="text-base font-semibold tabular-nums">{formatCurrency(imgGrandTotal)}</span>
+                                    </div>
                                 )}
                             </div>
                         )}

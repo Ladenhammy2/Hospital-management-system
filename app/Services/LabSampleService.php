@@ -24,6 +24,8 @@ use Illuminate\Validation\ValidationException;
  *  and the bench never disagree. */
 class LabSampleService
 {
+    public function __construct(protected ChargeService $charges) {}
+
     /** Draw one tube covering the picked items. */
     public function collect(LabOrder $order, array $itemIds, User $actor, array $data, string $pageKey = 'B6.2'): LabSample
     {
@@ -58,6 +60,12 @@ class LabSampleService
             $containerId = $containers->count() === 1 ? $containers->first() : null;
         }
 
+        // B5.7↔B9 — the lab bill must exist before the gate can hold
+        // the draw; billing runs in its own transaction so an
+        // unbilled (legacy) order leaves a payable invoice behind
+        // when the gate refuses below.
+        $this->charges->billLabOrder($order->fresh(), $actor);
+
         return DB::transaction(function () use ($order, $items, $actor, $data, $specimens, $containerId, $pageKey) {
             // V-9 — serialize draws on the item rows: a second collector
             // blocks here, then fails the moved-item check below.
@@ -70,6 +78,11 @@ class LabSampleService
                 ]);
             }
             $items = $locked;
+
+            // Pay-before-collect — the patient settles the lab bill
+            // at Payments first; only then does a tube leave the
+            // tray (same gate as dispensing's assertRxBillSettled).
+            $this->charges->assertLabBillSettled($order);
 
             $sample = LabSample::create([
                 'accession_number' => NumberSequence::next($order->company_id, 'LAB'),

@@ -166,6 +166,41 @@ class RadiologyAttachmentsTest extends TestCase
         $this->assertSame(1, ImagingReportImage::count());
     }
 
+    /** `images[]` lands every file in one request — the batch is
+     *  all-or-nothing: a bad extension refuses the whole set. */
+    public function test_multi_image_upload_lands_the_whole_batch(): void
+    {
+        Storage::fake('local');
+        $user = $this->makeUser();
+        $this->grant($user, ['B7.4' => ['view', 'create']]);
+        $report = $this->report($user);
+
+        $this->actingAs($user)->post("/radiology/reports/{$report->id}/images", [
+            'images' => [
+                UploadedFile::fake()->image('ap.jpg'),
+                UploadedFile::fake()->image('lat.png'),
+                UploadedFile::fake()->create('series.dcm', 100, 'application/dicom'),
+            ],
+        ])->assertRedirect();
+
+        $this->assertSame(3, ImagingReportImage::count());
+        foreach (['ap.jpg', 'lat.png', 'series.dcm'] as $name) {
+            $this->assertDatabaseHas('imaging_report_images', ['original_name' => $name]);
+        }
+        foreach (ImagingReportImage::all() as $im) {
+            Storage::disk('local')->assertExists($im->path);
+        }
+
+        // A bad file in the batch aborts everything.
+        $this->actingAs($user)->post("/radiology/reports/{$report->id}/images", [
+            'images' => [
+                UploadedFile::fake()->image('fine.jpg'),
+                UploadedFile::fake()->create('evil.svg', 50),
+            ],
+        ])->assertSessionHasErrors('images');
+        $this->assertSame(3, ImagingReportImage::count()); // nothing new wrote
+    }
+
     public function test_print_renders_approved_versions_only(): void
     {
         $user = $this->makeUser();

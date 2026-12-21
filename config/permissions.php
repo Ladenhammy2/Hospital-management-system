@@ -157,6 +157,7 @@ return [
             'B7.3S' => 'Report Self-Approval (override SoD)',
             'B7.4' => 'Image Upload / PACS Link',
             'B7.5' => 'Report Printing',
+            'B7.6' => 'Walk-in Imaging Request',
         ]],
         'B8' => ['label' => 'Pharmacy (Dispensing)', 'pages' => [
             'B8.1' => 'Prescription Queue', 'B8.2' => 'Dispensing / Issue to Patient',
