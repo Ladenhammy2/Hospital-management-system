@@ -101,7 +101,7 @@ class TriageLaneTest extends TestCase
     protected function inService(User $user, Visit $visit): QueueToken
     {
         $service = app(VisitService::class);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
         $service->call($token, $user);
         $service->start($token, $user);
 
@@ -117,7 +117,7 @@ class TriageLaneTest extends TestCase
     {
         $user = $this->makeUser();
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->get('/visits/triage')->assertForbidden();
         $this->actingAs($user)->post('/visits/triage/call-next')->assertForbidden();
@@ -137,7 +137,7 @@ class TriageLaneTest extends TestCase
     {
         $user = $this->makeUser();
         $this->grant($user, ['view']);
-        $this->checkedIn($user);
+        $this->callAtReception($this->checkedIn($user), $user); // desk call → triage lane
 
         $this->actingAs($user)->get('/visits/triage')
             ->assertOk()
@@ -152,12 +152,13 @@ class TriageLaneTest extends TestCase
     {
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
-        $first = $this->checkedIn($user);
-        $this->checkedIn($user);
+        $first = $this->callAtReception($this->checkedIn($user), $user);
+        $second = $this->callAtReception($this->checkedIn($user), $user);
 
         $this->actingAs($user)->post('/visits/triage/call-next')->assertRedirect();
 
-        $this->assertSame('called', $first->currentToken('triage')->fresh()->status);
+        $this->assertSame('called', $first->fresh()->status);
+        $this->assertSame('waiting', $second->fresh()->status);
         $this->assertDatabaseHas('audit_entries', ['page_key' => 'B3.4', 'record_type' => QueueToken::class]);
     }
 
@@ -166,7 +167,7 @@ class TriageLaneTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->post("/visits/triage/tokens/{$token->id}/call");
         $this->actingAs($user)->post("/visits/triage/tokens/{$token->id}/start")->assertRedirect();
@@ -227,7 +228,7 @@ class TriageLaneTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->post("/visits/triage/tokens/{$token->id}/send-to-doctor", [])
             ->assertSessionHasErrors(['token']);
@@ -252,7 +253,7 @@ class TriageLaneTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->post("/visits/triage/tokens/{$token->id}/call");
         $this->actingAs($user)->post("/visits/triage/tokens/{$token->id}/back-to-waiting")
@@ -285,7 +286,7 @@ class TriageLaneTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'void']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->patch("/visits/triage/tokens/{$token->id}/left", [])
             ->assertSessionHasErrors(['reason']);

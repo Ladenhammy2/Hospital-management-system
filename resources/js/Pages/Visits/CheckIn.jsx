@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { Ban, Footprints, LogIn, Siren } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { VisitStatusBadge } from '@/src/components/scheduling';
 import { AppointmentStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -28,26 +30,16 @@ import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const TYPE_VARIANTS = { appointment: 'secondary', walk_in: 'info', emergency: 'destructive' };
 
-function Section({ title, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B3.1 — the check-in desk: today's expected bookings get queued
  *  with one action; walk-ins/emergencies register without a booking;
  *  arrivals list shows the live queue with triage tokens. */
 export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [patient, setPatient] = useState(null);
     const [patientResults, setPatientResults] = useState([]);
     const [cancelling, setCancelling] = useState(null);
@@ -215,11 +207,6 @@ export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes 
             description={`${formatDate(new Date())} — ${expected.length} expected · ${arrivals.length} arrived at this facility.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Check-in desk' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
             <div className="space-y-6">
                 <Section title="Expected today — booked patients">
@@ -262,28 +249,19 @@ export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes 
                                 </div>
                             </FormField>
                             <FormField label="Type" required error={walkIn.errors.visit_type}>
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={walkIn.data.visit_type}
-                                    onChange={(e) => walkIn.setData('visit_type', e.target.value)}
-                                >
-                                    {visitTypes.map((t) => (
-                                        <option key={t} value={t}>{t.replace('_', ' ')}</option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => walkIn.setData('visit_type', v)}
+                                    options={visitTypes.map((t) => ({ value: t, label: t.replace('_', ' ') }))}
+                                />
                             </FormField>
                             <FormField label="Doctor (optional)" error={walkIn.errors.doctor_profile_id}
                                 hint="Leave empty — triage assigns.">
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={walkIn.data.doctor_profile_id}
-                                    onChange={(e) => walkIn.setData('doctor_profile_id', e.target.value)}
-                                >
-                                    <option value="">—</option>
-                                    {doctorOptions.map((d) => (
-                                        <option key={d.id} value={d.id}>{d.name}</option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => walkIn.setData('doctor_profile_id', v)}
+                                    options={doctorOptions.map((d) => ({ value: d.id, label: d.name }))}
+                                />
                             </FormField>
                             <FormField label="Notes" error={walkIn.errors.check_in_notes} className="lg:col-span-3">
                                 <Textarea

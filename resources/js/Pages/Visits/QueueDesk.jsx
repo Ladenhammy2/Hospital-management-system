@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
     BellRing,
     CheckCircle2,
@@ -10,6 +10,8 @@ import {
     Ticket,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
+import { PriorityBadge } from '@/src/components/scheduling';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
@@ -26,14 +28,6 @@ import { cn } from '@/src/lib/utils';
 
 const TYPE_VARIANTS = { appointment: 'secondary', walk_in: 'info', emergency: 'destructive' };
 
-function Section({ title, children, className }) {
-    return (
-        <section className={cn('rounded-lg border bg-white p-6 shadow-sm', className)}>
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** A live queue card — big token label, patient, and the actions the
  *  token's status allows (called → start/no-answer, in_service →
@@ -43,9 +37,12 @@ function TokenCard({ token, tone, children }) {
         <div className={cn('rounded-lg border p-4', tone)}>
             <div className="flex items-start justify-between gap-2">
                 <span className="font-mono text-xl font-bold">{token.label}</span>
-                <Badge variant={TYPE_VARIANTS[token.visit_type] ?? 'outline'} className="text-[10px]">
-                    {String(token.visit_type ?? '').replace('_', ' ')}
-                </Badge>
+                <span className="flex gap-1">
+                    <PriorityBadge priority={token.priority} className="text-[10px]" />
+                    <Badge variant={TYPE_VARIANTS[token.visit_type] ?? 'outline'} className="text-[10px]">
+                        {String(token.visit_type ?? '').replace('_', ' ')}
+                    </Badge>
+                </span>
             </div>
             <div className="mt-1 text-sm font-medium">{token.patient?.name ?? '—'}</div>
             <div className="text-xs text-muted-foreground">
@@ -58,12 +55,11 @@ function TokenCard({ token, tone, children }) {
     );
 }
 
-/** B3.2 — the queue desk: announce waiting tokens, begin service,
- *  park no-answers, recall them, and end service (which walks the
- *  visit to its next state — triage done joins the doctor's queue). */
+/** B3.2 — the queue desk: announce waiting tokens, park no-answers,
+ *  recall them. The desk NEVER serves — call hands the patient to
+ *  the next lane; start/done live on the lanes (triage, consult). */
 export default function QueueDesk({ servicePoint, servicePoints, waiting, called, inService, noAnswer, stats }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const act = (token, action) =>
         router.post(url(`visits/queue/tokens/${token.id}/${action}`), {}, { preserveScroll: true });
@@ -71,7 +67,8 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
     const callNext = () =>
         router.post(url('visits/queue/call-next'), { service_point: servicePoint }, { preserveScroll: true });
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+
+
 
     const waitingColumns = [
         {
@@ -109,6 +106,11 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                 </Badge>
             ),
         },
+        {
+            accessorKey: 'priority',
+            header: 'Priority',
+            cell: ({ getValue }) => getValue() ? <PriorityBadge priority={getValue()} /> : '—',
+        },
         { accessorKey: 'doctor', header: 'Doctor', cell: ({ getValue }) => getValue() ?? '—' },
         {
             accessorKey: 'waited_min',
@@ -141,16 +143,8 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
             description={`${formatDate(new Date())} — ${servicePoints.find((p) => p.key === servicePoint)?.label ?? servicePoint} queue · ${stats.waiting} waiting.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Queue desk' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             {/* Service-point tabs — the desk is generic over points. */}
             <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -202,13 +196,7 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                         )}
                         <div className="space-y-3">
                             {inService.map((t) => (
-                                <TokenCard key={t.id} token={t} tone="border-teal-200 bg-teal-50/50">
-                                    {can('B3.2.edit') && (
-                                        <Button size="sm" onClick={() => act(t, 'done')}>
-                                            <CheckCircle2 className="h-4 w-4" /> Done
-                                        </Button>
-                                    )}
-                                </TokenCard>
+                                <TokenCard key={t.id} token={t} tone="border-teal-200 bg-teal-50/50" />
                             ))}
                         </div>
                     </Section>
@@ -221,14 +209,9 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                             {called.map((t) => (
                                 <TokenCard key={t.id} token={t} tone="border-amber-200 bg-amber-50/50">
                                     {can('B3.2.edit') && (
-                                        <>
-                                            <Button size="sm" onClick={() => act(t, 'start')}>
-                                                <Play className="h-4 w-4" /> Start
-                                            </Button>
-                                            <Button size="sm" variant="outline" onClick={() => act(t, 'no-answer')}>
-                                                <PhoneOff className="h-4 w-4" /> No answer
-                                            </Button>
-                                        </>
+                                        <Button size="sm" variant="outline" onClick={() => act(t, 'no-answer')}>
+                                            <PhoneOff className="h-4 w-4" /> No answer
+                                        </Button>
                                     )}
                                 </TokenCard>
                             ))}

@@ -1,14 +1,13 @@
 import { useState } from 'react';
-import { useForm, usePage } from '@inertiajs/react';
+import { useForm } from '@inertiajs/react';
 import { AlertTriangle } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { url } from '@/src/lib/url';
-
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
 const checkboxClass =
     'h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]';
@@ -31,36 +30,23 @@ function TextField({ label, name, form, required, hint, type = 'text', placehold
 function SelectField({ label, name, form, options, required, hint, placeholder = '—' }) {
     return (
         <FormField label={label} required={required} error={form.errors[name]} hint={hint}>
-            <select
-                className={selectClass}
+            <SearchableSelect
                 value={form.data[name]}
-                onChange={(e) => form.setData(name, e.target.value)}
-            >
-                <option value="">{placeholder}</option>
-                {options.map((o) => (
-                    <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-            </select>
+                onChange={(v) => form.setData(name, v)}
+                options={options}
+                placeholder={placeholder}
+            />
         </FormField>
     );
 }
 
-function Section({ title, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B1.1 — New Patient Registration / B1.3 — Edit demographics (same
  *  form; `patient` prop switches it to edit mode). The MRN is generated
  *  on save; the server runs the duplicate check and returns matches
  *  under `duplicates` for confirmation. */
 export default function New({ patient = null, requiredFields, options, locations }) {
-    const { flash } = usePage().props;
-    const req = (f) => requiredFields.includes(f);
+        const req = (f) => requiredFields.includes(f);
     const editing = Boolean(patient);
 
     const [estimateAge, setEstimateAge] = useState(Boolean(patient?.dob_estimated));
@@ -117,17 +103,13 @@ export default function New({ patient = null, requiredFields, options, locations
         const opts = i === 0 ? childrenOf(null) : (chain[i - 1] ? childrenOf(chain[i - 1]) : []);
         if (i > 0 && !opts.length) break;
         cascadeSelects.push(
-            <select
+            <SearchableSelect
                 key={i}
-                className={selectClass}
                 value={chain[i] ?? ''}
-                onChange={(e) => pickLocation(i, e.target.value)}
-            >
-                <option value="">— {LEVELS[i][0].toUpperCase() + LEVELS[i].slice(1)} —</option>
-                {opts.map((o) => (
-                    <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-            </select>
+                onChange={(v) => pickLocation(i, v)}
+                options={opts}
+                placeholder={`— ${LEVELS[i][0].toUpperCase() + LEVELS[i].slice(1)} —`}
+            />
         );
     }
 
@@ -168,12 +150,7 @@ export default function New({ patient = null, requiredFields, options, locations
                     : [{ label: 'Patients' }, { label: 'New patient' }]
             }
         >
-            <form onSubmit={submit} className="max-w-3xl space-y-6">
-                {flash?.success && (
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                        {flash.success}
-                    </div>
-                )}
+            <form onSubmit={submit} className="space-y-6">
 
                 {duplicates.length > 0 && (
                     <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -337,11 +314,8 @@ export default function New({ patient = null, requiredFields, options, locations
                     </div>
                 </Section>
 
-                {form.errors.facility && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                        {form.errors.facility}
-                    </div>
-                )}
+
+
 
                 <div className="flex items-center gap-3">
                     <Button type="submit" disabled={form.processing}>

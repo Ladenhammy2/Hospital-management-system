@@ -185,8 +185,10 @@ class AppointmentService
     }
 
     /** B2.4 — immediate walk-in: joins today's session in progress,
-     *  or an unscheduled walk-in when the doctor has no covering block
-     *  (clinic falls back to the doctor's default). Checked in on entry. */
+     *  or an unscheduled walk-in when the doctor has no covering block.
+     *  Clinic resolves covering block → doctor default → the doctor's
+     *  nearest schedule in this branch (appointments.clinic_id is NOT
+     *  NULL). Checked in on entry. */
     public function walkIn(Patient $patient, DoctorProfile $doctor, User $actor, ?string $reason = null): Appointment
     {
         $now = now();
@@ -206,12 +208,27 @@ class AppointmentService
                 && ($e = $s->endMinutes()) !== null && $nowMin >= $m && $nowMin < $e);
 
         return DB::transaction(function () use ($patient, $doctor, $actor, $reason, $now, $covering) {
+            $clinicId = $covering?->clinic_id ?? $doctor->clinic_id ?? DoctorSchedule::query()
+                ->where('doctor_profile_id', $doctor->id)
+                ->where('active', true)
+                ->forBranch($actor->branch_id)
+                ->whereNotNull('clinic_id')
+                ->orderByRaw('ABS(CAST(day_of_week AS SIGNED) - ?)', [$now->dayOfWeek])
+                ->orderByDesc('id')
+                ->value('clinic_id');
+
+            if ($clinicId === null) {
+                throw ValidationException::withMessages([
+                    'doctor_profile_id' => "{$doctor->name} has no schedule covering now and no default clinic — set a default clinic on the doctor profile (A3.4) or add today's schedule (A3.5).",
+                ]);
+            }
+
             $appointment = Appointment::create([
                 'appointment_number' => NumberSequence::next($doctor->company_id, 'APT'),
                 'patient_id' => $patient->id,
                 'doctor_profile_id' => $doctor->id,
                 'doctor_schedule_id' => $covering?->id,
-                'clinic_id' => $covering?->clinic_id ?? $doctor->clinic_id,
+                'clinic_id' => $clinicId,
                 'room_id' => $covering?->room_id ?? $doctor->room_id,
                 'appointment_date' => $now->toDateString(),
                 'start_time' => $now->format('H:i'),

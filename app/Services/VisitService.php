@@ -28,6 +28,8 @@ use Illuminate\Validation\ValidationException;
  *  and mirror onto the linked booking (D-9). */
 class VisitService
 {
+    public function __construct(protected ChargeService $charges) {}
+
     /** Visit status → appointment status mirror (only the states a
      *  booking understands; queue stages leave it at checked_in). */
     protected const APPOINTMENT_MIRROR = [
@@ -42,6 +44,15 @@ class VisitService
      *  visit joins on that completion. lab/radiology/pharmacy/billing
      *  wire in when their phases ship. */
     public const SERVICE_FLOW = [
+        'reception' => [
+            'waiting_state' => 'waiting_triage',
+            'serving_state' => 'waiting_triage',
+            'done_state' => 'waiting_triage',
+            'next_point' => 'triage',
+            // The queue desk only announces — calling hands the visit
+            // a triage token; the desk itself never serves.
+            'calling_only' => true,
+        ],
         'triage' => [
             'waiting_state' => 'waiting_triage',
             'serving_state' => 'in_triage',
@@ -144,12 +155,27 @@ class VisitService
             throw $e;
         }
 
-        $token = $this->issueToken($visit, 'triage');
+        // B9.2 — an armed registration service item auto-bills the
+        // visit inside this same transaction (no-op when unarmed).
+        $this->charges->postAutoCharge($visit, 'registration', $actor);
+
+        // 'consult_checkin' — the pay-before-doctor consult fee, priced
+        // by the visit's doctor (snapshot → live fee → tariff ladder).
+        $this->charges->postAutoCharge($visit, 'consult_checkin', $actor, $visit->doctorProfile);
+
+        // B9.2 gate — the queue-desk token only issues once the armed
+        // check-in consult fee stops being collectable: unpaid bills
+        // keep the patient out of the queue until the till, a deposit,
+        // a waiver, or sponsor papering settles them.
+        $token = $this->charges->consultFeeOutstanding($visit)
+            ? null
+            : $this->issueToken($visit, 'reception');
 
         // 'queue_number' — keys containing 'token' are redacted by
         // AuditLogger's secret scrub.
         AuditLogger::record('create', $visit,
-            new: [...$this->audited($visit), 'queue_number' => $token->label()],
+            new: [...$this->audited($visit),
+                'queue_number' => $token?->label() ?? 'held-unpaid-consult-fee'],
             module: 'visits', pageKey: 'B3.1',
             reason: $attrs['visit_type'] === 'appointment' ? 'Checked in from appointment' : 'Walk-in check-in');
 
@@ -196,6 +222,15 @@ class VisitService
         ]);
     }
 
+    /** B9.2 gate release — the queue-desk token deferred at check-in
+     *  issues once the consult fee settles; idempotent so every
+     *  settlement path can call it blindly. */
+    public function ensureEntryToken(Visit $visit): QueueToken
+    {
+        return $visit->queueTokens()->where('service_point', 'reception')->latest('id')->first()
+            ?? $this->issueToken($visit, 'reception');
+    }
+
     /** D-9 — the only way a visit status changes. Terminal states
      *  release open_key; open queue tokens close; the linked booking
      *  mirrors the states it understands (checked_in stays while the
@@ -233,6 +268,17 @@ class VisitService
             if (! $visit->isOpen()) {
                 $visit->queueTokens()->whereIn('status', ['waiting', 'called', 'in_service', 'no_answer'])
                     ->update(['status' => 'skipped', 'done_at' => $now]);
+
+                // …and a terminal visit can't carry open encounters —
+                // closing them is what finally freezes every B5.x
+                // writer (D-7/D-9): notes, diagnoses, orders, letters.
+                foreach ($visit->encounters()->whereNull('ended_at')->get() as $enc) {
+                    $enc->forceFill(['ended_at' => $now])->save();
+                    AuditLogger::record('update', $enc,
+                        old: ['ended_at' => null], new: ['ended_at' => $now->toIso8601String()],
+                        module: 'consultations', pageKey: $pageKey,
+                        reason: "Encounter closed — {$visit->visit_number} {$to}");
+                }
             }
 
             // Mirror onto the linked booking where the status maps
@@ -250,6 +296,45 @@ class VisitService
                 new: ['status' => $to], module: 'visits',
                 pageKey: $pageKey,
                 reason: $reason ?? ucfirst(str_replace('_', ' ', $to)));
+
+            return $visit;
+        });
+    }
+
+    /** B4.2 — record the nurse's priority assessment on a visit that
+     *  is still in the triage zone (waiting or with the nurse). Once
+     *  the visit is sent to the doctor the triage assessment locks —
+     *  the consultation queue consumes it read-only. Priority orders
+     *  the queue, it never gates a move (D-9 owns status flow). */
+    public function assessPriority(Visit $visit, User $actor, string $priority, ?string $note = null, string $pageKey = 'B4.2'): Visit
+    {
+        if (! in_array($priority, Visit::PRIORITIES, true)) {
+            throw ValidationException::withMessages([
+                'priority' => 'Unknown priority — pick routine, urgent or emergency.',
+            ]);
+        }
+
+        if (! in_array($visit->status, ['waiting_triage', 'in_triage'], true)) {
+            throw ValidationException::withMessages([
+                'visit' => "Priority is assessed in triage — {$visit->visit_number} is "
+                    .str_replace('_', ' ', $visit->status).'.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($visit, $actor, $priority, $note, $pageKey) {
+            $old = ['priority' => $visit->priority, 'priority_note' => $visit->priority_note];
+
+            $visit->forceFill([
+                'priority' => $priority,
+                'priority_note' => $note,
+                'priority_set_by' => $actor->id,
+                'priority_set_at' => now(),
+            ])->save();
+
+            AuditLogger::record('update', $visit, old: $old,
+                new: ['priority' => $priority, 'priority_note' => $note],
+                module: 'visits', pageKey: $pageKey,
+                reason: "Triage priority → {$priority}");
 
             return $visit;
         });
@@ -318,11 +403,12 @@ class VisitService
     /** Announce the day's first waiting token at a service point. */
     public function callNext(string $servicePoint, User $actor, string $pageKey = 'B3.2'): QueueToken
     {
+        // B4.2 — clinical order: emergencies first, then token order.
         $token = QueueToken::query()
             ->where('service_point', $servicePoint)
             ->whereDate('queue_date', now()->toDateString())
             ->where('status', 'waiting')
-            ->orderBy('token_number')
+            ->orderByVisitPriority()
             ->first();
 
         if (! $token) {
@@ -348,7 +434,49 @@ class VisitService
         $token->forceFill(['status' => 'called', 'called_at' => now()])->save();
         $this->auditToken($token, 'waiting', $actor, "Called {$token->label()}", $pageKey);
 
+        // A calling-desk call hands the visit to the next point — the
+        // announcement IS the hand-off (reception → triage lane).
+        $this->handOff($token);
+
         return $token;
+    }
+
+    /** Calling-desk hand-off — mint the visit's token at the flow's
+     *  next point so the patient joins that lane the moment they're
+     *  announced. Idempotent: an already-live downstream token is
+     *  never duplicated (recalls re-announce, they don't re-queue). */
+    protected function handOff(QueueToken $token): void
+    {
+        $flow = self::SERVICE_FLOW[$token->service_point];
+        if (! ($flow['calling_only'] ?? false) || ! $flow['next_point']) {
+            return;
+        }
+
+        $live = $token->visit->queueTokens()
+            ->where('service_point', $flow['next_point'])
+            ->whereDate('queue_date', $token->queue_date->toDateString())
+            ->whereIn('status', ['waiting', 'called', 'in_service'])
+            ->exists();
+        if (! $live) {
+            $this->issueToken($token->visit, $flow['next_point']);
+        }
+    }
+
+    /** The desk call went nowhere — pull the handed-off token back
+     *  while it's still only waiting (a patient already called or in
+     *  service downstream really did arrive; leave them). */
+    protected function pullHandOff(QueueToken $token): void
+    {
+        $flow = self::SERVICE_FLOW[$token->service_point];
+        if (! ($flow['calling_only'] ?? false) || ! $flow['next_point']) {
+            return;
+        }
+
+        $token->visit->queueTokens()
+            ->where('service_point', $flow['next_point'])
+            ->whereDate('queue_date', $token->queue_date->toDateString())
+            ->where('status', 'waiting')
+            ->update(['status' => 'skipped', 'done_at' => now()]);
     }
 
     /** The called patient reached the point — service begins and the
@@ -358,22 +486,42 @@ class VisitService
     {
         $this->assertLive($token);
 
+        if (($flow = self::SERVICE_FLOW[$token->service_point]) && ($flow['calling_only'] ?? false)) {
+            throw ValidationException::withMessages([
+                'token' => "{$token->label()} is a calling-desk call — it only announces; service is on the next lane.",
+            ]);
+        }
+
         if ($token->status !== 'called') {
             throw ValidationException::withMessages([
                 'token' => "{$token->label()} is {$token->status} — call the patient first.",
             ]);
         }
 
-        return DB::transaction(function () use ($token, $actor, $pageKey) {
+        return DB::transaction(function () use ($token, $actor, $flow, $pageKey) {
             $token->forceFill(['status' => 'in_service', 'started_at' => now()])->save();
             $this->auditToken($token, 'called', $actor, "Serving {$token->label()}", $pageKey);
 
-            $flow = self::SERVICE_FLOW[$token->service_point];
+            // The patient answered at a real lane — close out any
+            // calling desk's still-open announcement for them.
+            QueueToken::where('visit_id', $token->visit_id)
+                ->whereDate('queue_date', $token->queue_date->toDateString())
+                ->whereIn('service_point', self::callingPoints())
+                ->where('status', 'called')
+                ->update(['status' => 'done', 'done_at' => now()]);
+
             $this->transition($token->visit, $flow['serving_state'], $actor,
                 "Token {$token->label()} in service", $pageKey);
 
             return $token;
         });
+    }
+
+    /** Service points that only announce (reception desk today). */
+    protected static function callingPoints(): array
+    {
+        return array_keys(array_filter(self::SERVICE_FLOW,
+            fn (array $f) => $f['calling_only'] ?? false));
     }
 
     /** Called but nobody came — parked as no-answer for a later
@@ -390,6 +538,10 @@ class VisitService
 
         $token->forceFill(['status' => 'no_answer'])->save();
         $this->auditToken($token, 'called', $actor, "No answer — {$token->label()}", $pageKey);
+
+        // They never walked over — pull the handed-off token so the
+        // next lane doesn't call a ghost.
+        $this->pullHandOff($token);
 
         return $token;
     }
@@ -412,6 +564,10 @@ class VisitService
         ])->save();
         $this->auditToken($token, 'no_answer', $actor, "Recalled {$token->label()}", $pageKey);
 
+        // Re-announced — hand them to the next lane again (no-op if
+        // the earlier hand-off is still live).
+        $this->handOff($token);
+
         return $token;
     }
 
@@ -430,6 +586,9 @@ class VisitService
         $old = $token->status;
         $token->forceFill(['status' => 'waiting'])->save();
         $this->auditToken($token, $old, $actor, "Back to waiting — {$token->label()}", $pageKey);
+
+        // Sat back down — pull the premature hand-off too.
+        $this->pullHandOff($token);
 
         return $token;
     }

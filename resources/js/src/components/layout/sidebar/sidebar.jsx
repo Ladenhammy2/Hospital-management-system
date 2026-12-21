@@ -3,19 +3,26 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
     Award,
+    Banknote,
     BarChart3,
     BedDouble,
+    BellRing,
+    Boxes,
     ArrowLeftRight,
     BedSingle,
+    Bone,
+    BookMarked,
     BookUser,
     Briefcase,
     Calculator,
     CalendarDays,
     CalendarOff,
+    Cable,
     ChevronDown,
     Church,
     Building2,
     ClipboardCheck,
+    ClipboardList,
     Clock,
     Copy,
     CreditCard,
@@ -24,6 +31,13 @@ import {
     Droplets,
     FileText,
     Flag,
+    FlaskConical,
+    Container,
+    Syringe,
+    Ban,
+    Ruler,
+    ListChecks,
+    SlidersHorizontal,
     GraduationCap,
     HeartHandshake,
     HeartPulse,
@@ -34,24 +48,46 @@ import {
     KeyRound,
     Languages,
     LayoutDashboard,
+    LayoutGrid,
     Link2,
     ListOrdered,
     MapPin,
     Megaphone,
+    Microscope,
     Monitor,
     Network,
+    Package,
     PanelLeftClose,
     PanelLeftOpen,
     PersonStanding,
+    Pill,
+    PillBottle,
+    Radiation,
+    PenLine,
+    ReceiptText,
+    Repeat,
+    Route,
+    ScanLine,
+    Scissors,
+    Send,
     Settings,
+    Share2,
     ShieldCheck,
+    ShieldAlert,
+    ShoppingCart,
+    Stamp,
     Stethoscope,
+    Tablets,
+    TestTube,
+    TriangleAlert,
     Tag,
     Ticket,
+    Undo2,
     UserCog,
     UserPlus,
     Users,
     UsersRound,
+    Wallet,
     Warehouse,
 } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
@@ -72,11 +108,55 @@ const MAIN_MENU = [
         { label: 'Check-in Desk', href: 'visits/check-in', icon: ClipboardCheck, permission: 'B3.1.view' },
         { label: 'Queue Desk', href: 'visits/queue', icon: ListOrdered, permission: 'B3.2.view' },
         { label: 'Triage Lane', href: 'visits/triage', icon: HeartPulse, permission: 'B3.4.view' },
+        { label: 'Nursing Tasks', href: 'visits/nursing-tasks', icon: ClipboardCheck, permission: 'B4.5.view' },
         { label: 'Queue Board', href: 'visits/board', icon: Monitor, permission: 'B3.3.view' },
         { label: 'Visit History', href: 'visits/history', icon: History, permission: 'B3.5.view' },
+        { label: 'Patient Timeline', href: 'patients/timeline', icon: History, permission: 'B5.13.view' },
         { label: 'Referrals', href: 'visits/referrals', icon: ArrowLeftRight, permission: 'B3.6.view' },
+        { label: 'Doctor Worklist', href: 'consultations', icon: Stethoscope, permission: 'B5.1.view' },
     ] },
-    { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
+    { label: 'Laboratory', href: 'laboratory', icon: FlaskConical, children: [
+        { label: 'Lab Worklist', href: 'laboratory', icon: TestTube, permission: 'B6.1.view' },
+        { label: 'Result Entry', href: 'laboratory/results', icon: PenLine, permission: 'B6.5.view' },
+        { label: 'Validation', href: 'laboratory/validation', icon: Stamp, permission: 'B6.6.view' },
+        { label: 'Result Reports', href: 'laboratory/reports', icon: FileText, permission: 'B6.7.view' },
+        { label: 'Critical Alerts', href: 'laboratory/alerts', icon: BellRing, permission: 'B6.8.view' },
+        { label: 'QC Records', href: 'laboratory/qc', icon: ShieldCheck, permission: 'B6.9.view' },
+        { label: 'Analyzer Logs', href: 'laboratory/analyzer-logs', icon: Cable, permission: 'B6.10.view' },
+        { label: 'Referrals', href: 'laboratory/referrals', icon: Send, permission: 'B6.11.view' },
+        { label: 'Lab Stock', href: 'laboratory/stock', icon: Boxes, permission: 'B6.12.view' },
+    ] },
+    { label: 'Radiology', href: 'radiology', icon: Radiation, children: [
+        { label: 'Worklist', href: 'radiology', icon: ScanLine, permission: 'B7.1.view' },
+    ] },
+    { label: 'Pharmacy', href: 'pharmacy', icon: Pill, children: [
+        { label: 'Queue & Returns', href: 'pharmacy', icon: ListOrdered, permission: 'B8.1.view' },
+        { label: 'Counter Sale', href: 'pharmacy/sale', icon: PillBottle, permission: 'B8.3.view' },
+        { label: 'Stock', href: 'pharmacy/stock', icon: Boxes, permission: 'B8.6.view' },
+        { label: 'Expiry Alerts', href: 'pharmacy/expiry', icon: TriangleAlert, permission: 'B8.7.view' },
+        { label: 'Controlled Register', href: 'pharmacy/controlled-register', icon: ShieldCheck, permission: 'B8.6.view' },
+        { label: 'Drug Prices', href: 'pharmacy/prices', icon: Tag, permission: 'A8.24.view' },
+    ] },
+    { label: 'Procurement', href: 'procurement/requisitions', icon: ShoppingCart, children: [
+        { label: 'Requisitions', href: 'procurement/requisitions', icon: ClipboardList, permission: 'B10.1.view' },
+        { label: 'Purchase Orders', href: 'procurement/orders', icon: ShoppingCart, permission: 'B10.2.view' },
+        { label: 'Supplier Invoices', href: 'procurement/invoices', icon: ReceiptText, permission: 'B10.4.view' },
+        { label: 'Stock Transfers', href: 'transfers', icon: ArrowLeftRight, permission: 'B10.7.view' },
+        { label: 'Department Indents', href: 'indents', icon: ClipboardList, permission: 'B10.8.view' },
+        { label: 'Reorder Alerts', href: 'alerts/reorder', icon: BellRing, permission: 'B10.12.view' },
+        { label: 'Stock Takes', href: 'stock-takes', icon: ClipboardCheck, permission: 'B10.10.view' },
+        { label: 'Suppliers', href: 'masters/suppliers', icon: Package, permission: 'A8.14.view' },
+    ] },
+    { label: 'Billing', href: 'billing/invoices', icon: CreditCard, children: [
+        { label: 'Invoices', href: 'billing/invoices', icon: FileText, permission: 'B9.1.view' },
+        { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
+        { label: 'Claims', href: 'billing/claims', icon: ShieldCheck, permission: 'B9.4.view' },
+        { label: 'Deposits', href: 'billing/deposits', icon: Wallet, permission: 'B9.11.view' },
+        { label: 'Cashier Shifts', href: 'shifts', icon: DoorOpen, permission: 'B9.8.view' },
+        { label: 'Service Tariffs', href: 'billing/service-prices', icon: Tag, permission: 'A9.4.view' },
+        { label: 'Daily Collection', href: 'billing/reports/daily-collection', icon: Banknote, permission: 'B9.9.view' },
+        { label: 'Debtors', href: 'billing/reports/debtors', icon: ReceiptText, permission: 'B9.10.view' },
+    ] },
     { label: 'HRM', href: 'hr', icon: Briefcase, children: [
         { label: 'Staff / Employees', href: 'hr/staff', icon: Users, permission: 'A3.1.view' },
         { label: 'Designations', href: 'hr/designations', icon: Award, permission: 'A3.2.view' },
@@ -119,7 +199,42 @@ const MASTER_MENU = [
     { label: 'Patient Categories', href: 'masters/patient-categories', icon: Tag, permission: 'A4.14.view' },
     { label: 'Referral Sources', href: 'masters/referral-sources', icon: Megaphone, permission: 'A4.15.view' },
     { label: 'Referring Facilities / Doctors', href: 'masters/referring-facilities', icon: Hospital, permission: 'A4.16.view' },
+    { label: 'Diagnosis Catalogue (ICD)', href: 'masters/diagnosis-codes', icon: BookMarked, permission: 'A5.5.view' },
     { label: 'Vital Sign Types', href: 'masters/vital-sign-types', icon: HeartPulse, permission: 'A5.9.view' },
+    { label: 'Allergens', href: 'masters/allergens', icon: ShieldAlert, permission: 'A5.7.view' },
+    { label: 'Reaction Severity', href: 'masters/reaction-severities', icon: TriangleAlert, permission: 'A5.8.view' },
+    { label: 'Procedure Catalogue', href: 'masters/procedure-catalogue', icon: Scissors, permission: 'A5.6.view' },
+    { label: 'Referral Reasons', href: 'masters/referral-reasons', icon: Share2, permission: 'A5.14.view' },
+    { label: 'Certificate Templates', href: 'masters/certificate-templates', icon: Stamp, permission: 'A5.17.view' },
+    { label: 'Service Catalogue', href: 'masters/service-items', icon: ListChecks, permission: 'A9.1.view' },
+];
+
+const LAB_MASTER_MENU = [
+    { label: 'Lab Sections', href: 'masters/lab-sections', icon: LayoutGrid, permission: 'A6.2.view' },
+    { label: 'Specimen Types', href: 'masters/specimen-types', icon: TestTube, permission: 'A6.7.view' },
+    { label: 'Specimen Containers', href: 'masters/specimen-containers', icon: Container, permission: 'A6.8.view' },
+    { label: 'Collection Methods', href: 'masters/collection-methods', icon: Syringe, permission: 'A6.9.view' },
+    { label: 'Rejection Reasons', href: 'masters/rejection-reasons', icon: Ban, permission: 'A6.16.view' },
+    { label: 'Units of Measure', href: 'masters/units-of-measure', icon: Ruler, permission: 'A6.6.view' },
+    { label: 'Lab Tests', href: 'masters/lab-tests', icon: Microscope, permission: 'A6.1.view' },
+    { label: 'Test Parameters', href: 'masters/test-parameters', icon: ListChecks, permission: 'A6.4.view' },
+    { label: 'Reference Ranges', href: 'masters/reference-ranges', icon: SlidersHorizontal, permission: 'A6.5.view' },
+];
+
+const IMAGING_MENU = [
+    { label: 'Imaging Modalities', href: 'masters/imaging-modalities', icon: ScanLine, permission: 'A7.1.view' },
+    { label: 'Body Regions', href: 'masters/body-regions', icon: PersonStanding, permission: 'A7.3.view' },
+    { label: 'Imaging Tests', href: 'masters/imaging-tests', icon: Bone, permission: 'A7.2.view' },
+    { label: 'Report Templates', href: 'masters/imaging-report-templates', icon: FileText, permission: 'A7.4.view' },
+];
+
+const DRUG_MASTER_MENU = [
+    { label: 'Drug Catalogue', href: 'masters/drugs', icon: Pill, permission: 'A8.3.view' },
+    { label: 'Dosage Forms', href: 'masters/dosage-forms', icon: Tablets, permission: 'A8.6.view' },
+    { label: 'Routes of Administration', href: 'masters/administration-routes', icon: Route, permission: 'A8.7.view' },
+    { label: 'Frequencies', href: 'masters/frequencies', icon: Repeat, permission: 'A8.9.view' },
+    { label: 'Adjustment Reasons', href: 'masters/stock-adjustment-reasons', icon: ListChecks, permission: 'A8.22.view' },
+    { label: 'Return Reasons', href: 'masters/stock-return-reasons', icon: Undo2, permission: 'A8.23.view' },
 ];
 
 const OTHER_MENU = [
@@ -186,7 +301,9 @@ export function Sidebar({ className }) {
 
     const NavDropdown = ({ label, icon: Icon, items, prefix }) => {
         const visible = visibleItems(items);
-        const active = currentPath.startsWith(prefix);
+        const active = prefix
+            ? currentPath.startsWith(prefix)
+            : visible.some((i) => currentPath.startsWith(`/${i.href}`));
         const [open, setOpen] = useState(active);
         if (!visible.length) return null;
 
@@ -337,7 +454,12 @@ export function Sidebar({ className }) {
 
             <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
                 <NavSection label="Menu" items={MAIN_MENU} />
-                <NavDropdown label="Master" icon={Database} items={MASTER_MENU} prefix="/masters" />
+                <div className="space-y-1">
+                    <NavDropdown label="Master" icon={Database} items={MASTER_MENU} />
+                    <NavDropdown label="Lab Master" icon={FlaskConical} items={LAB_MASTER_MENU} />
+                    <NavDropdown label="Imaging" icon={Radiation} items={IMAGING_MENU} />
+                    <NavDropdown label="Drug Master" icon={PillBottle} items={DRUG_MASTER_MENU} />
+                </div>
                 <NavSection label="Other Menu" items={OTHER_MENU} />
             </nav>
 

@@ -40,6 +40,24 @@ The app lives in `htdocs/clinic` and is served under the `/clinic` path:
    `resources/js/src/` — especially `DataTable` for every list view,
    `AppLayout`/`DashboardLayout`/`AuthLayout` for page shells, `PageHeader`,
    `StatCard`, `Badge`, `Button`, `FormField`, `Dialog`, etc.
+   **Titled card panels** (`rounded-lg border bg-white p-6 shadow-sm` + `<h2>`)
+   must come from `Section` in `ui/cards` (`title`/`icon`/`count`/
+   `description`/`actions`/`empty`/`grid`/`className`) — never define a
+   local `Section` or inline the class string. Full-width pages are the
+   default: no `max-w-*` on page containers (print sheets, dialogs, auth
+   cards and artifact-sized pieces like labels/ID cards excepted).
+   **Every dropdown** must use `SearchableSelect` from `ui/dropdowns`
+   (`value`/`onChange(v)`/`options`/`placeholder`/`disabled`/`className`) —
+   options accept `{value,label}`, `{id,name}`, `[value,label]` tuples or
+   primitives. Never write a native `<select>` or a `selectClass` const.
+   **All transient messages are toasts** (sonner, top-right, richColors:
+   success green / error red / warning yellow) — `flash.*` and every
+   `props.errors` value auto-bridge via `useNotifications()`, called inside
+   both layouts. Pages fire `useNotifications()`'s returned API for
+   client-side events. NEVER render inline success/error/warning banners
+   (`flash?.success` blocks, `errorText`/`bg-*-50` message boxes) —
+   persistent state panels (allergy flags, break-glass, superseded
+   markers) and per-field `FormField error=`/`InputError` stay inline.
 2. **Defaults for money/dates.** Always use `src/lib/formatters.js`
    (`formatCurrency`, `formatDate`, `formatDateTime`, `formatTime`,
    `formatNumber`) and `<MoneyDisplay>` — never format by hand. Defaults come
@@ -102,3 +120,11 @@ The app lives in `htdocs/clinic` and is served under the `/clinic` path:
   are created by admins
 - Keep list filters via DataTable's built-in `globalFilter`; server-side
   search feeds the page component through props
+- **Master pages**: new masters subclass `MasterController` (routes ride
+  the slug loop in `routes/web.php`) + a 3-line `Pages/Masters/<Name>.jsx`
+  re-export of `MasterPage`. Every `meta.fields` entry MUST declare
+  `span: 'half'|'full'|'inline'` — the span chooses where the field lands
+  in the dialog, and a field with no span never renders (silent drop).
+  `display_order` is `NOT NULL DEFAULT 0` on every master table; the
+  controller coalesces blank → 0 (fixed Dec 2026 — do not re-introduce
+  an explicit null).

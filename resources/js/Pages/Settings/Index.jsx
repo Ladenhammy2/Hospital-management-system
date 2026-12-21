@@ -1,13 +1,14 @@
+import { useEffect } from 'react';
 import { useForm } from '@inertiajs/react';
 import { Save } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
-
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
 function Toggle({ label, hint, checked, onChange, disabled }) {
     return (
@@ -27,15 +28,6 @@ function Toggle({ label, hint, checked, onChange, disabled }) {
     );
 }
 
-function Section({ title, description, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="text-sm font-semibold">{title}</h2>
-            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>
-        </section>
-    );
-}
 
 const LANGUAGE_LABELS = { en: 'English', sw: 'Kiswahili', fr: 'French' };
 
@@ -47,6 +39,7 @@ export default function Index({ values, currencies, languages, timezones, dateFo
     const { can } = usePermissions();
     const canEdit = can('A1.6.edit');
 
+    const notifications = useNotifications();
     const form = useForm({
         security: {
             password_min_length: values['security.password_min_length'] ?? 8,
@@ -87,7 +80,14 @@ export default function Index({ values, currencies, languages, timezones, dateFo
         onChange: (e) => form.setData(`general.${key}`, e.target.type === 'number' ? e.target.valueAsNumber : e.target.value),
         disabled: !canEdit,
     });
+    const sel = (key) => ({
+        value: form.data.general[key],
+        onChange: (v) => form.setData(`general.${key}`, v),
+        disabled: !canEdit,
+    });
     const err = (key) => form.errors[key];
+
+    useEffect(() => { form.recentlySuccessful && notifications.success('Settings saved.'); }, [form.recentlySuccessful]);
 
     const submit = (e) => {
         e.preventDefault();
@@ -99,8 +99,8 @@ export default function Index({ values, currencies, languages, timezones, dateFo
             title="Settings"
             description="Global security rules and system defaults."
         >
-            <form onSubmit={submit} className="max-w-3xl space-y-6">
-                <Section title="Password policy" description="Applied at the next password set or reset.">
+            <form onSubmit={submit} className="space-y-6">
+                <Section title="Password policy" description="Applied at the next password set or reset." grid>
                     <FormField label="Minimum length" required error={err('security.password_min_length')}>
                         <Input type="number" min={6} max={64} {...sec('password_min_length')} />
                     </FormField>
@@ -132,7 +132,7 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                     </div>
                 </Section>
 
-                <Section title="Login & sessions" description="Lockout and session lifetimes, in minutes.">
+                <Section title="Login & sessions" description="Lockout and session lifetimes, in minutes." grid>
                     <FormField label="Max failed attempts" required error={err('security.max_failed_attempts')}
                         hint="Account locks after this many failures.">
                         <Input type="number" min={1} max={20} {...sec('max_failed_attempts')} />
@@ -157,11 +157,9 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                     </div>
                 </Section>
 
-                <Section title="Regional defaults" description="Used for new records and all display formatting.">
+                <Section title="Regional defaults" description="Used for new records and all display formatting." grid>
                     <FormField label="Currency" required error={err('general.currency')}>
-                        <select className={selectClass} {...gen('currency')}>
-                            {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('currency')} options={currencies} />
                     </FormField>
                     <FormField label="Currency symbol" required error={err('general.currency_symbol')}>
                         <Input {...gen('currency_symbol')} maxLength={8} />
@@ -170,28 +168,21 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                         <Input type="number" min={0} max={4} {...gen('currency_decimals')} />
                     </FormField>
                     <FormField label="Language" required error={err('general.language')}>
-                        <select className={selectClass} {...gen('language')}>
-                            {languages.map((l) => <option key={l} value={l}>{LANGUAGE_LABELS[l] ?? l}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('language')}
+                            options={languages.map((l) => ({ value: l, label: LANGUAGE_LABELS[l] ?? l }))} />
                     </FormField>
                     <FormField label="Time zone" required error={err('general.timezone')} className="sm:col-span-2">
-                        <select className={selectClass} {...gen('timezone')}>
-                            {timezones.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('timezone')} options={timezones} />
                     </FormField>
                     <FormField label="Date format" required error={err('general.date_format')}>
-                        <select className={selectClass} {...gen('date_format')}>
-                            {dateFormats.map((f) => <option key={f} value={f}>{f}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('date_format')} options={dateFormats} />
                     </FormField>
                     <FormField label="Date & time format" required error={err('general.datetime_format')}>
-                        <select className={selectClass} {...gen('datetime_format')}>
-                            {datetimeFormats.map((f) => <option key={f} value={f}>{f}</option>)}
-                        </select>
+                        <SearchableSelect {...sel('datetime_format')} options={datetimeFormats} />
                     </FormField>
                 </Section>
 
-                <Section title="Financial" description="Used by billing and reports.">
+                <Section title="Financial" description="Used by billing and reports." grid>
                     <FormField label="Financial year start" required error={err('finance.year_start')}>
                         <Input type="date" value={form.data.finance.year_start}
                             onChange={(e) => form.setData('finance.year_start', e.target.value)}
@@ -204,9 +195,8 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                         <Button type="submit" disabled={form.processing}>
                             <Save className="h-4 w-4" /> Save settings
                         </Button>
-                        {form.recentlySuccessful && (
-                            <span className="text-sm text-emerald-600">Saved.</span>
-                        )}
+
+
                     </div>
                 )}
             </form>

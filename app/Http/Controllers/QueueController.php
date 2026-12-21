@@ -26,20 +26,21 @@ class QueueController extends Controller
         AuditLogger::record('view', null, module: 'visits', pageKey: 'B3.2',
             reason: 'Queue desk viewed');
 
-        $point = $request->query('point', 'triage');
+        $point = $request->query('point', 'reception');
         if (! array_key_exists($point, VisitService::SERVICE_FLOW)) {
-            $point = 'triage';
+            $point = 'reception';
         }
 
         $tokens = QueueToken::query()
             ->whereDate('queue_date', now()->toDateString())
             ->where('service_point', $point)
             ->with([
-                'visit:id,visit_number,patient_id,doctor_profile_id,visit_type,status,arrived_at',
+                'visit:id,visit_number,patient_id,doctor_profile_id,visit_type,status,arrived_at,priority',
                 'visit.patient:id,mrn,first_name,middle_name,last_name',
                 'visit.doctorProfile:id,name',
             ])
-            ->orderBy('token_number')
+            // B4.2 — clinical order: emergencies surface first.
+            ->orderByVisitPriority()
             ->get();
 
         $row = fn (QueueToken $t) => [
@@ -52,6 +53,7 @@ class QueueController extends Controller
             'visit_number' => $t->visit?->visit_number,
             'visit_type' => $t->visit?->visit_type,
             'visit_status' => $t->visit?->status,
+            'priority' => $t->visit?->priority,
             'patient' => $t->visit?->patient ? [
                 'id' => $t->visit->patient->id,
                 'name' => $t->visit->patient->fullName(),
@@ -104,11 +106,14 @@ class QueueController extends Controller
             'call', fn ($t) => "Called {$t->label()}.");
     }
 
-    /** The called patient reached the point — begin service. */
+    /** The desk only announces — service happens on the point's own
+     *  lane (triage lane, doctor worklist). Start stays refused here
+     *  even for a token that would otherwise accept it. */
     public function start(Request $request, int $token, VisitService $service): RedirectResponse
     {
-        return $this->act($request, $service, QueueToken::query()->findOrFail($token),
-            'start', fn ($t) => "{$t->label()} in service.");
+        return back()->withErrors([
+            'token' => 'The queue desk only calls — service happens on the point\'s lane.',
+        ]);
     }
 
     /** Called but nobody answered. */
@@ -125,13 +130,12 @@ class QueueController extends Controller
             'recall', fn ($t) => "Recalled {$t->label()}.");
     }
 
-    /** Service ends at this point — the visit moves on per the flow
-     *  map (triage done → joins the doctor's queue; consultation done
-     *  → visit completed). */
+    /** The desk only announces — completion belongs to the lane. */
     public function done(Request $request, int $token, VisitService $service): RedirectResponse
     {
-        return $this->act($request, $service, QueueToken::query()->findOrFail($token),
-            'complete', fn ($t) => "{$t->label()} done.");
+        return back()->withErrors([
+            'token' => 'The queue desk only calls — completion happens on the point\'s lane.',
+        ]);
     }
 
     /** Shared op wrapper: scoped fetch happened at the call site

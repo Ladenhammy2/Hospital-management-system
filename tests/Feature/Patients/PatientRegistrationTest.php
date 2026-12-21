@@ -199,7 +199,7 @@ class PatientRegistrationTest extends TestCase
 
         $this->actingAs($user)->post('/patients', $this->payload($user))
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('patients.create'));
+            ->assertRedirect(route('patients.index'));
 
         $patient = Patient::withoutGlobalScopes()->where('phone', '+211912345678')->firstOrFail();
 

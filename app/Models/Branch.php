@@ -26,4 +26,10 @@ class Branch extends Model
     {
         return $this->hasMany(User::class);
     }
+
+    protected static function booted(): void
+    {
+        // A1.1 — administrators hold facility access by default.
+        static::created(fn (Branch $m) => \App\Support\AdminAccess::attachAdmins($m));
+    }
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { ArrowLeftRight, GitMerge, Search } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { Input } from '@/src/components/ui/inputs';
@@ -143,8 +144,8 @@ export default function Merge({ keep = null, drop = null }) {
                 { label: 'Merge' },
             ]}
         >
-            <div className="max-w-4xl space-y-6">
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
+            <div className="space-y-6">
+                <Section>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
                             <p className="mb-2 text-sm font-semibold text-emerald-700">Surviving record</p>
@@ -157,18 +158,16 @@ export default function Merge({ keep = null, drop = null }) {
                                 onSelect={(r) => select('drop', r)} />
                         </div>
                     </div>
-                </section>
+                </Section>
 
                 {keep && drop && (
-                    <section className="rounded-lg border bg-white p-6 shadow-sm">
-                        <div className="mb-4 flex items-center justify-between">
-                            <h2 className="text-sm font-semibold">Side-by-side</h2>
-                            <Button variant="outline" size="sm" onClick={() => {
-                                router.get(url('patients/merge'), { keep: drop.id, drop: keep.id }, { preserveScroll: true });
-                            }}>
-                                <ArrowLeftRight className="h-4 w-4" /> Swap survivor
-                            </Button>
-                        </div>
+                    <Section title="Side-by-side" actions={
+                        <Button variant="outline" size="sm" onClick={() => {
+                            router.get(url('patients/merge'), { keep: drop.id, drop: keep.id }, { preserveScroll: true });
+                        }}>
+                            <ArrowLeftRight className="h-4 w-4" /> Swap survivor
+                        </Button>
+                    }>
                         <table className="w-full">
                             <thead>
                                 <tr className="border-b text-left text-xs">
@@ -206,7 +205,7 @@ export default function Merge({ keep = null, drop = null }) {
                             </Button>
                             <Badge variant="outline">Audited on both records</Badge>
                         </div>
-                    </section>
+                    </Section>
                 )}
             </div>
         </AppLayout>

@@ -2,8 +2,9 @@ import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
-import { Transition } from '@headlessui/react';
+import { useEffect } from 'react';
 import { Link, useForm, usePage } from '@inertiajs/react';
+import { useNotifications } from '@/src/hooks/use-notifications';
 
 export default function UpdateProfileInformation({
     mustVerifyEmail,
@@ -17,6 +18,9 @@ export default function UpdateProfileInformation({
             name: user.name,
             email: user.email,
         });
+    const notifications = useNotifications();
+
+    useEffect(() => { recentlySuccessful && notifications.success('Profile saved.'); }, [recentlySuccessful]);
 
     const submit = (e) => {
         e.preventDefault();
@@ -95,17 +99,8 @@ export default function UpdateProfileInformation({
                 <div className="flex items-center gap-4">
                     <PrimaryButton disabled={processing}>Save</PrimaryButton>
 
-                    <Transition
-                        show={recentlySuccessful}
-                        enter="transition ease-in-out"
-                        enterFrom="opacity-0"
-                        leave="transition ease-in-out"
-                        leaveTo="opacity-0"
-                    >
-                        <p className="text-sm text-gray-600">
-                            Saved.
-                        </p>
-                    </Transition>
+
+
                 </div>
             </form>
         </section>

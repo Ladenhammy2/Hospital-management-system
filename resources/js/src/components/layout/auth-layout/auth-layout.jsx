@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import {
     Activity,
     Ambulance,
@@ -35,6 +36,7 @@ const RING_ICONS = [
  * (login, forgot/reset password, verify) renders through this.
  */
 export default function AuthLayout({ title, subtitle = 'LOGIN', children }) {
+    useNotifications(); // flash + validation errors surface as toasts here too
     return (
         <div className="relative flex min-h-screen overflow-hidden font-sans">
             <Head title={title} />

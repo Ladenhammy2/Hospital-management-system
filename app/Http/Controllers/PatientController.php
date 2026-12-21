@@ -91,7 +91,7 @@ class PatientController extends Controller
 
         $patient = $service->register($data, $request->file('photo'));
 
-        return redirect()->route('patients.create')
+        return redirect()->route('patients.index')
             ->with('success', "Patient {$patient->fullName()} registered — MRN {$patient->mrn}.");
     }
 
@@ -247,7 +247,7 @@ class PatientController extends Controller
 
         $service->update($patient, $data, $request->file('photo'));
 
-        return redirect()->route('patients.show', $patient)
+        return redirect()->route('patients.index')
             ->with('success', "Patient {$patient->fullName()} updated.");
     }
 

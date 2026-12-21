@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Encounter;
+use App\Models\ProcedureOrder;
+use App\Models\ProcedureOrderItem;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/** B5.9 — the procedure requisition's write paths, audited under
+ *  B5.9. Same contract as the lab/imaging requisitions:
+ *    create      — order + procedure lines in one atomic write; each
+ *                  line starts `ordered`, the procedure room's pipeline
+ *                  (scheduled → in_progress → done) owns the rest.
+ *                  `site` names the anatomical spot; `anesthesia` is
+ *                  the class the doctor requests.
+ *    cancelItem  — a line withdraws only while `ordered`; once
+ *                  scheduled it belongs to the procedure room.
+ *    cancelOrder — the whole requisition while every line is pending.
+ *  A requisition goes straight to `ordered` — no draft/sign step; the
+ *  ordering clinician is stamped for C-9. */
+class ProcedureOrderService
+{
+    /** Atomic: one requisition + its procedure lines. The same
+     *  procedure at the same site can't repeat on one requisition. */
+    public function create(Encounter $encounter, User $actor, array $data, string $pageKey = 'B5.9'): ProcedureOrder
+    {
+        if (! $encounter->isOpen()) {
+            throw ValidationException::withMessages([
+                'procedures' => 'The encounter is closed — orders are final.',
+            ]);
+        }
+
+        $lines = collect($data['procedures'] ?? []);
+        $keys = $lines->map(fn ($p) => ($p['procedure_id'] ?? '').':'.mb_strtolower(trim((string) ($p['site'] ?? ''))));
+        if ($keys->filter(fn ($k) => $k !== ':')->isEmpty()) {
+            throw ValidationException::withMessages(['procedures' => 'Pick at least one procedure.']);
+        }
+        if ($keys->count() !== $keys->unique()->count()) {
+            throw ValidationException::withMessages(
+                ['procedures' => 'The same procedure at the same site can appear only once per order.']
+            );
+        }
+
+        foreach ($lines as $p) {
+            if (! empty($p['diagnosis_id'])
+                && ! $encounter->diagnoses()->where('id', $p['diagnosis_id'])->exists()) {
+                throw ValidationException::withMessages([
+                    'procedures' => "A linked diagnosis doesn't belong to this encounter.",
+                ]);
+            }
+        }
+
+        return DB::transaction(function () use ($encounter, $actor, $data, $lines, $pageKey) {
+            $order = ProcedureOrder::create([
+                'encounter_id' => $encounter->id,
+                'ordered_by' => $actor->id,
+                'ordered_at' => now(),
+                'priority' => $data['priority'],
+                'requested_for' => $data['requested_for'] ?? null,
+                'clinical_note' => isset($data['clinical_note']) ? (trim($data['clinical_note']) ?: null) : null,
+            ]);
+
+            $names = [];
+            foreach ($lines as $p) {
+                $item = $order->items()->create([
+                    'procedure_id' => $p['procedure_id'],
+                    'site' => isset($p['site']) ? (trim($p['site']) ?: null) : null,
+                    'anesthesia' => $p['anesthesia'] ?? null,
+                    'diagnosis_id' => $p['diagnosis_id'] ?? null,
+                ]);
+                $names[] = ($item->procedure?->name ?? "#{$item->procedure_id}")
+                    .($item->site ? " ({$item->site})" : '');
+            }
+
+            AuditLogger::record('create', $order,
+                new: [
+                    'priority' => $order->priority,
+                    'requested_for' => $order->requested_for?->toDateString(),
+                    'procedures' => $names,
+                    'clinical_note' => $order->clinical_note,
+                ],
+                module: 'consultations', pageKey: $pageKey,
+                reason: "Procedure order #{$order->id}: ".implode(', ', $names));
+
+            return $order;
+        });
+    }
+
+    /** Withdraw one line — only while the room hasn't scheduled it. */
+    public function cancelItem(ProcedureOrderItem $item, User $actor, ?string $reason, string $pageKey = 'B5.9'): ProcedureOrderItem
+    {
+        if (! $item->isOrdered()) {
+            throw ValidationException::withMessages([
+                'item' => "This procedure is already {$item->status} — only the procedure room can change it now.",
+            ]);
+        }
+        if (! $item->order?->encounter?->isOpen()) {
+            throw ValidationException::withMessages(['item' => 'The encounter is closed.']);
+        }
+
+        return DB::transaction(function () use ($item, $actor, $reason, $pageKey) {
+            $item->update([
+                'status' => 'cancelled',
+                'cancelled_by' => $actor->id,
+                'cancelled_at' => now(),
+                'cancelled_reason' => $reason ? trim($reason) : null,
+            ]);
+
+            AuditLogger::record('update', $item,
+                old: ['status' => 'ordered'],
+                new: ['status' => 'cancelled', 'reason' => $item->cancelled_reason],
+                module: 'consultations', pageKey: $pageKey,
+                reason: "{$item->procedure?->name} removed from procedure order #{$item->procedure_order_id}");
+
+            return $item;
+        });
+    }
+
+    /** Withdraw the whole requisition — refused the moment any line is
+     *  past `ordered` (a slot means the room owns it now). */
+    public function cancelOrder(ProcedureOrder $order, User $actor, ?string $reason, string $pageKey = 'B5.9'): ProcedureOrder
+    {
+        if (! $order->isOrdered()) {
+            throw ValidationException::withMessages([
+                'order' => "This order is {$order->status} already.",
+            ]);
+        }
+        if (! $order->allItemsPending()) {
+            throw ValidationException::withMessages([
+                'order' => 'The procedure room has started on this order — call them to stop it.',
+            ]);
+        }
+        if (! $order->encounter?->isOpen()) {
+            throw ValidationException::withMessages(['order' => 'The encounter is closed.']);
+        }
+
+        return DB::transaction(function () use ($order, $actor, $reason, $pageKey) {
+            foreach ($order->items()->where('status', 'ordered')->get() as $item) {
+                $item->update([
+                    'status' => 'cancelled',
+                    'cancelled_by' => $actor->id,
+                    'cancelled_at' => now(),
+                    'cancelled_reason' => $reason ? trim($reason) : null,
+                ]);
+            }
+
+            $order->update([
+                'status' => 'cancelled',
+                'cancelled_by' => $actor->id,
+                'cancelled_at' => now(),
+                'cancelled_reason' => $reason ? trim($reason) : null,
+            ]);
+
+            AuditLogger::record('update', $order,
+                old: ['status' => 'ordered'],
+                new: ['status' => 'cancelled', 'reason' => $order->cancelled_reason],
+                module: 'consultations', pageKey: $pageKey,
+                reason: "Procedure order #{$order->id} cancelled");
+
+            return $order;
+        });
+    }
+}

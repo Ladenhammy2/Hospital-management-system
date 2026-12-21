@@ -1,12 +1,13 @@
 import { useForm } from '@inertiajs/react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
 import { Input, Textarea } from '@/src/components/ui/inputs';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const SCOPE_HINTS = {
     own: 'Only records the user created or owns.',
@@ -42,12 +43,8 @@ export default function Form({ role, scopes }) {
             description="Roles group page permissions and set how much data a user can reach."
             breadcrumbs={[{ label: 'Roles', href: route('roles.index') }]}
         >
-            <form onSubmit={submit} className="max-w-2xl space-y-6">
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <div className="mb-4 flex items-center gap-2">
-                        <h2 className="text-sm font-semibold">Role details</h2>
-                        {role?.is_system && <Badge variant="secondary">system-predefined</Badge>}
-                    </div>
+            <form onSubmit={submit} className="space-y-6">
+                <Section title={<>Role details {role?.is_system && <Badge variant="secondary">system-predefined</Badge>}</>}>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FormField label="Name" required error={form.errors.name}>
                             <Input
@@ -58,15 +55,11 @@ export default function Form({ role, scopes }) {
                         <FormField label="Data scope" required error={form.errors.data_scope}
                             hint={SCOPE_HINTS[form.data.data_scope]}
                         >
-                            <select
-                                className={selectClass}
+                            <SearchableSelect
                                 value={form.data.data_scope}
-                                onChange={(e) => form.setData('data_scope', e.target.value)}
-                            >
-                                {scopes.map((s) => (
-                                    <option key={s} value={s}>{s}</option>
-                                ))}
-                            </select>
+                                onChange={(v) => form.setData('data_scope', v)}
+                                options={scopes}
+                            />
                         </FormField>
                         <FormField
                             label="Landing page"
@@ -105,7 +98,7 @@ export default function Form({ role, scopes }) {
                             Active
                         </label>
                     </div>
-                </section>
+                </Section>
 
                 <div className="flex items-center gap-3">
                     <Button type="submit" disabled={form.processing}>

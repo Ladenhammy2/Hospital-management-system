@@ -118,9 +118,10 @@ class TitleMasterTest extends TestCase
             ->post('/masters/titles', $this->payload(['code' => 'taken']))
             ->assertSessionHasErrors('code');
 
+        // Blank code is valid — it mints from the MC-* sequence (D-10).
         $this->actingAs($user)
             ->post('/masters/titles', $this->payload(['code' => '', 'name' => '']))
-            ->assertSessionHasErrors(['code', 'name']);
+            ->assertSessionHasErrors(['name']);
 
         $this->actingAs($user)
             ->post('/masters/titles', $this->payload())
@@ -236,7 +237,7 @@ class TitleMasterTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, 'A4.2', ['view', 'create']);
 
-        $csv = "code,name\nz1,Good\n,No code\n";
+        $csv = "code,name\nz1,Good\nz2,\n";
 
         $this->actingAs($user)->post('/masters/titles-import', [
             'file' => UploadedFile::fake()->createWithContent('t.csv', $csv),

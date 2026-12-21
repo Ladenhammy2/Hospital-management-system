@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 #[Fillable([
     'code', 'name', 'description', 'store_type', 'parent_id',
     'department_id', 'location', 'phone_extension', 'display_order', 'active',
+    'allow_negative',
 ])]
 class Store extends Model
 {
@@ -45,15 +46,63 @@ class Store extends Model
         return $this->belongsToMany(Branch::class, 'store_branch')->withTimestamps();
     }
 
+    /** I-9 — users explicitly assigned to act on this store. */
+    public function assignedUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'store_user')->withTimestamps();
+    }
+
     protected static function booted(): void
     {
         static::creating(fn (Store $m) => $m->created_by ??= Auth::id());
         static::updating(fn (Store $m) => $m->updated_by = Auth::id());
+        // Administrators are always store members — the strict I-9 write
+        // checks still run, but admin rows are never missing.
+        static::created(fn (Store $m) => \App\Support\AdminAccess::attachAdmins($m));
     }
 
     protected function casts(): array
     {
-        return ['active' => 'boolean'];
+        return ['active' => 'boolean', 'allow_negative' => 'boolean'];
+    }
+
+    /** The branch's pharmacy store — one pharmacy-type store per branch
+     *  by convention; the first active match wins. Used for "is a store
+     *  configured at all?" checks — acting on it additionally needs
+     *  I-9 assignment (see pharmacyForUser). */
+    public static function pharmacyForBranch(?int $branchId): ?self
+    {
+        return static::forBranch($branchId)
+            ->where('store_type', 'pharmacy')
+            ->where('active', true)
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /** I-9 (strict) — the pharmacy store THIS user may act on in their
+     *  branch: assigned ∩ branch ∩ pharmacy ∩ active. NULL means the
+     *  user holds no assignment — writes are denied, not defaulted. */
+    public static function pharmacyForUser(User $user): ?self
+    {
+        return static::forBranch($user->branch_id)
+            ->where('store_type', 'pharmacy')
+            ->where('active', true)
+            ->whereHas('assignedUsers', fn (Builder $q) => $q->where('users.id', $user->id))
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /** I-9 membership check used by the stock service on every write. */
+    public function hasAssignedUser(User $user): bool
+    {
+        return $this->assignedUsers()->where('users.id', $user->id)->exists();
+    }
+
+    public function batches(): HasMany
+    {
+        return $this->hasMany(PharmacyBatch::class);
     }
 
     /** Dropdown feeds: unrestricted rows + rows granted to the facility. */
@@ -67,10 +116,10 @@ class Store extends Model
         );
     }
 
-    /** In-use = sub-stores attached (stock balances hook in with A8.x). */
+    /** In-use = sub-stores attached or stock batches recorded. */
     public function usageCount(): int
     {
-        return $this->children()->count();
+        return $this->children()->count() + $this->batches()->count();
     }
 
     public function isInUse(): bool

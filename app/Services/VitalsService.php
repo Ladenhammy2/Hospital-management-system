@@ -24,18 +24,23 @@ class VitalsService
      */
     public function record(Visit $visit, User $actor, array $submitted, ?string $note = null): VitalReading
     {
-        // Vitals are a triage act — the patient must be with the nurse.
-        if ($visit->status !== 'in_triage') {
+        // Vitals are a live-visit act — triage captures the baseline;
+        // the doctor may re-measure mid-consultation.
+        if (! in_array($visit->status, ['in_triage', 'in_consultation'], true)) {
             throw ValidationException::withMessages([
-                'visit' => "Vitals are recorded while the patient is in triage (visit is {$visit->status}).",
+                'visit' => "Vitals are recorded while the patient is in triage or consultation (visit is {$visit->status}).",
             ]);
         }
 
-        $types = VitalSignType::query()->where('active', true)->get()->keyBy('id');
+        // Only types granted to this facility resolve — a filled row
+        // against a restricted foreign-facility type is an error, not
+        // a silently dropped reading (S-7).
+        $types = VitalSignType::query()->where('active', true)
+            ->forBranch($visit->branch_id)->get()->keyBy('id');
 
         $rows = collect($submitted)
             ->map(fn ($v) => ['row' => $v, 'type' => $types->get((int) ($v['type_id'] ?? 0))])
-            ->filter(fn ($e) => $e['type'] && $this->filled($e['row']))
+            ->filter(fn ($e) => $this->filled($e['row']))
             ->values();
 
         if ($rows->isEmpty()) {
@@ -48,6 +53,11 @@ class VitalsService
         // silently dropped half.
         foreach ($rows as $e) {
             $t = $e['type'];
+            if (! $t) {
+                throw ValidationException::withMessages([
+                    'readings' => 'A submitted vital type is not offered at this facility.',
+                ]);
+            }
             $r = $e['row'];
             $missing = match ($t->value_kind) {
                 'bp' => ! is_numeric($r['value'] ?? null) || ! is_numeric($r['value_2'] ?? null)

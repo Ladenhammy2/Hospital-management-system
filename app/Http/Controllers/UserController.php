@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\Department;
 use App\Models\PasswordHistory;
 use App\Models\Role;
+use App\Models\Store;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\TenantContext;
@@ -89,12 +90,21 @@ class UserController extends Controller
         $user->roles()->sync($data['role_ids'] ?? []);
         $user->facilities()->sync($data['facility_ids'] ?? [$data['branch_id']]);
         $user->departmentAccess()->sync($data['department_ids'] ?? []);
+        $user->assignedStores()->sync($data['store_ids'] ?? []); // I-9
+        $user->assignedModalities()->sync($data['imaging_modality_ids'] ?? []); // S-9 radiology
+
+        // Administrators hold every assignable target by default.
+        \App\Support\AdminAccess::grantAll($user);
 
         PasswordHistory::create(['user_id' => $user->id, 'password' => $user->password]);
 
         AuditLogger::record('create', $user, new: $user->only([
             'name', 'username', 'email', 'status', 'primary_role_id', 'branch_id',
-        ]), module: 'security', pageKey: 'A1.1');
+        ]) + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
+            'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
+            'store_ids' => $user->assignedStores()->pluck('stores.id')->all(),
+            'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()],
+            module: 'security', pageKey: 'A1.1');
 
         return redirect()->route('users.index')->with('success', "User {$user->name} created.");
     }
@@ -104,7 +114,7 @@ class UserController extends Controller
         $user = $this->findUser($id);
         $this->guardAdminTarget($user);
 
-        $user->load(['roles:id', 'facilities:id', 'departmentAccess:id']);
+        $user->load(['roles:id', 'facilities:id', 'departmentAccess:id', 'assignedStores:id', 'assignedModalities:id']);
 
         return Inertia::render('Users/Form', array_merge($this->formProps(), [
             'user' => [
@@ -118,6 +128,8 @@ class UserController extends Controller
                 'branch_id' => $user->branch_id,
                 'facility_ids' => $user->facilities->pluck('id')->all(),
                 'department_ids' => $user->departmentAccess->pluck('id')->all(),
+                'store_ids' => $user->assignedStores->pluck('id')->all(),
+                'imaging_modality_ids' => $user->assignedModalities->pluck('id')->all(),
                 'status' => $user->status,
                 'valid_from' => $user->valid_from?->toDateString(),
                 'valid_to' => $user->valid_to?->toDateString(),
@@ -136,7 +148,11 @@ class UserController extends Controller
             return back()->withErrors(['status' => 'You cannot suspend your own account.']);
         }
 
-        $old = $user->only(['name', 'username', 'email', 'phone', 'status', 'primary_role_id', 'branch_id']);
+        $old = $user->only(['name', 'username', 'email', 'phone', 'status', 'primary_role_id', 'branch_id'])
+            + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
+                'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
+                'store_ids' => $user->assignedStores()->pluck('stores.id')->all(), // I-9 / Z-6
+                'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()];
 
         $user->fill([
             'name' => $data['name'],
@@ -170,8 +186,21 @@ class UserController extends Controller
         $user->roles()->sync($data['role_ids'] ?? []);
         $user->facilities()->sync($data['facility_ids'] ?? [$data['branch_id']]);
         $user->departmentAccess()->sync($data['department_ids'] ?? []);
+        $user->assignedStores()->sync($data['store_ids'] ?? []); // I-9
+        $user->assignedModalities()->sync($data['imaging_modality_ids'] ?? []); // S-9 radiology
 
-        AuditLogger::record('update', $user, old: $old, new: $user->only(array_keys($old)), module: 'security', pageKey: 'A1.1');
+        // Administrators hold every assignable target by default —
+        // re-grants keep admin membership complete even if the form
+        // unticked rows.
+        \App\Support\AdminAccess::grantAll($user);
+
+        AuditLogger::record('update', $user, old: $old,
+            new: $user->only(array_keys(array_diff_key($old, ['facility_ids' => 1, 'department_ids' => 1, 'store_ids' => 1, 'imaging_modality_ids' => 1])))
+                + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
+                    'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
+                    'store_ids' => $user->assignedStores()->pluck('stores.id')->all(),
+                    'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()],
+            module: 'security', pageKey: 'A1.1');
 
         return redirect()->route('users.index')->with('success', "User {$user->name} updated.");
     }
@@ -298,6 +327,14 @@ class UserController extends Controller
             // pivot narrows which ones a facility's staff can join.
             'departmentOptions' => Department::query()->forBranch(TenantContext::branchId())
                 ->where('active', true)->orderBy('name')->get(['id', 'name']),
+            // I-9 — store access assigns stock/dispense rights per store.
+            'storeOptions' => Store::query()->where('active', true)
+                ->orderBy('display_order')->orderBy('name')
+                ->get(['id', 'name', 'code', 'store_type'])
+                ->map(fn (Store $s) => ['id' => $s->id, 'name' => "{$s->name} ({$s->typeLabel()})"]),
+            // S-9 radiology — modality access scopes the desk verbs.
+            'modalityOptions' => \App\Models\ImagingModality::query()->where('active', true)
+                ->orderBy('display_order')->orderBy('name')->get(['id', 'name']),
         ];
     }
 }

@@ -112,7 +112,7 @@ class SecuritySeeder extends Seeder
             'security.password_require_lowercase' => '1',
             'security.password_require_number' => '1',
             'security.password_require_symbol' => '1',
-            'security.password_check_breached' => '1',
+            'security.password_check_breached' => '0',
             'security.password_expiry_days' => '0',
             'security.password_history' => '5',
             'security.max_failed_attempts' => '5',
@@ -145,6 +145,10 @@ class SecuritySeeder extends Seeder
             if ($adminUser->branch_id) {
                 $adminUser->facilities()->syncWithoutDetaching([$adminUser->branch_id]);
             }
+
+            // Administrators hold every assignable target by default
+            // (stores/departments/facilities/modalities — AdminAccess).
+            \App\Support\AdminAccess::grantAll($adminUser);
 
             PasswordHistory::firstOrCreate(
                 ['user_id' => $adminUser->id, 'password' => $adminUser->password]

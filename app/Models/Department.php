@@ -78,6 +78,8 @@ class Department extends Model
     {
         static::creating(fn (Department $m) => $m->created_by ??= Auth::id());
         static::updating(fn (Department $m) => $m->updated_by = Auth::id());
+        // A1.1 — administrators hold department access by default.
+        static::created(fn (Department $m) => \App\Support\AdminAccess::attachAdmins($m));
     }
 
     protected function casts(): array

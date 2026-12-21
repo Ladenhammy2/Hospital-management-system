@@ -1,12 +1,13 @@
 import { useForm } from '@inertiajs/react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 function CheckboxGrid({ options, values, onToggle, disabledIds = [] }) {
     return (
@@ -34,7 +35,7 @@ function CheckboxGrid({ options, values, onToggle, disabledIds = [] }) {
 }
 
 /** A1.1 — create/edit a login account (shared form, `user` null = create). */
-export default function Form({ user, roleOptions, branchOptions, departmentOptions }) {
+export default function Form({ user, roleOptions, branchOptions, departmentOptions, storeOptions = [], modalityOptions = [] }) {
     const editing = Boolean(user);
     const form = useForm({
         name: user?.name ?? '',
@@ -48,6 +49,8 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
         branch_id: user?.branch_id ?? '',
         facility_ids: user?.facility_ids ?? [],
         department_ids: user?.department_ids ?? [],
+        store_ids: user?.store_ids ?? [],
+        imaging_modality_ids: user?.imaging_modality_ids ?? [],
         status: user?.status ?? 'active',
         valid_from: user?.valid_from ?? '',
         valid_to: user?.valid_to ?? '',
@@ -82,9 +85,8 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
             }
             breadcrumbs={[{ label: 'Users', href: route('users.index') }]}
         >
-            <form onSubmit={submit} className="max-w-3xl space-y-6">
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Account</h2>
+            <form onSubmit={submit} className="space-y-6">
+                <Section title="Account">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FormField label="Full name" required error={form.errors.name}>
                             <Input
@@ -112,10 +114,9 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                             />
                         </FormField>
                     </div>
-                </section>
+                </Section>
 
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Security</h2>
+                <Section title="Security">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FormField
                             label={editing ? 'New password' : 'Temporary password'}
@@ -139,14 +140,11 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                             />
                         </FormField>
                         <FormField label="Status" required error={form.errors.status}>
-                            <select
-                                className={selectClass}
+                            <SearchableSelect
                                 value={form.data.status}
-                                onChange={(e) => form.setData('status', e.target.value)}
-                            >
-                                <option value="active">Active</option>
-                                <option value="suspended">Suspended</option>
-                            </select>
+                                onChange={(v) => form.setData('status', v)}
+                                options={[['active', 'Active'], ['suspended', 'Suspended']]}
+                            />
                         </FormField>
                         <div className="grid grid-cols-2 gap-4">
                             <FormField label="Valid from" error={form.errors.valid_from}>
@@ -165,39 +163,28 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                             </FormField>
                         </div>
                     </div>
-                </section>
+                </Section>
 
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Access</h2>
+                <Section title="Access">
                     <div className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <FormField label="Primary role" required error={form.errors.primary_role_id}
                                 hint={selectedRole?.requires_mfa ? 'This role requires two-factor authentication.' : undefined}
                             >
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={form.data.primary_role_id}
-                                    onChange={(e) => form.setData('primary_role_id', e.target.value)}
-                                >
-                                    <option value="">Select role…</option>
-                                    {roleOptions.map((r) => (
-                                        <option key={r.id} value={r.id}>
-                                            {r.name} ({r.data_scope})
-                                        </option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => form.setData('primary_role_id', v)}
+                                    options={roleOptions.map((r) => ({ value: r.id, label: `${r.name} (${r.data_scope})` }))}
+                                    placeholder="Select role…"
+                                />
                             </FormField>
                             <FormField label="Home branch" required error={form.errors.branch_id}>
-                                <select
-                                    className={selectClass}
+                                <SearchableSelect
                                     value={form.data.branch_id}
-                                    onChange={(e) => form.setData('branch_id', e.target.value)}
-                                >
-                                    <option value="">Select branch…</option>
-                                    {branchOptions.map((b) => (
-                                        <option key={b.id} value={b.id}>{b.name}</option>
-                                    ))}
-                                </select>
+                                    onChange={(v) => form.setData('branch_id', v)}
+                                    options={branchOptions}
+                                    placeholder="Select branch…"
+                                />
                             </FormField>
                         </div>
                         <FormField label="Additional roles" error={form.errors.role_ids}>
@@ -229,8 +216,38 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                                 onToggle={(id) => toggle('department_ids', id)}
                             />
                         </FormField>
+                        <FormField
+                            label="Store access (I-9)"
+                            error={form.errors.store_ids}
+                            hint="Stock/dispense actions are allowed ONLY on assigned stores — an empty list means no stock access at all (strict)."
+                        >
+                            {storeOptions.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">No stores configured — create them under Masters → Stores / Locations.</p>
+                            ) : (
+                                <CheckboxGrid
+                                    options={storeOptions}
+                                    values={form.data.store_ids}
+                                    onToggle={(id) => toggle('store_ids', id)}
+                                />
+                            )}
+                        </FormField>
+                        <FormField
+                            label="Modality access (S-9)"
+                            error={form.errors.imaging_modality_ids}
+                            hint="Radiology desk actions (book/drop/perform) are allowed ONLY on assigned modalities once scoping is configured — record-wide roles are exempt."
+                        >
+                            {modalityOptions.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">No modalities configured — create them under Masters → Imaging Modalities.</p>
+                            ) : (
+                                <CheckboxGrid
+                                    options={modalityOptions}
+                                    values={form.data.imaging_modality_ids}
+                                    onToggle={(id) => toggle('imaging_modality_ids', id)}
+                                />
+                            )}
+                        </FormField>
                     </div>
-                </section>
+                </Section>
 
                 <div className="flex items-center gap-3">
                     <Button type="submit" disabled={form.processing}>

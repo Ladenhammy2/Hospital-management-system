@@ -14,10 +14,12 @@ use App\Services\VisitService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** B3.2 — the queue desk: call / start / no-answer / recall / done
- *  over today's tokens, the visit-side effects through the flow map
- *  (start → serving state, done → next state + next queue's token),
- *  status guards, today's-queue-only guard, and scope negatives. */
+/** B3.2 — the queue desk: an announce-only calling desk at the
+ *  reception point. call / no-answer / recall operate today's
+ *  reception tokens; the desk call IS the hand-off (mints the
+ *  visit's triage token); start / done are refused — service
+ *  happens on the point's own lane. Also covers status guards,
+ *  today's-queue-only guard, and scope negatives. */
 class QueueDeskTest extends TestCase
 {
     use RefreshDatabase;
@@ -82,7 +84,7 @@ class QueueDeskTest extends TestCase
     {
         $user = $this->makeUser();
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->get('/visits/queue')->assertForbidden();
         $this->actingAs($user)->post('/visits/queue/call-next', ['service_point' => 'triage'])->assertForbidden();
@@ -103,12 +105,16 @@ class QueueDeskTest extends TestCase
         $first = $this->checkedIn($user);
         $second = $this->checkedIn($user);
 
-        $this->actingAs($user)->post('/visits/queue/call-next', ['service_point' => 'triage'])
+        $this->actingAs($user)->post('/visits/queue/call-next', ['service_point' => 'reception'])
             ->assertRedirect();
 
-        $this->assertSame('called', $first->currentToken('triage')->fresh()->status);
-        $this->assertNotNull($first->currentToken('triage')->called_at);
-        $this->assertSame('waiting', $second->currentToken('triage')->fresh()->status);
+        $desk = $first->currentToken('reception')->fresh();
+        $this->assertSame('called', $desk->status);
+        $this->assertNotNull($desk->called_at);
+        // The desk call IS the hand-off — a triage token now waits on the lane.
+        $this->assertSame('waiting', $first->currentToken('triage')->status);
+        $this->assertSame('waiting', $second->currentToken('reception')->status);
+        $this->assertNull($second->currentToken('triage'));
         $this->assertSame('waiting_triage', $first->fresh()->status); // call is queue-only
         $this->assertDatabaseHas('audit_entries', ['page_key' => 'B3.2', 'record_type' => QueueToken::class]);
     }
@@ -127,7 +133,7 @@ class QueueDeskTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/call")->assertRedirect();
 
@@ -139,7 +145,7 @@ class QueueDeskTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
         app(VisitService::class)->call($token, $user);
 
         $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/call")
@@ -148,20 +154,18 @@ class QueueDeskTest extends TestCase
         $this->assertSame('called', $token->fresh()->status);
     }
 
-    public function test_start_moves_token_to_service_and_visit_to_triage(): void
+    public function test_desk_cannot_start_service(): void
     {
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user); // the handed-off triage token
 
-        $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/call");
-        $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/start")->assertRedirect();
+        $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/start")
+            ->assertSessionHasErrors(['token']);
 
-        $token->refresh();
-        $this->assertSame('in_service', $token->status);
-        $this->assertNotNull($token->started_at);
-        $this->assertSame('in_triage', $visit->fresh()->status);
+        $this->assertSame('waiting', $token->fresh()->status);
+        $this->assertSame('waiting_triage', $visit->fresh()->status);
     }
 
     public function test_start_requires_a_call_first(): void
@@ -169,7 +173,7 @@ class QueueDeskTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/start")
             ->assertSessionHasErrors(['token']);
@@ -183,7 +187,7 @@ class QueueDeskTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/call");
         $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/no-answer")->assertRedirect();
@@ -201,7 +205,7 @@ class QueueDeskTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         // waiting — can't be no-answer'd or recalled
         $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/no-answer")
@@ -210,30 +214,19 @@ class QueueDeskTest extends TestCase
             ->assertSessionHasErrors(['token']);
     }
 
-    public function test_done_sends_visit_to_doctor_queue_with_fresh_token(): void
+    public function test_desk_cannot_complete_service(): void
     {
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user); // the handed-off triage token
 
-        $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/call");
-        $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/start");
-        $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/done")->assertRedirect();
+        $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/done")
+            ->assertSessionHasErrors(['token']);
 
-        $token->refresh();
-        $this->assertSame('done', $token->status);
-        $this->assertNotNull($token->done_at);
-
-        $visit->refresh();
-        $this->assertSame('waiting_doctor', $visit->status);
-
-        // The consultation queue got its first token.
-        $next = $visit->currentToken('consultation');
-        $this->assertNotNull($next);
-        $this->assertSame('waiting', $next->status);
-        $this->assertSame(1, $next->token_number);
-        $this->assertSame('C-01', $next->label());
+        $this->assertSame('waiting', $token->fresh()->status);
+        $this->assertSame('waiting_triage', $visit->fresh()->status);
+        $this->assertNull($visit->currentToken('consultation'));
     }
 
     public function test_done_on_consultation_token_completes_visit_and_mirrors(): void
@@ -243,8 +236,9 @@ class QueueDeskTest extends TestCase
         $visit = $this->checkedIn($user);
         $service = app(VisitService::class);
 
-        // Walk triage through: call → start → done → consultation token.
-        $triage = $visit->currentToken('triage');
+        // Walk the lanes: desk call hands to triage; the triage lane
+        // serves it and hands to consultation, whose lane completes.
+        $triage = $this->callAtReception($visit, $user);
         $service->call($triage, $user);
         $service->start($triage, $user);
         $service->complete($triage, $user);
@@ -258,7 +252,8 @@ class QueueDeskTest extends TestCase
         $this->assertSame('done', $consult->fresh()->status);
         $this->assertSame('completed', $visit->fresh()->status);
         $this->assertNull($visit->fresh()->open_key);
-        $this->assertSame(2, QueueToken::count()); // no third token
+        // reception + triage + consultation — no fourth token.
+        $this->assertSame(3, QueueToken::count());
     }
 
     public function test_done_requires_in_service(): void
@@ -266,7 +261,7 @@ class QueueDeskTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
 
         $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/done")
             ->assertSessionHasErrors(['token']);
@@ -277,7 +272,7 @@ class QueueDeskTest extends TestCase
         $user = $this->makeUser();
         $this->grant($user, ['view', 'edit']);
         $visit = $this->checkedIn($user);
-        $token = $visit->currentToken('triage');
+        $token = $this->callAtReception($visit, $user);
         $token->forceFill(['queue_date' => now()->subDay()->toDateString()])->save();
 
         $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/call")
@@ -315,8 +310,15 @@ class QueueDeskTest extends TestCase
             'branch_id' => $otherBranch->id,
         ])->save();
 
-        foreach (['call', 'start', 'no-answer', 'recall', 'done'] as $action) {
+        // Announce actions still look the token up first — invisible.
+        foreach (['call', 'no-answer', 'recall'] as $action) {
             $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/{$action}")->assertNotFound();
+        }
+
+        // Service actions are refused at the desk before any lookup.
+        foreach (['start', 'done'] as $action) {
+            $this->actingAs($user)->post("/visits/queue/tokens/{$token->id}/{$action}")
+                ->assertSessionHasErrors(['token']);
         }
     }
 
@@ -331,7 +333,7 @@ class QueueDeskTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('Visits/QueueDesk')
                 ->has('waiting', 1)
-                ->where('servicePoint', 'triage')
+                ->where('servicePoint', 'reception')
                 ->where('stats.waiting', 1));
     }
 }

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,7 +25,8 @@ class QueueToken extends Model
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
 
     public const SERVICE_POINTS = [
-        'triage', 'consultation', 'lab', 'radiology', 'pharmacy', 'billing',
+        'reception', 'triage', 'consultation', 'lab', 'radiology',
+        'pharmacy', 'billing',
     ];
 
     public const STATUSES = [
@@ -33,8 +35,8 @@ class QueueToken extends Model
 
     /** Letter shown on the board + printed slips per service point. */
     public const PREFIXES = [
-        'triage' => 'T', 'consultation' => 'C', 'lab' => 'L',
-        'radiology' => 'R', 'pharmacy' => 'P', 'billing' => 'B',
+        'reception' => 'Q', 'triage' => 'T', 'consultation' => 'C',
+        'lab' => 'L', 'radiology' => 'R', 'pharmacy' => 'P', 'billing' => 'B',
     ];
 
     protected function casts(): array
@@ -67,5 +69,16 @@ class QueueToken extends Model
     public function isOpen(): bool
     {
         return in_array($this->status, ['waiting', 'called', 'in_service'], true);
+    }
+
+    /** B4.2 — clinical queue order: emergency → urgent → routine →
+     *  unassessed, then token order within a band. A correlated
+     *  subquery reads the visit's priority — no join, so callers
+     *  keep their unqualified where('status', …) filters. */
+    public function scopeOrderByVisitPriority(Builder $q): void
+    {
+        $q->orderByRaw(
+            '(SELECT '.Visit::PRIORITY_ORDER_SQL.' FROM visits WHERE visits.id = queue_tokens.visit_id) DESC'
+        )->orderBy('queue_tokens.token_number');
     }
 }

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import {
     ArrowDownLeft, ArrowUpRight, Ban, CheckCircle2, CirclePlus,
     Send, XCircle,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { Badge } from '@/src/components/ui/badges';
@@ -13,6 +14,7 @@ import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -20,8 +22,7 @@ import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const STATUS_VARIANTS = {
     draft: 'secondary', sent: 'info', accepted: 'default',
@@ -42,8 +43,7 @@ function Stat({ label, value, tone }) {
  *  us, and what came back. The letter itself is B5.10 — this is the
  *  tracking record with a D-9 status workflow. */
 export default function Referrals({ rows, stats, direction, referrerOptions, specialtyOptions, urgencies }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
     const [creating, setCreating] = useState(false);
     const [results, setResults] = useState([]);
@@ -219,11 +219,6 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
                 </Button>
             )}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
             <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <Stat label="Outgoing today" value={stats.out_today} />
@@ -246,13 +241,13 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
                 ))}
             </div>
 
-            <section className="rounded-lg border bg-white p-6 shadow-sm">
+            <Section>
                 <DataTable
                     columns={columns}
                     data={rows}
                     searchPlaceholder="Search number, patient, facility…"
                 />
-            </section>
+            </Section>
 
             {/* New referral */}
             <Dialog open={creating} onOpenChange={setCreating}>
@@ -282,12 +277,9 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
                         </FormField>
 
                         <FormField label="Urgency" required error={create.errors.urgency}>
-                            <select className={selectClass} value={create.data.urgency}
-                                onChange={(e) => create.setData('urgency', e.target.value)}>
-                                {urgencies.map((u) => (
-                                    <option key={u} value={u}>{u}</option>
-                                ))}
-                            </select>
+                            <SearchableSelect value={create.data.urgency}
+                                onChange={(v) => create.setData('urgency', v)}
+                                options={urgencies} />
                         </FormField>
 
                         <FormField label="Patient" required error={create.errors.patient_id}
@@ -314,40 +306,32 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
                             error={create.errors.visit_id}
                             hint={patient ? (openVisits.length ? 'Open visits for this patient.' : 'No open visits — link optional.') : 'Pick a patient first.'}
                         >
-                            <select className={selectClass} value={create.data.visit_id}
+                            <SearchableSelect value={create.data.visit_id}
                                 disabled={!patient || openVisits.length === 0}
-                                onChange={(e) => create.setData('visit_id', e.target.value)}>
-                                <option value="">— none</option>
-                                {openVisits.map((v) => (
-                                    <option key={v.id} value={v.id}>
-                                        {v.visit_number} ({v.status.replace('_', ' ')})
-                                    </option>
-                                ))}
-                            </select>
+                                placeholder="— none"
+                                onChange={(v) => create.setData('visit_id', v)}
+                                options={openVisits.map((v) => ({
+                                    value: v.id,
+                                    label: `${v.visit_number} (${v.status.replace('_', ' ')})`,
+                                }))} />
                         </FormField>
 
                         <FormField label="Specialty" error={create.errors.specialty_id}>
-                            <select className={selectClass} value={create.data.specialty_id}
-                                onChange={(e) => create.setData('specialty_id', e.target.value)}>
-                                <option value="">—</option>
-                                {specialtyOptions.map((s) => (
-                                    <option key={s.id} value={s.id}>{s.name}</option>
-                                ))}
-                            </select>
+                            <SearchableSelect value={create.data.specialty_id}
+                                onChange={(v) => create.setData('specialty_id', v)}
+                                options={specialtyOptions.map((s) => ({ value: s.id, label: s.name }))} />
                         </FormField>
 
                         <FormField label={facilityLabel} required={!create.data.facility_name}
                             error={create.errors.referrer_id}>
-                            <select className={selectClass} value={create.data.referrer_id}
+                            <SearchableSelect value={create.data.referrer_id}
                                 disabled={otherFacility}
-                                onChange={(e) => create.setData('referrer_id', e.target.value)}>
-                                <option value="">— pick from the master</option>
-                                {referrerOptions.map((r) => (
-                                    <option key={r.id} value={r.id}>
-                                        {r.name}{r.type === 'doctor' ? ' (doctor)' : ''}
-                                    </option>
-                                ))}
-                            </select>
+                                placeholder="— pick from the master"
+                                onChange={(v) => create.setData('referrer_id', v)}
+                                options={referrerOptions.map((r) => ({
+                                    value: r.id,
+                                    label: `${r.name}${r.type === 'doctor' ? ' (doctor)' : ''}`,
+                                }))} />
                         </FormField>
 
                         <FormField label="…or type a facility" error={create.errors.facility_name}

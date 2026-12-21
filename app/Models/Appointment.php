@@ -35,7 +35,7 @@ class Appointment extends Model
         'completed', 'cancelled', 'no_show',
     ];
 
-    public const SOURCES = ['reception', 'walk_in', 'phone', 'portal'];
+    public const SOURCES = ['reception', 'walk_in', 'phone', 'portal', 'consult'];
 
     /** D-9 — legal forward transitions. Rescheduling is not a status
      *  transition: it rewrites the slot and is allowed from

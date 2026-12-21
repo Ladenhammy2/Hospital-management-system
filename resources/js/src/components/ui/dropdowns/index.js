@@ -7,3 +7,4 @@ export {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from './dropdown-menu';
+export { SearchableSelect } from './searchable-select';

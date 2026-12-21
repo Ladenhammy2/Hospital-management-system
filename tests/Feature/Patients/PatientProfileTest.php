@@ -174,7 +174,7 @@ class PatientProfileTest extends TestCase
 
         $this->actingAs($user)->put("/patients/{$p->id}", $this->payload($user))
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('patients.show', $p->id));
+            ->assertRedirect(route('patients.index'));
 
         $p->refresh();
         $this->assertSame('Akol', $p->first_name);

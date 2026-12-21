@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { ArrowRight, Check, History, Tag, X } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -19,8 +21,7 @@ import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+
 
 const STATUS_VARIANTS = { applied: 'default', pending: 'warning', rejected: 'destructive' };
 
@@ -28,8 +29,7 @@ const STATUS_VARIANTS = { applied: 'default', pending: 'warning', rejected: 'des
  *  (requires_sponsor) or queue for approval (requires_approval); every
  *  attempt is an append-only history row. */
 export default function CategoryHistory({ patient, changes, categories }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [rejecting, setRejecting] = useState(null);
 
     const form = useForm({ patient_category_id: '', reason: '' });
@@ -129,47 +129,32 @@ export default function CategoryHistory({ patient, changes, categories }) {
                 { label: 'Category history' },
             ]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {form.errors.patient_category_id && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {form.errors.patient_category_id}
-                </div>
-            )}
 
-            <div className="grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-3">
+
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <section className="space-y-6">
-                    <div className="rounded-lg border bg-white p-6 shadow-sm">
-                        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                            <Tag className="h-4 w-4 text-[#0d4f43]" /> Current category
-                        </h2>
+                    <Section title="Current category" icon={Tag}>
                         <div className="text-lg font-semibold">{patient.category ?? '—'}</div>
                         <p className="mt-1 text-xs text-muted-foreground">
                             Category changes only happen through this page — they are audited
                             and, for restricted categories, may need approval or a sponsor.
                         </p>
-                    </div>
+                    </Section>
 
                     {can('B1.9.edit') && (
-                        <form onSubmit={submit} className="space-y-4 rounded-lg border bg-white p-6 shadow-sm">
-                            <h2 className="text-sm font-semibold">Change category</h2>
+                        <Section title="Change category">
+                        <form onSubmit={submit} className="space-y-4">
                             <FormField label="New category" required error={form.errors.patient_category_id}>
-                                <select className={selectClass} value={form.data.patient_category_id}
-                                    onChange={(e) => form.setData('patient_category_id', e.target.value)}>
-                                    <option value="">—</option>
-                                    {categories
+                                <SearchableSelect value={form.data.patient_category_id}
+                                    onChange={(v) => form.setData('patient_category_id', v)}
+                                    options={categories
                                         .filter((c) => String(c.id) !== String(patient.category_id))
-                                        .map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.name}
-                                                {c.requires_sponsor ? ' (needs sponsor)' : ''}
-                                                {c.requires_approval ? ' (needs approval)' : ''}
-                                            </option>
-                                        ))}
-                                </select>
+                                        .map((c) => ({
+                                            value: c.id,
+                                            label: `${c.name}${c.requires_sponsor ? ' (needs sponsor)' : ''}${c.requires_approval ? ' (needs approval)' : ''}`,
+                                        }))}
+                                />
                             </FormField>
                             {selected?.requires_approval && (
                                 <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -192,17 +177,15 @@ export default function CategoryHistory({ patient, changes, categories }) {
                                     : selected?.requires_approval ? 'Submit for approval' : 'Change category'}
                             </Button>
                         </form>
+                        </Section>
                     )}
                 </section>
 
-                <section className="rounded-lg border bg-white p-6 shadow-sm lg:col-span-2">
-                    <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
-                        <History className="h-4 w-4 text-[#0d4f43]" /> Change history
-                    </h2>
+                <Section title="Change history" icon={History} className="lg:col-span-2">
                     <DataTable columns={columns} data={changes}
                         searchPlaceholder="Search history…"
                         emptyTitle="No changes yet" emptyDescription="Category changes appear here once made." />
-                </section>
+                </Section>
             </div>
 
             <Dialog open={Boolean(rejecting)} onOpenChange={(open) => !open && setRejecting(null)}>

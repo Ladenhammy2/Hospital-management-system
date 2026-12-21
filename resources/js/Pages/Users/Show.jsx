@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { Pencil, ShieldCheck } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -44,20 +45,18 @@ export default function Show({ user }) {
                 )
             }
         >
-            <div className="max-w-3xl space-y-6">
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <div className="mb-4 flex items-center justify-between">
-                        <h2 className="text-sm font-semibold">Account</h2>
-                        <div className="flex items-center gap-1.5">
-                            <Badge variant={STATUS_VARIANT[user.status] ?? 'outline'}>{user.status}</Badge>
-                            {user.locked && <Badge variant="warning">locked</Badge>}
-                            {user.mfa_enabled && (
-                                <Badge variant="secondary" className="gap-1">
-                                    <ShieldCheck className="h-3 w-3" /> MFA on
-                                </Badge>
-                            )}
-                        </div>
-                    </div>
+            <div className="space-y-6">
+                <Section title="Account" actions={
+                    <>
+                        <Badge variant={STATUS_VARIANT[user.status] ?? 'outline'}>{user.status}</Badge>
+                        {user.locked && <Badge variant="warning">locked</Badge>}
+                        {user.mfa_enabled && (
+                            <Badge variant="secondary" className="gap-1">
+                                <ShieldCheck className="h-3 w-3" /> MFA on
+                            </Badge>
+                        )}
+                    </>
+                }>
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Detail label="Full name">{user.name}</Detail>
                         <Detail label="Username">{user.username}</Detail>
@@ -66,10 +65,9 @@ export default function Show({ user }) {
                         <Detail label="Valid from">{user.valid_from && formatDate(user.valid_from)}</Detail>
                         <Detail label="Valid to">{user.valid_to && formatDate(user.valid_to)}</Detail>
                     </dl>
-                </section>
+                </Section>
 
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Access</h2>
+                <Section title="Access">
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Detail label="Primary role">
                             {user.primary_role}
@@ -100,10 +98,9 @@ export default function Show({ user }) {
                             ) : '—'}
                         </Detail>
                     </dl>
-                </section>
+                </Section>
 
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Security</h2>
+                <Section title="Security">
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Detail label="Last login">
                             {user.last_login_at ? formatDateTime(user.last_login_at) : 'Never'}
@@ -115,7 +112,7 @@ export default function Show({ user }) {
                         <Detail label="Must change password">{user.must_change_password ? 'Yes' : 'No'}</Detail>
                         <Detail label="Account created">{formatDateTime(user.created_at)}</Detail>
                     </dl>
-                </section>
+                </Section>
             </div>
         </AppLayout>
     );

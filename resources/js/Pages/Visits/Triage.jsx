@@ -5,20 +5,26 @@ import {
     BellRing,
     CheckCircle2,
     DoorOpen,
+    Flag,
     HeartPulse,
     Hourglass,
     Megaphone,
+    NotebookPen,
     PhoneOff,
     Play,
     RotateCcw,
     Stethoscope,
+    Syringe,
     Undo2,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
+import { PriorityBadge } from '@/src/components/scheduling';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -39,19 +45,10 @@ import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 const TYPE_VARIANTS = { appointment: 'secondary', walk_in: 'info', emergency: 'destructive' };
 
-function Section({ title, children, className }) {
-    return (
-        <section className={cn('rounded-lg border bg-white p-6 shadow-sm', className)}>
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 function PatientLine({ patient, visitNumber }) {
     return (
@@ -71,9 +68,12 @@ function TokenCard({ token, tone, children }) {
         <div className={cn('rounded-lg border p-4', tone)}>
             <div className="flex items-start justify-between gap-2">
                 <span className="font-mono text-xl font-bold">{token.label}</span>
-                <Badge variant={TYPE_VARIANTS[token.visit_type] ?? 'outline'} className="text-[10px]">
-                    {String(token.visit_type ?? '').replace('_', ' ')}
-                </Badge>
+                <span className="flex gap-1">
+                    <PriorityBadge priority={token.priority} className="text-[10px]" />
+                    <Badge variant={TYPE_VARIANTS[token.visit_type] ?? 'outline'} className="text-[10px]">
+                        {String(token.visit_type ?? '').replace('_', ' ')}
+                    </Badge>
+                </span>
             </div>
             <PatientLine patient={token.patient} visitNumber={token.visit_number} />
             {token.complaint && (
@@ -93,13 +93,15 @@ function TokenCard({ token, tone, children }) {
  *  start the assessment, park no-answers, and send the patient on to
  *  the doctor's queue with routing + a handoff note. */
 export default function Triage({ waiting, called, inService, noAnswer, sentToday, stats, doctorOptions }) {
-    const { flash, errors } = usePage().props;
+    const { errors } = usePage().props;
     const { can } = usePermissions();
     const [sending, setSending] = useState(null);
     const [leaving, setLeaving] = useState(null);
+    const [assessing, setAssessing] = useState(null);
 
     const sendForm = useForm({ doctor_profile_id: '', triage_notes: '' });
     const leftForm = useForm({ reason: '' });
+    const assessForm = useForm({ priority: 'routine', priority_note: '' });
 
     const act = (token, action) =>
         router.post(url(`visits/triage/tokens/${token.id}/${action}`), {}, { preserveScroll: true });
@@ -119,7 +121,22 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
             onSuccess: () => { setLeaving(null); leftForm.reset(); },
         });
 
-    const errorText = Object.values(errors ?? {}).flat().join(' ');
+    const openAssess = (t) => {
+        setAssessing(t);
+        assessForm.setData({
+            priority: t.priority ?? 'routine',
+            priority_note: t.priority_note ?? '',
+        });
+    };
+
+    const submitAssess = () =>
+        assessForm.post(url(`visits/triage/visits/${assessing.visit_id}/priority`), {
+            preserveScroll: true,
+            onSuccess: () => { setAssessing(null); assessForm.reset(); },
+        });
+
+
+
 
     const waitingColumns = [
         {
@@ -159,6 +176,13 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
                 </Badge>
             ),
         },
+        {
+            accessorKey: 'priority',
+            header: 'Priority',
+            cell: ({ getValue }) => getValue()
+                ? <PriorityBadge priority={getValue()} />
+                : <span className="text-xs text-muted-foreground">unassessed</span>,
+        },
         { accessorKey: 'doctor', header: 'Doctor', cell: ({ getValue }) => getValue() ?? '—' },
         { accessorKey: 'waited_min', header: 'Waiting', cell: ({ getValue }) => `${getValue()} min` },
         {
@@ -171,16 +195,29 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
             header: '',
             cell: ({ row }) => {
                 const t = row.original;
-                if (!can('B3.4.edit')) return null;
                 return (
-                    <Tooltip delayDuration={0}>
-                        <TooltipTrigger asChild>
-                            <Button size="sm" onClick={() => act(t, 'call')}>
-                                <Megaphone className="h-4 w-4" /> Call
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Announce {t.label} for triage</TooltipContent>
-                    </Tooltip>
+                    <div className="flex gap-1.5">
+                        {can('B3.4.edit') && (
+                            <Tooltip delayDuration={0}>
+                                <TooltipTrigger asChild>
+                                    <Button size="sm" onClick={() => act(t, 'call')}>
+                                        <Megaphone className="h-4 w-4" /> Call
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Announce {t.label} for triage</TooltipContent>
+                            </Tooltip>
+                        )}
+                        {can('B4.2.edit') && (
+                            <Tooltip delayDuration={0}>
+                                <TooltipTrigger asChild>
+                                    <Button size="sm" variant="outline" onClick={() => openAssess(t)}>
+                                        <Flag className="h-4 w-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Assess priority — {t.patient?.name}</TooltipContent>
+                            </Tooltip>
+                        )}
+                    </div>
                 );
             },
         },
@@ -214,16 +251,8 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
             description={`${formatDate(new Date())} — ${stats.waiting} waiting · ${stats.in_service} with the nurse · ${stats.done} sent to doctor.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Triage lane' }]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errorText && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errorText}
-                </div>
-            )}
+
+
 
             <div className="mb-4 flex items-center justify-between gap-4">
                 <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-5">
@@ -273,6 +302,26 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
                                             <Link href={url(`visits/${t.visit_id}/vitals`)}>
                                                 <HeartPulse className="h-4 w-4" /> Vitals
                                             </Link>
+                                        </Button>
+                                    )}
+                                    {can('B4.3.view') && t.visit_id && (
+                                        <Button size="sm" variant="outline" asChild>
+                                            <Link href={url(`visits/${t.visit_id}/notes`)}>
+                                                <NotebookPen className="h-4 w-4" /> Notes
+                                            </Link>
+                                        </Button>
+                                    )}
+                                    {can('B4.4.view') && t.visit_id && (
+                                        <Button size="sm" variant="outline" asChild>
+                                            <Link href={url(`visits/${t.visit_id}/procedures`)}>
+                                                <Syringe className="h-4 w-4" /> Procedures
+                                            </Link>
+                                        </Button>
+                                    )}
+                                    {can('B4.2.edit') && (
+                                        <Button size="sm" variant="outline" onClick={() => openAssess(t)}>
+                                            <Flag className="h-4 w-4" />
+                                            {t.priority ? 'Reassess' : 'Assess'}
                                         </Button>
                                     )}
                                     {can('B3.4.edit') && (
@@ -368,16 +417,12 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
                     <div className="space-y-4">
                         <FormField label="Send to" error={sendForm.errors.doctor_profile_id}
                             hint="Any available — the first free doctor picks it up.">
-                            <select
-                                className={selectClass}
+                            <SearchableSelect
                                 value={sendForm.data.doctor_profile_id}
-                                onChange={(e) => sendForm.setData('doctor_profile_id', e.target.value)}
-                            >
-                                <option value="">Any available (OPD pool)</option>
-                                {doctorOptions.map((d) => (
-                                    <option key={d.id} value={d.id}>{d.name}</option>
-                                ))}
-                            </select>
+                                onChange={(v) => sendForm.setData('doctor_profile_id', v)}
+                                placeholder="Any available (OPD pool)"
+                                options={doctorOptions.map((d) => ({ value: d.id, label: d.name }))}
+                            />
                         </FormField>
                         <FormField label="Routing note" error={sendForm.errors.triage_notes}>
                             <Textarea
@@ -392,6 +437,49 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
                         <Button variant="outline" onClick={() => setSending(null)}>Close</Button>
                         <Button disabled={sendForm.processing} onClick={submitSend}>
                             <ArrowRight className="h-4 w-4" /> Send to doctor
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* B4.2 — priority assessment: reorders the queue, never
+                gates a move. Reassessment overwrites (audited old→new). */}
+            <Dialog open={Boolean(assessing)} onOpenChange={(open) => !open && setAssessing(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {assessing?.priority ? 'Reassess' : 'Assess'} {assessing?.patient?.name}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {assessing?.visit_number} — emergencies jump the queue ahead of everyone
+                            waiting, then urgent, then routine.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <FormField label="Priority" required error={assessForm.errors.priority}>
+                            <SearchableSelect
+                                value={assessForm.data.priority}
+                                onChange={(v) => assessForm.setData('priority', v)}
+                                options={[
+                                    { value: 'routine', label: 'Routine — normal queue order' },
+                                    { value: 'urgent', label: 'Urgent — ahead of routine' },
+                                    { value: 'emergency', label: 'Emergency — called first' },
+                                ]}
+                            />
+                        </FormField>
+                        <FormField label="Clinical reason" error={assessForm.errors.priority_note}>
+                            <Textarea
+                                value={assessForm.data.priority_note}
+                                onChange={(e) => assessForm.setData('priority_note', e.target.value)}
+                                placeholder="Optional — e.g. SpO₂ 89%, chest pain, limp child"
+                                rows={2}
+                            />
+                        </FormField>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setAssessing(null)}>Close</Button>
+                        <Button disabled={assessForm.processing} onClick={submitAssess}>
+                            <Flag className="h-4 w-4" /> Save assessment
                         </Button>
                     </DialogFooter>
                 </DialogContent>

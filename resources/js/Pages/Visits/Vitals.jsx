@@ -1,6 +1,7 @@
-import { usePage, useForm, Link } from '@inertiajs/react';
-import { ArrowLeft, HeartPulse, TriangleAlert } from 'lucide-react';
+import { useForm, Link } from '@inertiajs/react';
+import { ArrowLeft, HeartPulse, NotebookPen, Syringe, TriangleAlert } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { VisitStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
@@ -15,16 +16,25 @@ import { cn } from '@/src/lib/utils';
  *  grid is catalog-driven (A5.9) — kinds shape the inputs (number /
  *  bp pair / text); normal ranges flag abnormal values, never block. */
 export default function Vitals({ visit, patient, types, latest, readings }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
 
+    // Pre-fill each input from the visit's latest reading — a nurse
+    // reopening the page sees what was already captured (and edits
+    // only what changed); saving always creates a new reading set.
     const form = useForm({
         readings: types.map((t) => ({
             type_id: t.id, code: t.code, value_kind: t.value_kind,
-            value: '', value_2: '', value_text: '',
+            value: latest[t.id]?.value ?? '',
+            value_2: latest[t.id]?.value_2 ?? '',
+            value_text: latest[t.id]?.value_text ?? '',
         })),
         note: '',
     });
+
+    const anyPrefilled = Object.keys(latest).length > 0;
+    const lastTaken = Object.values(latest).reduce((a, l) =>
+        !a || (l.taken_at && l.taken_at > a) ? l.taken_at : a, null);
+    const lastTaker = Object.values(latest).find((l) => l.taken_at === lastTaken)?.taken_by;
 
     const bmi = (() => {
         const w = form.data.readings.find((r) => r.code === 'weight');
@@ -69,18 +79,37 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                 { label: 'Vitals' },
             ]}
             actions={
-                <Button asChild variant="outline" size="sm">
-                    <Link href={url('visits/triage')}>
-                        <ArrowLeft className="h-4 w-4" /> Triage lane
-                    </Link>
-                </Button>
+                <div className="flex gap-2">
+                    {can('B4.3.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`visits/${visit.id}/notes`)}>
+                                <NotebookPen className="h-4 w-4" /> Notes
+                            </Link>
+                        </Button>
+                    )}
+                    {can('B4.4.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`visits/${visit.id}/procedures`)}>
+                                <Syringe className="h-4 w-4" /> Procedures
+                            </Link>
+                        </Button>
+                    )}
+                    {visit.status === 'in_consultation' ? (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`visits/${visit.id}/consult`)}>
+                                <ArrowLeft className="h-4 w-4" /> Back to chart
+                            </Link>
+                        </Button>
+                    ) : (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url('visits/triage')}>
+                                <ArrowLeft className="h-4 w-4" /> Triage lane
+                            </Link>
+                        </Button>
+                    )}
+                </div>
             }
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
             {form.errors.readings && (
                 <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
                     {form.errors.readings}
@@ -95,18 +124,13 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
             <div className="grid gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
                     {/* Capture */}
-                    <section className="rounded-lg border bg-white p-6 shadow-sm">
-                        <div className="mb-4 flex items-center justify-between">
-                            <h2 className="flex items-center gap-2 text-sm font-semibold">
-                                <HeartPulse className="h-4 w-4 text-[#0d4f43]" /> Record vitals
-                            </h2>
-                            <VisitStatusBadge status={visit.status} />
-                        </div>
+                    <Section title="Record vitals" icon={HeartPulse}
+                        actions={<VisitStatusBadge status={visit.status} />}>
 
                         {!visit.can_record ? (
                             <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                                Vitals are recorded while the patient is in triage — this visit is{' '}
-                                {visit.status.replace('_', ' ')}.
+                                Vitals are recorded while the patient is in triage or consultation —
+                                this visit is {visit.status.replace('_', ' ')}.
                             </p>
                         ) : !can('B4.1.create') ? (
                             <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
@@ -114,6 +138,13 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                             </p>
                         ) : (
                             <form onSubmit={submit} className="space-y-4">
+                                {anyPrefilled && (
+                                    <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">
+                                        Pre-filled from the last capture{lastTaker ? ` by ${lastTaker}` : ''}
+                                        {lastTaken ? ` at ${formatDateTime(lastTaken)}` : ''} —
+                                        review and correct what changed; saving records a new reading set.
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                     {types.map((t) => {
                                         const row = rowFor(t);
@@ -190,12 +221,11 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                                 </Button>
                             </form>
                         )}
-                    </section>
+                    </Section>
                 </div>
 
                 {/* Prior readings */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Earlier readings — this visit</h2>
+                <Section title="Earlier readings — this visit">
                     {readings.length === 0 ? (
                         <p className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
                             No vitals recorded yet on this visit.
@@ -225,7 +255,7 @@ export default function Vitals({ visit, patient, types, latest, readings }) {
                             ))}
                         </div>
                     )}
-                </section>
+                </Section>
             </div>
         </AppLayout>
     );

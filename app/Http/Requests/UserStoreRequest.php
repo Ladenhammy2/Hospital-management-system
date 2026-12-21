@@ -27,15 +27,19 @@ class UserStoreRequest extends FormRequest
         $roleExists = Rule::exists('roles', 'id');
         $branchExists = Rule::exists('branches', 'id');
         $deptExists = Rule::exists('departments', 'id');
+        $storeExists = Rule::exists('stores', 'id');
+        $modalityExists = Rule::exists('imaging_modalities', 'id');
         if ($company) {
             $roleExists->where('company_id', $company);
             $branchExists->where('company_id', $company);
             $deptExists->where('company_id', $company);
+            $storeExists->where('company_id', $company);
+            $modalityExists->where('company_id', $company);
         }
 
         return [
             'name' => ['required', 'string', 'max:100'],
-            'username' => ['required', 'string', 'alpha_dash', 'min:4', 'max:30', Rule::unique('users', 'username')],
+            'username' => ['required', 'string', 'min:4', 'max:30', Rule::unique('users', 'username')],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:150', Rule::unique('users', 'email')],
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'confirmed', Password::defaults()],
@@ -47,6 +51,10 @@ class UserStoreRequest extends FormRequest
             'facility_ids.*' => [$branchExists],
             'department_ids' => ['array'],
             'department_ids.*' => [$deptExists],
+            'store_ids' => ['array'],
+            'store_ids.*' => [$storeExists],
+            'imaging_modality_ids' => ['array'],
+            'imaging_modality_ids.*' => [$modalityExists],
             'status' => ['required', Rule::in(['active', 'suspended'])],
             'valid_from' => ['nullable', 'date'],
             'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],

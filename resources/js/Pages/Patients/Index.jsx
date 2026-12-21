@@ -4,7 +4,7 @@ import { Ban, Eye, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import {
     Dialog,
     DialogContent,
@@ -13,35 +13,12 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/src/components/ui/dialogs';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/src/components/ui/tooltips';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { TAG_COLOURS } from '@/src/lib/constants';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    const control = href ? (
-        <Link href={href} className={cls} aria-label={label}>{children}</Link>
-    ) : (
-        <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>
-    );
-
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>{control}</TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
 
 /** B1.2 — patient list for the actor's facility. Result columns per
  *  spec: MRN, name, age, sex, phone, last visit, category, alerts.

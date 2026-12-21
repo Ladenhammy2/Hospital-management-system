@@ -64,7 +64,9 @@ class WalkInController extends Controller
         $visit = app(\App\Services\VisitService::class)
             ->checkInFromAppointment($appointment, $request->user(), $data['reason'] ?? null);
 
+        $token = $visit->currentToken('reception')?->label() ?? 'awaiting consult payment';
+
         return redirect()->route('appointments')
-            ->with('success', "{$appointment->appointment_number} checked in — {$visit->visit_number} · triage {$visit->currentToken('triage')?->label()}.");
+            ->with('success', "{$appointment->appointment_number} checked in — {$visit->visit_number} · queue {$token}.");
     }
 }

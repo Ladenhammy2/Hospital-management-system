@@ -301,4 +301,86 @@ class SecurityTest extends TestCase
 
         $this->assertTrue($user->refresh()->mfaEnabled());
     }
+
+    public function test_recovery_codes_regenerate_requires_password_and_replaces_set(): void
+    {
+        $user = $this->makeUser(['password' => 'Str0ng!Passw0rd']);
+        $user->forceFill([
+            'mfa_secret' => Totp::generateSecret(),
+            'mfa_enabled_at' => now(),
+            'mfa_recovery_codes' => [password_hash('OLD01-OLD01', PASSWORD_BCRYPT)],
+        ])->save();
+
+        // Wrong password → refused, set untouched.
+        $this->actingAs($user)->post('/security/mfa/recovery-codes', [
+            'current_password' => 'wrong-password',
+        ])->assertSessionHasErrors(['current_password']);
+
+        $this->assertCount(1, $user->refresh()->mfa_recovery_codes);
+
+        // Right password → a fresh full set replaces the old hashes.
+        $this->actingAs($user)->post('/security/mfa/recovery-codes', [
+            'current_password' => 'Str0ng!Passw0rd',
+        ])->assertRedirect(route('mfa.setup'));
+
+        $new = $user->refresh()->mfa_recovery_codes;
+        $this->assertCount(8, $new);
+        $this->assertFalse(password_verify('OLD01-OLD01', $new[0]));
+
+        // Old code no longer unlocks; a new flashed one does.
+        $flashed = session('mfa.recovery_codes');
+        $this->assertCount(8, $flashed);
+        $this->assertTrue(password_verify($flashed[0], $new[0]));
+
+        $this->assertDatabaseHas('audit_entries', [
+            'action' => 'update', 'page_key' => 'mfa.setup',
+        ]);
+    }
+
+    public function test_regenerate_blocked_when_mfa_disabled(): void
+    {
+        $user = $this->makeUser(['password' => 'Str0ng!Passw0rd']);
+
+        $this->actingAs($user)->post('/security/mfa/recovery-codes', [
+            'current_password' => 'Str0ng!Passw0rd',
+        ])->assertForbidden();
+    }
+
+    /** MFA_ENABLED=false — the master switch turns the whole layer off:
+     *  an MFA-role user is neither forced to set up nor challenged,
+     *  and an already-enrolled secret is ignored (testing mode). */
+    public function test_mfa_master_switch_disables_requirement_and_challenge(): void
+    {
+        config(['security.mfa_enabled' => false]);
+
+        $user = $this->makeUser();
+        $role = $this->grant($user, 'A1.1', ['view']);
+        $role->forceFill(['requires_mfa' => true])->save();
+
+        // Role requires MFA, unenrolled → switch still means "not required".
+        $this->assertFalse($user->fresh()->requiresMfa());
+
+        // An enrolled secret is ignored too — login goes straight through.
+        $secret = Totp::generateSecret();
+        $user->forceFill(['mfa_secret' => $secret, 'mfa_enabled_at' => now()])->save();
+        $this->assertFalse($user->fresh()->mfaEnabled());
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'Str0ng!Passw0rd'])
+            ->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+    }
+
+    /** With the switch on (default), the require-MFA middleware still
+     *  forces an unenrolled MFA-role user to the setup page. */
+    public function test_mfa_master_switch_on_keeps_enforcement(): void
+    {
+        config(['security.mfa_enabled' => true]);
+
+        $user = $this->makeUser();
+        $role = $this->grant($user, 'A1.1', ['view']);
+        $role->forceFill(['requires_mfa' => true])->save();
+
+        $this->assertTrue($user->fresh()->requiresMfa());
+        $this->actingAs($user)->get('/users')->assertRedirect(route('mfa.setup'));
+    }
 }

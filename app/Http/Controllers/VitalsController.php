@@ -22,10 +22,16 @@ class VitalsController extends Controller
 {
     public function show(Visit $visit): Response
     {
+        // Bindings resolve pre-tenant-context — re-verify (S-7).
+        abort_unless(Visit::whereKey($visit->id)->exists(), 404);
+
         AuditLogger::record('view', $visit, module: 'visits', pageKey: 'B4.1',
             reason: "Vitals screen viewed for {$visit->visit_number}");
 
+        // Only types this facility offers — restricted types stay
+        // off the grid entirely (S-7: the pivot is the grant).
         $types = VitalSignType::query()->where('active', true)
+            ->forBranch($visit->branch_id)
             ->orderBy('display_order')->orderBy('name')
             ->get()
             ->map(fn (VitalSignType $t) => [
@@ -68,6 +74,13 @@ class VitalsController extends Controller
                     $latest[$v->vital_sign_type_id] = [
                         'display' => $v->type->renderValue($v),
                         'out_of_range' => $v->type->isOutOfRange($v),
+                        // Raw values — the form pre-fills its inputs so a
+                        // returning nurse sees what was already captured.
+                        'value' => $v->value,
+                        'value_2' => $v->value_2,
+                        'value_text' => $v->value_text,
+                        'taken_by' => $reading->takenBy?->name,
+                        'taken_at' => $reading->taken_at?->toIso8601String(),
                     ];
                 }
             }
@@ -80,7 +93,7 @@ class VitalsController extends Controller
                 'id' => $visit->id,
                 'visit_number' => $visit->visit_number,
                 'status' => $visit->status,
-                'can_record' => $visit->status === 'in_triage',
+                'can_record' => in_array($visit->status, ['in_triage', 'in_consultation'], true),
             ],
             'patient' => $visit->patient ? [
                 'id' => $visit->patient->id,
@@ -97,6 +110,8 @@ class VitalsController extends Controller
 
     public function store(Visit $visit, Request $request, VitalsService $service): RedirectResponse
     {
+        abort_unless(Visit::whereKey($visit->id)->exists(), 404);
+
         $data = $request->validate([
             'readings' => ['required', 'array'],
             'readings.*.type_id' => ['required', 'integer',

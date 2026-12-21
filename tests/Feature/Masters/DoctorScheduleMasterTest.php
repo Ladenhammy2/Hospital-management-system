@@ -119,6 +119,93 @@ class DoctorScheduleMasterTest extends TestCase
         $this->assertDatabaseHas('audit_entries', ['action' => 'denied', 'page_key' => 'A3.5']);
     }
 
+    // ---------- multi-day create (days[] → one row per day) ----------
+
+    public function test_multi_day_create_makes_one_row_per_day(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view', 'create']);
+        [$doctor, $clinic] = $this->chain($user);
+
+        $this->actingAs($user)->post('/doctors/schedules', $this->payload([
+            'doctor_profile_id' => $doctor->id, 'clinic_id' => $clinic->id,
+            'code' => '', 'day_of_week' => null, 'days' => [1, 3, 5],
+        ]))->assertRedirect();
+
+        $rows = DoctorSchedule::orderBy('day_of_week')->get();
+        $this->assertSame([1, 3, 5], $rows->pluck('day_of_week')->all());
+        $this->assertSame(['DS0001', 'DS0002', 'DS0003'], $rows->pluck('code')->all());
+        // Each row derived its own day-aware label.
+        $this->assertStringContainsString('Mon', $rows[0]->name);
+        $this->assertStringContainsString('Fri', $rows[2]->name);
+        $this->assertDatabaseCount('doctor_schedules', 3);
+    }
+
+    public function test_every_day_creates_all_seven_rows(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view', 'create']);
+        [$doctor, $clinic] = $this->chain($user);
+
+        $this->actingAs($user)->post('/doctors/schedules', $this->payload([
+            'doctor_profile_id' => $doctor->id, 'clinic_id' => $clinic->id,
+            'code' => '', 'day_of_week' => null, 'days' => [0, 1, 2, 3, 4, 5, 6],
+        ]))->assertRedirect();
+
+        $this->assertDatabaseCount('doctor_schedules', 7);
+    }
+
+    public function test_multi_day_create_suffixes_a_typed_code(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view', 'create']);
+        [$doctor, $clinic] = $this->chain($user);
+
+        $this->actingAs($user)->post('/doctors/schedules', $this->payload([
+            'doctor_profile_id' => $doctor->id, 'clinic_id' => $clinic->id,
+            'code' => 'SCH-AM', 'day_of_week' => null, 'days' => [1, 3],
+        ]))->assertRedirect();
+
+        $this->assertSame(['SCH-AM-D1', 'SCH-AM-D3'],
+            DoctorSchedule::orderBy('day_of_week')->pluck('code')->all());
+    }
+
+    public function test_multi_day_create_rolls_back_when_one_day_overlaps(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view', 'create']);
+        [$doctor, $clinic] = $this->chain($user);
+        // An existing Wednesday 08:00–14:00 block for the same doctor.
+        DoctorSchedule::factory()->create([
+            'company_id' => $user->company_id,
+            'doctor_profile_id' => $doctor->id, 'clinic_id' => $clinic->id,
+            'day_of_week' => 3, 'start_time' => '08:00', 'end_time' => '14:00',
+        ]);
+
+        $this->actingAs($user)->post('/doctors/schedules', $this->payload([
+            'doctor_profile_id' => $doctor->id, 'clinic_id' => $clinic->id,
+            'day_of_week' => null, 'days' => [1, 3, 5], // Wednesday clashes
+        ]))->assertSessionHasErrors('days');
+
+        // All-or-nothing — only the pre-existing row survives.
+        $this->assertDatabaseCount('doctor_schedules', 1);
+    }
+
+    public function test_multi_day_create_dedupes_repeated_days(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view', 'create']);
+        [$doctor, $clinic] = $this->chain($user);
+
+        $this->actingAs($user)->post('/doctors/schedules', $this->payload([
+            'doctor_profile_id' => $doctor->id, 'clinic_id' => $clinic->id,
+            'code' => '', 'day_of_week' => null, 'days' => [2, 2, 4],
+        ]))->assertRedirect();
+
+        $this->assertSame([2, 4],
+            DoctorSchedule::orderBy('day_of_week')->pluck('day_of_week')->all());
+    }
+
     public function test_index_renders_for_permitted_user(): void
     {
         $user = $this->makeUser();

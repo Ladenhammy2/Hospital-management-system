@@ -34,7 +34,7 @@
 - **D-7** Soft state, not hard deletion: clinical, financial, stock, audit and master records are never physically deleted once used. They are deactivated, voided, reversed or amended.
 - **D-8** Transactions copy what they need at the moment they happen (price, drug name and strength, test name, reference range used, tariff applied). Later master changes MUST NOT alter past records.
 - **D-9** Status fields use controlled lists from the specification, with enforced transitions. Illegal transitions are rejected server-side.
-- **D-10** Number sequences (MRN, visit, receipt, invoice, lab number, token, GRN, PO) are generated atomically in the database, never reused, never client-generated, and are unique per rule in the Number Sequence master.
+- **D-10** Number sequences (MRN, visit, receipt, invoice, lab number, token, GRN, PO) are generated atomically in the database, never reused, never client-generated, and are unique per rule in the Number Sequence master. Master `code` fields follow the same rule: a blank Code on any shared-master form (or CSV row) mints `<PREFIX><NNNN>` from the master's own `MC-<table>` sequence inside the save transaction — prefix defaults to the model's initials (`Drug`→`DRU`, `DosageForm`→`DF`, overridable via `codePrefix()`), pad 4; typed codes still validate unique and a blank code on edit keeps the existing value.
 - **D-11** Schema changes only through reviewed, reversible migrations. The application database account MUST NOT have schema-change rights.
 - **D-12** Dropdown values come from masters, never hard-coded lists, except fixed status lists defined in the specification.
 
@@ -69,6 +69,493 @@ Every request is evaluated against all dimensions that apply. All must pass.
 | Section / modality | Lab users are limited to their lab sections, radiology users to their modalities, unless granted wider scope. |
 | Time | Accounts have valid-from and valid-to. Back-dating and late-editing windows are limited by permission limits (A1.3). Closed fiscal periods and closed shifts are read-only. |
 | Payer / category | Insurer, sponsor and corporate data (member lists, balances, contract terms) is visible only to finance roles with that permission. |
+
+> **Enforcement status (Dec 2026).** Dimensions live in the codebase
+> today: **Facility** (= the user's active branch — `TenantContext`
+> global scopes on every tenant model), **Record ownership**
+> (author-only draft edits, C-5), **Time** (account validity at
+> login), and **Care relationship** *for restricted lab data only*
+> (`RestrictedLab::careFor`, below — the general clinical-read
+> dimension is still unenforced). Stored or designed but **not yet
+> enforced**: `Role.data_scope` (the column exists; it does not
+> narrow queries), Department/clinic (the worklist Mine/All toggle
+> is a view choice, not an enforcement), Store/counter,
+> Section/modality, Payer, and Care relationship outside the lab.
+> Effective scope is therefore **own-branch + page capability** —
+> narrower than the model above, so it fails closed. Multi-facility
+> assignment and department lanes are phase-2 work; a slice that
+> needs an unenforced dimension must say so explicitly rather than
+> assume it exists.
+>
+> **Laboratory module status (Dec 2026).** Full pipeline live:
+> B5.7 order (with C-11 consent flags — `consent_required` on the
+> test master, `consent_obtained`/`consent_note` per line, enforced
+> at ordering) → B6.1–B6.3 sample lifecycle → B6.5 entry → B6.6
+> validation (SoD; `B6.6S` is the assignable self-validation
+> override) → B6.7 release/print → chart read-back (C-6). Parent
+> order status rolls up from items (`LabOrder::syncFromItems`).
+>
+> **Restricted class:** enforced — `B6.R` view is the class
+> permission; `RestrictedLab` masks names/codes/values on every lab
+> surface incl. the consult chart and tube labels; audit reasons use
+> `[restricted test]` (S-12). **S-9's AND clause** is enforced via
+> `RestrictedLab::careFor` — the relationship is: ordering or
+> treating clinician, an open encounter for the visit, a pending
+> order for the user's section (a lab work cap while the line is in
+> the pipeline), a pipeline actor on the record, or a record-wide
+> (is_system) role. **S-10** break-glass: `POST
+> /laboratory/break-glass` — mandatory reason → audited
+> `BREAK-GLASS` + `security_alerts` row, 15-minute single-record
+> read-only grant; writes always refuse.
+>
+> **Ops pages:** B6.8 critical-alert acknowledge queue (rollup: one
+> open alert per item+analyte — a re-fire on a later version bumps
+> `occurrences` and re-points the snapshot; an acknowledged alert
+> stays closed so each episode needs its own note, C-4), B6.9 QC
+> records, B6.10 analyzer log, B6.11 referrals, B6.12 reagent stock
+> ledger (I-1/I-2/I-3/I-5).
+>
+> **B6.10 ingest:** `POST /api/lab/analyzer-messages` — the V-13
+> machine path, authenticated per message by an A-10
+> `integration_keys` bearer token (SHA-256-hashed, scope-pinned,
+> revocable/rotatable via `php artisan lab:analyzer-key`), throttled
+> 120/min, validated; the analyzer identity comes from the key, not
+> the payload. Failures raise `integration_auth_failed` alerts +
+> generic 401 with a correlation id.
+>
+> **B6.10 frame→result mapping — built.** Inbound frames parse by
+> dialect (HL7v2-style OBR/OBX; flat CSV "accession,code,value"),
+> the accession resolves to `lab_samples` → covered order items, and
+> matching observations enter through `LabResultService::enter` — so
+> C-4 flags, critical alerts, S-9, and the preliminary → verify chain
+> all apply (a machine result is a draft until a human signs). Analyte
+> codes resolve on `lab_test_parameters.analyzer_code` then `code`.
+> The write actor is a locked service-account provisioned per key
+> ("Lab Analyzer" role: B6.5 enter + B6.R view). Failures stamp
+> `error` + reason (audited); `POST
+> /laboratory/analyzer-messages/{m}/reprocess` (B6.10.edit) re-runs
+> the pipeline; `POST /laboratory/orders/{o}/analyzer-dispatch`
+> (B6.10.edit) emits the outbound ORM order frame (`sent`).
+>
+> **Integrity hardening:** `lab_result_values` are soft-deleted so a
+> draft rewrite can never destroy a raised alert (D-7/C-4); draft
+> rewrites audit the replaced values (U-1); unique index on
+> `(lab_order_item_id, version)` plus `lockForUpdate` guards on every
+> status transition (V-9).
+>
+> **Radiology module status (Dec 2026).** Full pipeline live: B5.8
+> requisition (per-line `side` + stamped `contrast_flag`/
+> `pregnancy_flag` safety markers) → B7.1 worklist lanes
+> (unscheduled/booked/awaiting_report/awaiting_approval; modality and
+> slot-date filters are a *view* choice, not an access rule) → B7.2
+> book/drop/perform (C-9 radiographer stamp; walk-in performs stamp an
+> implicit slot) → B7.3 dictate draft → submit → second-signature
+> approval (Z-4 SoD; `B7.3S` is the assignable self-approval override)
+> → C-5 amendments (new version, mandatory reason, prior version
+> frozen — print shows both AMENDED/SUPERSEDED banners) → B7.4
+> attachments (strict extension allow-list jpg/png/webp/dcm/pdf,
+> 20 MB cap, private `local` disk, downloads only through the scoped
+> route, detach soft-deletes the row) → B7.5 print → chart read-back.
+> `approved_at` is the single visibility gate — the consult chart and
+> B7.5 print only ever render approved versions. Parent order rolls
+> `ordered → in_progress → completed` via `ImagingOrder::syncFromItems`
+> (items lock before the order everywhere, V-9; unique
+> `(imaging_order_item_id, version)` backstops the amend chain).
+> A7.4 report templates feed the dictation desk (modality-bound or
+> generic boilerplate, copied into the draft — no FK back, so
+> template edits can't rewrite signed history).
+>
+> **Phase-2 built.** S-9 modality scoping (`imaging_modality_user`,
+> assigned on the A1.1 user form — company-scoped `exists`): dormant
+> until the first assignment lands, then desk verbs
+> (schedule/unschedule/perform/checklist) act only on the actor's
+> modalities — denied-audited outside the tx like RestrictedLab;
+> `is_system` roles and dictation/approval stay unscoped (a
+> radiologist reads across modalities). Room booking: `imaging_rooms`
+> master (A7.6, modality-bound or shared, `forBranch` facilities
+> pivot); `schedule` optionally takes a room — wrong-modality refused
+> and overlapping slots (half-open `duration_minutes` windows on the
+> same room) refused; `unschedule` frees it. Contrast pre-checklist:
+> `imaging_contrast_checklists` (allergy/renal/consent gates + notes,
+> `completed_by/at` stamped when all three pass) — `perform` hard-
+> refuses a `uses_contrast` study until complete; the row is
+> refresheable while ordered/scheduled. PACS link: `pacs_study_uid`/
+> `pacs_url`/`pacs_linked_at` on the item — manual link via the
+> B7.4.edit verb or pushed by a `pacs`-scope integration key to
+> `POST /api/imaging/pacs-links` (V-13; tenant-pinned resolution,
+> foreign items 404); relinking audits old values. Platform fix kept
+> from phase-1: blank `display_order` on shared-master saves coalesces
+> to the column default.
+>
+> **Pharmacy module status (Dec 2026).** Full dispensing pipeline
+> live: B8.1 queue (branch-signed Rxs, allergy/pregnancy/controlled
+> flags) → B8.2 desk (per-line partial issue against remaining
+> quantities, FEFO auto-picks, manual batch overrides requiring a
+> reason, live substitution with reason — invoiced at the dispensed
+> drug's price, audited old→new) → B8.3 counter sale (optional
+> registered patient or free-text buyer) → B8.5 returns (A8.23
+> `restock` reasons re-shelf into pick batches, others write off) →
+> B8.6 stock view (derived balances, batch cards, quarantine toggles,
+> cost columns gated B8.6.edit per I-8) + reasoned receipts/issues/
+> adjustments (A8.22 masters; `requires_approval` reasons need a
+> different approver — Z-4) → B8.7 expiry alerts (expired/≤30d/≤90d
+> with reasoned write-offs) → B8.8 counselling notes per line →
+> I-10 append-only controlled register with running `balance_after`
+> and CSV export — every controlled movement (dispense, receipt,
+> issue, adjustment, write-off, returns, voids) registers via the
+> `postLocked` hook, reconciling one-for-one with the ledger. Stock is
+> ledger-only (I-1): `pharmacy_stock_movements`
+> rows are the truth, batch balances derive by SUM; outward moves
+> reject expired/quarantined batches (I-2) and can't oversell unless
+> `stores.allow_negative` (I-3).
+>
+> **Pay-before-dispense gate (B8.2↔B9).** Signing a prescription
+> raises THE meds bill — `source_type='prescription'` invoice, one
+> `prescription_item` line per item at the approved effective drug
+> price (+ patient category; unresolved → 0.00 flagged, never
+> blocking). Dispensing is gated on it:
+> `assertRxBillSettled` requires a patient-papered bill fully paid —
+> sponsor-papered settles by claim, missing/cancelled bills never
+> block. An unbilled (legacy) Rx gets its bill raised lazily at the
+> first dispense attempt — outside the dispense transaction so the
+> payable invoice survives the refusal. A paid bill is what the
+> patient owns: dispensing moves stock only and posts NO second
+> invoice; a dispense cancel rolls the Rx line back and leaves the
+> bill standing (remainder still theirs). Substitutions bill the
+> DELTA on the Rx invoice — debit the substitute at dispense price,
+> credit the replaced prescribed quantity at the original billed
+> price (reversed if the dispense voids); a positive delta rides as
+> residual balance and re-gates the next dispense. B8.5 returns
+> credit the Rx bill at the charged price. Cancelling a signed Rx
+> voids an untouched bill; paid/claimed bills ride to B9.7 refunds.
+> B8.3 COUNTER SALES are TWO-PHASE — bill → collect → hand over.
+> Posting the sale creates a `pending` dispensation + priced items +
+> an UNPAID invoice; NO stock moves yet. The cashier settles the
+> bill at B9.3 /payments (a 0.00 invoice self-settles at bill time
+> so it can't clog the desk), THEN the pharmacist hands the goods
+> over from the queue's "awaiting payment" panel — FEFO picks +
+> movements + the I-10 register post only at that moment, and the
+> sale flips to `completed`. An unpaid bill hard-blocks the handover
+> (`payment` error); a missing/cancelled bill refuses outright.
+> Controlled drugs force a
+> verified second signature AT THE HANDOVER — the signature verifies
+> the physical handover, not the bill: a different active company user whose
+> password must check (Z-4 — the denied audit is recorded outside
+> the transaction so it survives rollback). A pending sale can be
+> cancelled (pickless items no-op; a paid bill still demands a refund
+> first); returns refuse while pending — nothing was handed over.
+> A8.24 prices are
+> effective-dated and land `pending` until a *different* user
+> approves (M-6/Z-4; `A8.24S` is the assignable self-approval
+> override, same pattern as B6.6S/B7.3S); unresolved prices post
+> 0.00 flagged
+> `price_unresolved`, never blocking the med. Voiding a dispensation
+> counter-moves stock to its pick batches, rolls Rx lines back and
+> cancels the invoice — refused once payments exist (refund instead).
+>
+> **B9.3 — payment collection, built.** The cashier worklist
+> (`/payments`, B9.3.view) lists open invoices raised anywhere in the
+> branch; the detail page carries the C-1 patient identity strip,
+> charge lines incl. negative return-credits, payment history and the
+> collect card (B9.3.create → `recordPayment`: locked invoice row
+> (V-9), overpay/zero/cancelled/unknown-method rejected (F-5),
+> `client_ref` idempotency key replays to the ORIGINAL payment
+> (V-8), `mobile|card|bank` demand an external `reference`).
+> Receipts mint `RCP-*`, print via a counted view — reprints render
+> COPY (F-9). Reversal (B9.3.void) is a status change with mandatory
+> reason (F-1/U-2), never a delete, and Z-4 blocks the collector from
+> reversing their own receipt — the denied attempt audits OUTSIDE
+> the rolled-back transaction.
+>
+> **Administrator default access (A1.1/I-9/S-9), built.** The
+> is_system Administrator holds every assignable target automatically:
+> `AdminAccess::grantAll` runs in A1.1 store/update and the seeder,
+> and model `created` hooks (`AdminAccess::attachAdmins` on Branch/
+> Department/Store/ImagingModality) attach all company admins the
+> moment new data needs membership — real `branch_user`/
+> `department_user`/`store_user`/`imaging_modality_user` rows, audited
+> on the target; the strict membership checks still run unchanged
+> (materialised grants, NOT a bypass). `hasPermission` and
+> `permissionSlugs` short-circuit for admins so newly added page keys
+> never lock them out; `permissionLimit` stays null = unlimited.
+> Demotion keeps the granted rows (editable once no longer admin);
+> while the role is held, re-grants keep membership complete even if
+> the user form unticks rows.
+>
+> **I-9 — user↔store assignment, built and STRICT.** The `store_user`
+>  pivot is the ACL: `Store::pharmacyForUser` resolves the actor's
+>  assigned pharmacy store in their branch (assigned ∩ branch ∩
+>  pharmacy ∩ active — no fallback). Every write path re-verifies
+>  membership in `PharmacyStockService::assertStoreAccess` — entry
+>  points (receive/move/setQuarantined) check before the transaction
+>  so the `denied` audit survives, and `postLocked` re-checks the
+>  invariant for direct callers; dispensing resolves the actor's
+>  store so dispense/returns/void legs are covered too. Assignment
+>  is an A1.1 user-edit field with company-scoped `exists` validation
+>  and the Z-6 old→new audit diff; an unassigned user gets 403 with
+>  a store configured, 409 with none.
+>
+> **B10.1–B10.4 — procurement engine, data + service layers built.**
+> Documents: `PRQ → PO → GRN → SINV` (gap-aware F-9 numbers, explicit
+> status machines D-9, `created_by` stamped explicitly so Z-4 works
+> without an HTTP auth context). `ProcurementService` enforces:
+> requisition approve/reject with Z-4 (approver ≠ requester, unless
+> the role holds the `B10.1S` self-approval override). A manual
+> requisition names its intended supplier (required on the form;
+> nullable for system drafts like B10.12 reorder alerts) — a PO
+> converting it must go to that supplier. Documents EDIT only at
+> their open end (unapproved requisitions — draft/submitted — and
+> POs — draft/pending_approval; unpaid supplier invoices — a posted
+> payment locks them, reverse it first) and CANCEL instead
+> of delete (requisition draft/submitted; PO pre-receipt; unpaid
+> invoice) with a mandatory reason — rewritten line sets soft-delete
+> so the prior version stays auditable, and an edited invoice re-runs
+> the I-7 match clearing any prior variance sign-off;
+> PO submit → approve with **Z-4 + Z-5** — the approver's
+> `role_permissions.limit_value` on B10.2 must cover the derived
+> total (F-10; negative lines rejected since they'd slip under the
+> limit; `B10.2S` self-approval override — Z-5 limits still apply);
+> `postGrn` locks the PO (V-9) then posts each line through
+> `PharmacyStockService::receive` — ledger/FEFO batches/I-10 register
+> inherit, the movement links back on `grn_items`, strict over-receipt
+> refusal (PO amendment is the path), reject qty needs a reason (I-5);
+> `enterInvoice` runs the I-7 three-way match (qty vs GRN-received,
+> price vs PO) landing `matched`/`variance` with a `match_detail`
+> breakdown; variance sign-off is a second user (Z-4, `B10.4S`
+> override). All Z-4/Z-5/I-9
+> checks run before the transaction so `denied` audits survive.
+> HTTP: `ProcurementController` + 21 routes under
+> `/procurement/{requisitions,orders,invoices}` gated per-verb by
+> `permission:B10.*,*` — tenant scopes 404 foreign documents (S-19);
+> the UI lives in `Pages/Procurement/` (requisition + order forms
+> with line editors, order detail with lifecycle actions + GRN
+> history, the GRN receive grid, and the supplier-invoice worklist
+> with a per-line match-detail dialog). Sidebar group under
+> Inventory/Procurement gated by B10.1/.2/.4 view.
+>
+> **B10.4 supplier payments — the cash-out leg — is built:**
+> `supplier_payments` (`SPAY` sequence, `client_ref` replay key)
+> + `supplier_invoices.paid_total`; `payInvoice` only accepts
+> `matched` invoices, rejects overpay/zero/negative and
+> reference-required methods without a ref; `paid` rolls when
+> covered. `reverseSupplierPayment` is a second-user action with
+> a mandatory reason (Z-4 check outside the transaction so the
+> denial audits), rolls `paid` back to `matched`, and is
+> audited with old/new `paid_total`. Invoice show page carries
+> the payment history, a pay card (Z-4 hidden for own invoice)
+> and a reverse dialog; index shows paid/due columns. Routes:
+> `GET .../invoices/{si}`, `POST .../pay` (B10.4 create),
+> `POST .../supplier-payments/{sp}/reverse` (B10.4 void).
+> Provenance (I-7): the stock ledger resolves each movement's
+> `source_type`/`source_id` — GRN receipts show their `GRN-*`
+> number deep-linked to the PO page, dispense legs label their
+> dispensation; batch `supplier_id`/`unit_cost` carry GRN cost
+> provenance (A8.24 cost stays separate from selling prices).
+>
+> **B10.7 inter-store transfers — the custody handoff — is built:**
+> `stock_transfers` (`TRN` sequence) + per-drug `items` +
+> per-source-batch `legs` (batch_no/expiry/unit_cost ride along
+> so the destination receives the same batch identity — I-2
+> verified at find-or-create). `StockTransferService` lifecycle:
+> draft (I-9 source access) → dispatch (FEFO `transfer_out` legs,
+> all-or-nothing) → receive (destination-assigned user ≠
+> dispatcher — Z-4, `B10.7S` override; full dispatched qty posts
+> `transfer_in`, then shortages write off at destination with a
+> mandatory A8.22 reason + Z-4 approver when the reason flags it —
+> nothing hangs "in transit" unaccounted) → `received` |
+> `part_received`. Cancel is draft-only with a mandatory reason.
+> Controlled drugs register transfer legs on BOTH sides via the
+> existing postLocked hook (I-10). `StockTransferController` +
+> 7 `/transfers` routes per-verb (view/create/approve/void);
+> worklist scoped to the actor's stores, `show` 404s when the
+> actor belongs to neither side (strict I-9). Pages in
+> `Pages/Transfers/`, sidebar under Procurement.
+>
+> **B10.8 department indents — the internal pull — is built:**
+> `department_indents` (`IND` sequence) + per-drug items.
+> `IndentService` splits access by side (strict I-9): dept
+> members (`department_user`) raise/submit/cancel/close; store
+> members (`store_user`) approve/reject/issue. Approve/reject are
+> Z-4 acts vs the requester (`B10.8S` override); `issueItems`
+> FEFO-picks the store and posts `issue` movements provenanced
+> `source_type='indent_item'` — partials roll `part_issued`,
+> full cover rolls `issued`, and `close` lets the dept accept
+> a shortfall with a mandatory reason. Controlled drugs
+> register the issue legs via postLocked (I-10); the stock
+> ledger's source column deep-links GRN/TRN/IND documents.
+> `IndentController` + 10 `/indents` routes per-verb
+> (create=raise/submit, approve=approve/reject, edit=issue/close,
+> void=cancel); `show` 404s when the actor belongs to neither
+> side. Pages in `Pages/Indents/`.
+>
+> **B10.12 reorder alerts — the derived worklist — is built:**
+> `ReorderAlertService::alertsFor` computes per-assigned-store
+> (I-9) rows for active drugs where issuable balance ≤
+> `drugs.reorder_level` — nothing persists, so a receipt drops
+> the row off the list naturally (severity `critical` at zero,
+> `low` otherwise; suggested qty = level×2 − issuable). Each
+> row cross-references in-flight procurement (open PRQ lines +
+> PO lines with remaining qty) so a buyer can't double-order;
+> `draftRequisition` mints ONE B10.1 draft PRQ at suggested
+> qty, skipping still-covered/healthy picks with the skip
+> reasons audited under B10.12. `GET /alerts/reorder` needs
+> B10.12.view; `POST …/requisition` needs B10.1.create (it IS
+> a requisition). Page `Pages/Inventory/ReorderAlerts.jsx`,
+> sidebar under Procurement.
+>
+> **PO print/email — is built:** `GET /procurement/orders/{po}/print`
+> (B10.2.view) renders `Pages/Procurement/OrderPrint.jsx` and counts
+> every render in `purchase_orders.printed_count` — reprints carry a
+> COPY watermark (F-9). `POST /procurement/orders/{po}/email`
+> (B10.2.edit) sends `PurchaseOrderMail` (the app's first Mailable,
+> blade `emails/purchase-order`) to `suppliers.email` or an explicit
+> `to` override; only post-approval statuses mail
+> (`PurchaseOrder::EMAILABLE` — draft/pending are not official
+> documents, cancelled/closed are dead), and each send stamps
+> `emailed_to`/`emailed_at` + writes an `email` audit (U-2). Both
+> endpoints re-verify the PO under tenant scope after binding (S-7).
+> `MAIL_MAILER=log` in dev — wire SMTP env vars to actually send.
+>
+> **B9.7 refunds — the credit-balance payout — is built:**
+> `refunds` table (`RFD` sequence — `REF` belongs to referral
+> letters; posted|reversed, reason at issue AND reversal,
+> refunded_by/at + reversed_by/at stamps,
+> client_ref for V-8, printed_count for the F-9 voucher).
+> `ChargeService::issueRefund` pays out `paid_total − total`
+> (the credit returns leave behind), capped at that balance —
+> a settled invoice with no credit is unwound via receipt
+> reversal (B9.3), not refund. `reverseRefund` restores the
+> credit with Z-4 second-user (denied audited outside the tx).
+> Both legs roll `paid_total`/status under the invoice lock
+> (V-9); a cancelled invoice keeps its status but still tracks
+> held money. `POST /payments/invoices/{inv}/refund`
+> (B9.7.create) lands on the voucher `GET /refunds/{r}/receipt`
+> (B9.7.view, COPY reprints); `POST /refunds/{r}/reverse` needs
+> B9.7.void. Payments/Show gained the refund card + history.
+>
+> **B9.8 cashier shifts — F-6 is now STRICT:** `cashier_shifts`
+> (`SHF` sequence, `open → closed → approved`); `payments` and
+> `refunds` carry `cashier_shift_id`. `ChargeService::recordPayment`
+> / `issueRefund` reject when the actor holds no open shift — B9.3
+> collection is the only money-in point. `closeShift`
+> (cashier-only, denied-audited for others) snapshots derived
+> expected cash (float + posted cash legs − posted cash refunds)
+> vs declared count — a non-zero variance needs a reason —
+> then `approveShift` needs a supervisor (Z-4; `B9.8S` override
+> stamps the audit). Closed shifts are read-only: reversing a
+> bound receipt/voucher is rejected once the till closes.
+> `Shifts/Index` + `Shifts/Show` pages; Payments/Show warns and
+> disables collect/refund without an open shift.
+>
+> **B9 closeout — the billing domain is now complete.**
+>
+> **A9.1 service catalogue + A9.4 tariffs (the foundation):**
+> `service_items` rides the shared master (code/name/description/
+> display_order/active + `service_item_branch` facilities pivot +
+> `isInUse`); `billing_trigger` is unique-per-company — the ONE item
+> armed to auto-bill on `registration` or `consult`. `service_item_
+> prices` are effective-dated, land `pending`, and only resolve after
+> a DIFFERENT user approves (M-6/Z-4 — denied-audited; `A9.4S` is the
+> self-approval override); approving supersedes older approved rows
+> in the SAME scope only — a category tariff never kills the generic
+> fallback. `ServiceItemPrice::resolve` picks category-then-generic,
+> latest `effective_from <= today`.
+>
+> **B9.1 — bill/invoice creation.** `POST /billing/invoices` builds a
+> manual bill on a registered patient (tenant-scoped picker): lines
+> are catalogue picks (price resolved server-side via the patient's
+> category tariff — F-2, client prices discarded; unpriced services
+> still post, flagged `price_unresolved`) or free-text + explicit
+> price; the F-4 reason is mandatory. `POST …/lines` appends to
+> unpaid/part_paid bills; `POST …/cancel` voids an untouched bill —
+> refused once money moved (F-1: reverse receipts first).
+> `Billing/Invoices|InvoiceCreate|InvoiceShow` pages; the invoice
+> document carries lines, receipts, discounts, claim, deposits, payer.
+>
+> **B9.2 — registration & consultation billing.** One armed item per
+> trigger auto-bills: `postAutoCharge` fires inside check-in
+> ('registration' + 'consult_checkin' — both in `openVisit`) and
+> `startConsultation` ('consult') on the visit's own invoice
+> (`visit_id`, `source_type='visit'`); the `billing_tag` dedupes
+> re-fired events; unarmed = silent no-op — the flow never blocks on a
+> missing catalogue row. 'registration' = a flat check-in charge
+> (tariff-priced, doctor-blind); 'consult_checkin' = the consult fee
+> collected at check-in for pay-before-doctor clinics.
+>
+> **Per-doctor consult fee (price precedence):** for 'consult' and
+> 'consult_checkin' the doctor's own `consultation_fee` wins over the
+> armed item's tariff — the appointment's snapshotted fee when the
+> visit's appointment was with that doctor (D-8 — the booked price
+> survives later profile edits), else the doctor's live profile fee
+> (covering doctor or walk-in). A null fee falls back to the
+> category-then-generic tariff; no fee + no tariff posts 0.00
+> `price_unresolved`. The line's description names the doctor; the
+> audit stamps `price_source` = doctor_fee|tariff|unresolved.
+>
+> **Pay-before-triage gate (two-stage queue):** the queue now runs
+> reception → triage → consultation. Check-in mints a `reception`
+> token (Q- prefix) — but ONLY when the consult fee is settled:
+> `openVisit` skips `issueToken` while `consultFeeOutstanding` is
+> true, so an unpaid patient has no token at all and appears on no
+> surface. Every settlement path calls `releaseConsultGate` —
+> `recordPayment` + `applyDeposit` (invoice settled), `assignPayer`
+> (sponsor-papered = not the patient's debt), `approveDiscount` (a
+> waiver dropping the balance to zero) — which mints the reception
+> token: the patient then appears on the **queue desk** to be called.
+> The B3.2 desk is announce-only (`calling_only`): it offers call /
+> no-answer / recall and refuses start/done — the call IS the
+> hand-off, minting the visit's `triage` token so the patient joins
+> the triage lane (no-answer pulls a still-waiting hand-off back;
+> recall re-announces). A lane `start` on a real point also closes
+> the desk's still-open announcement (→ done). Zero-amount lines,
+> unarmed catalogues and doctor-less visits never hold anyone. The
+> gate is entry-only — a reversed receipt doesn't pull a queued
+> patient back out.
+>
+> **B9.5 — credit/sponsor billing.** `assignPayer` re-papers an
+> UNTOUCHED bill to the patient's in-force `patient_sponsors` coverage
+> (or back); locked once `paid_total > 0` or a claim exists. A
+> sponsor-billed invoice refuses `recordPayment` outright — the till
+> never takes its money; it claims instead.
+>
+> **B9.6 — discount & waiver approval (F-4).** `invoice_discounts`
+> (kind discount|waiver × mode percent|amount, mandatory reason)
+> land `pending`; a DIFFERENT user approves — Z-4 with NO override
+> (the money-leak the rule exists for; denied-audited outside tx).
+> Approval posts a negative `invoice_items` row (total drops via a
+> ledger leg, never an edit — F-1/F-10), percent resolving against
+> the open total at approval, clamped to it. Rejection needs a note.
+>
+> **B9.4 — claim preparation.** `insurance_claims` (`CLM-*`, draft →
+> submitted) are prepared only on sponsor-billed invoices, one per
+> invoice (unique); the claim page lists them. B11 owns tracking,
+> remittance and resubmission from `submitted`.
+>
+> **B9.11 — deposits & advances.** `patient_deposits` (`DEP-*`,
+> posted → exhausted|reversed) hold money on account — collection
+> binds the collector's open shift (F-6), `client_ref` replays
+> (F-5), and `remaining()` DERIVES from `deposit_applications` legs
+> (F-10 — no typed balance). `applyDeposit` mints a real `deposit`-
+> method RCP receipt bound to the APPLIER's shift and rolls the
+> invoice like any collection. `reverseDeposit` is a second-user
+> status change on untouched money (Z-4, denied-audited); applied
+> money unwinds via the receipt reversal — and a deposit bound to a
+> closed shift is read-only. 'deposit' is a mint-only method — the
+> till's `METHODS` never accepts it over the counter.
+>
+> **B9.9 daily collection + B9.10 debtors.** Both reports derive from
+> the ledger (F-10): daily collection reconciles one cashier-day —
+> receipts by method/cashier/shift, refunds netted out, deposits
+> held; debtors ages open balances by raised date (0-30/31-60/61-90/
+> 90+) with patient-vs-sponsor splits. Both audit their views; CSV
+> rides `…-export` routes under the page's export cap.
+>
+> **Built:** B10.10 stock take — `stock_takes` + `stock_take_items`,
+> `STK-*` sequence; snapshot expected balances at creation, count →
+> submit stamps per-line variance, approve posts `adjustment`
+> movements through `postLocked` (I-1/I-5/I-7/I-10 inherit).
+> Z-4: counter ≠ approver, denied-audited; `B10.10S` self-approval
+> override. Found stock posts into a find-or-create batch (I-2).
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 
@@ -120,7 +607,7 @@ Every request is evaluated against all dimensions that apply. All must pass.
 - **A-2** Passwords are hashed with Argon2id (or bcrypt with a strong cost where Argon2id is unavailable). Never reversible encryption, never logged, never returned.
 - **A-3** The password policy from A1.6 is enforced on the server: length, complexity, history, expiry, rejection of common and breached passwords.
 - **A-4** Lockout after the configured failed attempts, with automatic unlock timing and administrator unlock. Lockout and responses MUST NOT reveal whether a username exists. Login errors are generic.
-- **A-5** MFA (TOTP) is required for administrators, finance approvers, pharmacy controlled-drug approvers and any role flagged by the administrator. It is available to every user.
+- **A-5** MFA (TOTP) is required for administrators, finance approvers, pharmacy controlled-drug approvers and any role flagged by the administrator. It is available to every user. A local-testing master switch `MFA_ENABLED` (env → `security.mfa_enabled`, default `true`) turns the whole layer off — no forced enrolment, no challenge — without touching roles or enrolled secrets; never ship it `false` beyond a dev machine.
 - **A-6** Sessions have an idle timeout and an absolute timeout, secure HttpOnly SameSite cookies (or equivalent token storage that is not readable by scripts), rotation on login and privilege change, and immediate revocation on logout, password change, role change, deactivation or lockout.
 - **A-7** Concurrent session limits per role. New login can be configured to end older sessions.
 - **A-8** First login and reset accounts MUST change the password before doing anything else.
@@ -176,6 +663,17 @@ Every request is evaluated against all dimensions that apply. All must pass.
 ## 8. Audit (U)
 
 - **U-1** An append-only audit trail records who, what, when, from where (IP and device), facility, module, record type and ID, old and new values, and the reason where required.
+
+> **Where "required" applies (Dec 2026 standard).** A reason is
+> **mandatory** when the transition voids an issued artefact with
+> downstream effects — referral letters, medical certificates,
+> booked follow-ups, and any financial reversal (F-1) — because the
+> record must explain itself to a reader who no longer has context.
+> A reason is **optional but recorded** on routine clinical
+> corrections (diagnosis withdrawal, prescription/order cancels)
+> where the correction itself is normal workflow; the field stays
+> free-text so the audit still captures one when given. UI labels
+> must say which applies — never "(optional)" on a required field.
 - **U-2** Audit covers: create, update, void, reverse, approve, reject, print, export, login events, permission and role changes, configuration changes, and every READ of a patient record, search, document view and break-glass access.
 - **U-3** Audit records cannot be edited or deleted by any application user or application database account. Protect integrity with hash chaining or write-once storage and alert on tampering or gaps.
 - **U-4** Audit entries are written in the same transaction as the change, or through a guaranteed delivery mechanism. A change that cannot be audited MUST fail.

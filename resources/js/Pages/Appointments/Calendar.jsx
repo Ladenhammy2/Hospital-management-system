@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { AppointmentCalendar, AppointmentStatusBadge } from '@/src/components/scheduling';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -15,8 +16,7 @@ import { FormField } from '@/src/components/ui/forms';
 import { formatDate, formatTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 
 /** B2.2 — doctor calendar: booked appointments as coloured events
  *  over the doctor's recurring schedule windows (background blocks).
@@ -51,18 +51,14 @@ export default function Calendar({ doctorOptions }) {
         >
             <div className="mb-3 flex items-end gap-3">
                 <FormField label="Doctor" className="w-80">
-                    <select
-                        className={selectClass}
+                    <SearchableSelect
                         value={doctorId}
-                        onChange={(e) => {
-                            setDoctorId(e.target.value);
+                        onChange={(v) => {
+                            setDoctorId(v);
                             setEvents([]);
                         }}
-                    >
-                        {doctorOptions.map((d) => (
-                            <option key={d.id} value={d.id}>{d.name}</option>
-                        ))}
-                    </select>
+                        options={doctorOptions.map((d) => ({ value: d.id, label: d.name }))}
+                    />
                 </FormField>
                 <p className="pb-2 text-xs text-muted-foreground">
                     Green wash = the doctor's schedule windows; solid blocks = booked appointments.

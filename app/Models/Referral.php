@@ -20,9 +20,10 @@ use Illuminate\Support\Facades\Auth;
  *  the TRANSITIONS map is the legal machine and the timestamp/audit
  *  bookkeeping lives there — rows written by hand are invalid. */
 #[Fillable([
-    'referral_number', 'direction', 'patient_id', 'visit_id',
+    'referral_number', 'direction', 'patient_id', 'visit_id', 'encounter_id',
     'referrer_id', 'facility_name', 'specialty_id', 'urgency',
-    'reason', 'clinical_summary', 'status', 'sent_at', 'responded_at',
+    'reason', 'referral_reason_id', 'clinical_summary', 'diagnosis_snapshot',
+    'status', 'sent_at', 'responded_at',
     'completed_at', 'response_note', 'cancelled_by', 'cancellation_reason',
 ])]
 class Referral extends Model
@@ -56,6 +57,7 @@ class Referral extends Model
             'sent_at' => 'datetime',
             'responded_at' => 'datetime',
             'completed_at' => 'datetime',
+            'diagnosis_snapshot' => 'array',
         ];
     }
 
@@ -90,6 +92,26 @@ class Referral extends Model
     public function visit(): BelongsTo
     {
         return $this->belongsTo(Visit::class);
+    }
+
+    public function encounter(): BelongsTo
+    {
+        return $this->belongsTo(Encounter::class);
+    }
+
+    public function referralReason(): BelongsTo
+    {
+        return $this->belongsTo(ReferralReason::class);
+    }
+
+    public function issuedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function referrer(): BelongsTo

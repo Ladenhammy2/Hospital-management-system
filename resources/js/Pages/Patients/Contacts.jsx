@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { Pencil, Shield, Star, Trash2, UserPlus, Users } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -13,37 +15,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/src/components/ui/dialogs';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/src/components/ui/tooltips';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
-import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>
-                {href
-                    ? <a href={href} className={cls} aria-label={label}>{children}</a>
-                    : <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>}
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
+
 
 const emptyContact = {
     name: '', relationship_type_id: '', phone: '', alt_phone: '',
@@ -63,8 +42,7 @@ function Flag({ label, checked, onChange }) {
 /** B1.5 — next-of-kin / guardian / guarantor contacts. The primary
  *  contact writes back to the patient's inline NOK fields. */
 export default function Contacts({ patient, contacts, relationshipTypes }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [editing, setEditing] = useState(null); // contact being edited
     const [deleting, setDeleting] = useState(null);
 
@@ -191,19 +169,11 @@ export default function Contacts({ patient, contacts, relationshipTypes }) {
                 { label: 'Contacts' },
             ]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
-            <div className="grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {/* Primary NOK + form */}
                 <section className="space-y-6">
-                    <div className="rounded-lg border bg-white p-6 shadow-sm">
-                        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                            <Shield className="h-4 w-4 text-[#0d4f43]" /> Primary next of kin
-                        </h2>
+                    <Section title="Primary next of kin" icon={Shield}>
                         {patient.nok ? (
                             <div className="space-y-1 text-sm">
                                 <div className="font-medium">{patient.nok.name}</div>
@@ -220,27 +190,20 @@ export default function Contacts({ patient, contacts, relationshipTypes }) {
                                 No next of kin recorded. Add a contact and mark it primary.
                             </p>
                         )}
-                    </div>
+                    </Section>
 
                     {(editing ? canEdit : can('B1.5.create')) && (
-                        <form onSubmit={submit} className="space-y-4 rounded-lg border bg-white p-6 shadow-sm">
-                            <h2 className="flex items-center gap-2 text-sm font-semibold">
-                                <UserPlus className="h-4 w-4 text-[#0d4f43]" />
-                                {editing ? `Edit “${editing.name}”` : 'Add a contact'}
-                            </h2>
+                        <Section title={editing ? `Edit “${editing.name}”` : 'Add a contact'} icon={UserPlus}>
+                        <form onSubmit={submit} className="space-y-4">
                             <FormField label="Full name" required error={form.errors.name}>
                                 <Input value={form.data.name}
                                     onChange={(e) => form.setData('name', e.target.value)} />
                             </FormField>
                             <div className="grid grid-cols-2 gap-4">
                                 <FormField label="Relationship" error={form.errors.relationship_type_id}>
-                                    <select className={selectClass} value={form.data.relationship_type_id}
-                                        onChange={(e) => form.setData('relationship_type_id', e.target.value)}>
-                                        <option value="">—</option>
-                                        {relationshipTypes.map((t) => (
-                                            <option key={t.id} value={t.id}>{t.name}</option>
-                                        ))}
-                                    </select>
+                                    <SearchableSelect value={form.data.relationship_type_id}
+                                        onChange={(v) => form.setData('relationship_type_id', v)}
+                                        options={relationshipTypes.map((t) => ({ value: t.id, label: t.name }))} />
                                 </FormField>
                                 <FormField label="Phone" required error={form.errors.phone}>
                                     <Input value={form.data.phone}
@@ -280,18 +243,16 @@ export default function Contacts({ patient, contacts, relationshipTypes }) {
                                 )}
                             </div>
                         </form>
+                        </Section>
                     )}
                 </section>
 
                 {/* Contacts table */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm lg:col-span-2">
-                    <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
-                        <Users className="h-4 w-4 text-[#0d4f43]" /> All contacts
-                    </h2>
+                <Section title="All contacts" icon={Users} className="lg:col-span-2">
                     <DataTable columns={columns} data={contacts}
                         searchPlaceholder="Search contacts…"
                         emptyTitle="No contacts" emptyDescription="Add a next of kin, guardian or guarantor." />
-                </section>
+                </Section>
             </div>
 
             <Dialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>

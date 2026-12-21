@@ -18,7 +18,8 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { AppointmentStatusBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -39,27 +40,8 @@ import { formatCurrency, formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    const control = href ? (
-        <Link href={href} className={cls} aria-label={label}>{children}</Link>
-    ) : (
-        <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>
-    );
 
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>{control}</TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
 
 /** B2.3 — the day's appointments for this facility: filter by date,
  *  doctor, status; act per lifecycle (check-in → consult → complete,
@@ -281,28 +263,22 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
                     />
                 </FormField>
                 <FormField label="Doctor">
-                    <select
-                        className={cn(selectClass, 'w-56')}
+                    <SearchableSelect
+                        className="w-56"
                         value={filters.doctor_profile_id ?? ''}
-                        onChange={(e) => applyFilters({ doctor_profile_id: e.target.value || undefined })}
-                    >
-                        <option value="">All doctors</option>
-                        {doctorOptions.map((d) => (
-                            <option key={d.id} value={d.id}>{d.name}</option>
-                        ))}
-                    </select>
+                        onChange={(v) => applyFilters({ doctor_profile_id: v || undefined })}
+                        placeholder="All doctors"
+                        options={doctorOptions.map((d) => ({ value: d.id, label: d.name }))}
+                    />
                 </FormField>
                 <FormField label="Status">
-                    <select
-                        className={cn(selectClass, 'w-44')}
+                    <SearchableSelect
+                        className="w-44"
                         value={filters.status ?? ''}
-                        onChange={(e) => applyFilters({ status: e.target.value || undefined })}
-                    >
-                        <option value="">All statuses</option>
-                        {statusOptions.map((s) => (
-                            <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
-                        ))}
-                    </select>
+                        onChange={(v) => applyFilters({ status: v || undefined })}
+                        placeholder="All statuses"
+                        options={statusOptions.map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
+                    />
                 </FormField>
             </div>
 

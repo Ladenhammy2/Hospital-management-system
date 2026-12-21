@@ -32,6 +32,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="SECURITY_PASSWORD_CHECK_BREACHED" value="false"/>
+        <env name="MFA_ENABLED" value="true"/>
         <env name="SECURITY_SESSION_IDLE_MINUTES" value="0"/>
         <env name="SECURITY_SESSION_ABSOLUTE_MINUTES" value="0"/>
         <env name="PULSE_ENABLED" value="false"/>

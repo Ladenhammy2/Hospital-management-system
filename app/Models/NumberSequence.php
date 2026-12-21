@@ -18,14 +18,35 @@ class NumberSequence extends Model
         'APT' => ['prefix' => 'APT-', 'pad_length' => 6],
         'VIS' => ['prefix' => 'VIS-', 'pad_length' => 6],
         'REF' => ['prefix' => 'REF-', 'pad_length' => 6],
+        'CERT' => ['prefix' => 'CERT-', 'pad_length' => 6],
+        'FUP' => ['prefix' => 'FUP-', 'pad_length' => 6],
+        'LAB' => ['prefix' => 'LAB-', 'pad_length' => 6],
+        'DSP' => ['prefix' => 'DSP-', 'pad_length' => 6],
+        'INV' => ['prefix' => 'INV-', 'pad_length' => 6],
+        'RCP' => ['prefix' => 'RCP-', 'pad_length' => 6],
+        'RFD' => ['prefix' => 'RFD-', 'pad_length' => 6],
+        'SHF' => ['prefix' => 'SHF-', 'pad_length' => 6],
+        'PRQ' => ['prefix' => 'PRQ-', 'pad_length' => 6],
+        'PO' => ['prefix' => 'PO-', 'pad_length' => 6],
+        'GRN' => ['prefix' => 'GRN-', 'pad_length' => 6],
+        'SINV' => ['prefix' => 'SINV-', 'pad_length' => 6],
+        'SPAY' => ['prefix' => 'SPAY-', 'pad_length' => 6],
+        'TRN' => ['prefix' => 'TRN-', 'pad_length' => 6],
+        'IND' => ['prefix' => 'IND-', 'pad_length' => 6],
+        'STK' => ['prefix' => 'STK-', 'pad_length' => 6],
+        'CLM' => ['prefix' => 'CLM-', 'pad_length' => 6],
+        'DEP' => ['prefix' => 'DEP-', 'pad_length' => 6],
     ];
 
     /**
      * Atomically allocate the next formatted number. The caller's
      * transaction holds the row lock — concurrent requests serialise
      * here instead of colliding on the same number.
+     *
+     * $defaults seeds prefix/pad_length on first use for types absent
+     * from TYPE_DEFAULTS (e.g. master-code 'MC-*' sequences).
      */
-    public static function next(int $companyId, string $documentType): string
+    public static function next(int $companyId, string $documentType, array $defaults = []): string
     {
         $seq = static::query()->where('company_id', $companyId)
             ->where('document_type', $documentType)
@@ -38,7 +59,7 @@ class NumberSequence extends Model
                 'company_id' => $companyId,
                 'document_type' => $documentType,
                 'next_number' => 1,
-                ...static::TYPE_DEFAULTS[$documentType] ?? [],
+                ...(static::TYPE_DEFAULTS[$documentType] ?? $defaults),
             ]);
             $seq->refresh();
         }

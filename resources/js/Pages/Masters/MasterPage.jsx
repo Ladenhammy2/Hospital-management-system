@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Link, router, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import {
     Ban,
     ChevronRight,
     Download,
+    History,
     Pencil,
     Plus,
     RotateCcw,
@@ -13,7 +14,7 @@ import {
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
 import {
     Dialog,
     DialogContent,
@@ -22,13 +23,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/src/components/ui/dialogs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/src/components/ui/tooltips';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { TAG_COLOURS } from '@/src/lib/constants';
 import { formatCurrency, formatDateTime } from '@/src/lib/formatters';
@@ -37,24 +35,9 @@ import { cn } from '@/src/lib/utils';
 const selectClass =
     'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    const control = href ? (
-        <Link href={href} className={cls} aria-label={label}>{children}</Link>
-    ) : (
-        <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>
-    );
-
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>{control}</TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
+/** Whitelisted icons for meta.rowActions entries — extend as masters
+ *  add row links. */
+const ROW_ACTION_ICONS = { history: History };
 
 function csrfToken() {
     const match = document.cookie.match(/XSRF-TOKEN=([^;]+)/);
@@ -76,6 +59,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const key = meta.pageKey;
     const canEdit = can(`${key}.edit`);
     const canVoid = can(`${key}.void`);
+    const notifications = useNotifications();
 
     const [statusFilter, setStatusFilter] = useState('all');
     const [dialog, setDialog] = useState(null);
@@ -88,10 +72,12 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const [importOpen, setImportOpen] = useState(false);
     const [importRows, setImportRows] = useState(null);
     const [importBusy, setImportBusy] = useState(false);
-    const [importError, setImportError] = useState(null);
     const fileRef = useRef(null);
 
     const extraFields = meta.fields ?? [];
+    // createOnly/editOnly fields render only in the matching dialog mode.
+    const visibleFields = extraFields.filter((f) =>
+        dialog?.mode === 'edit' ? !f.createOnly : !f.editOnly);
     const tree = meta.tree; // {levels, parentKey, levelField} — hierarchical masters
     const extraDefaults = Object.fromEntries(
         extraFields.map((f) => [
@@ -165,14 +151,15 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
 
     const submitImport = (dryRun) => {
         const file = fileRef.current?.files?.[0];
-        if (!file) { setImportError('Choose a CSV file first.'); return; }
+        if (!file) { notifications.error('Choose a CSV file first.'); return; }
 
         const body = new FormData();
         body.append('file', file);
         body.append('dry_run', dryRun ? '1' : '0');
 
         setImportBusy(true);
-        setImportError(null);
+
+
         fetch(meta.routes.import, {
             method: 'POST',
             headers: { 'X-XSRF-TOKEN': csrfToken(), Accept: 'application/json' },
@@ -181,7 +168,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             .then(async (res) => {
                 const json = await res.json();
                 if (!res.ok) {
-                    setImportError(json.message ?? 'Import failed.');
+                    notifications.error(json.message ?? 'Import failed.');
                     if (json.rows) setImportRows(json.rows);
                     return;
                 }
@@ -194,7 +181,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     router.reload({ only: ['rows'] });
                 }
             })
-            .catch(() => setImportError('Import request failed.'))
+            .catch(() => notifications.error('Import request failed.'))
             .finally(() => setImportBusy(false));
     };
 
@@ -234,21 +221,17 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                                 && (i === 0 ? !r[parentKey] : String(r[parentKey]) === String(cascadeChain[i - 1]))
                             );
                             return (
-                                <select
+                                <SearchableSelect
                                     key={i}
-                                    className={selectClass}
                                     value={cascadeChain[i] ?? ''}
-                                    onChange={(e) => {
-                                        const v = e.target.value ? Number(e.target.value) : null;
+                                    placeholder={`— ${levels[i][0].toUpperCase() + levels[i].slice(1)} —`}
+                                    onChange={(raw) => {
+                                        const v = raw ? Number(raw) : null;
                                         setCascadeChain([...cascadeChain.slice(0, i), ...(v ? [v] : [])]);
                                         form.setData(f.name, i === depth - 1 ? v : null);
                                     }}
-                                >
-                                    <option value="">— {levels[i][0].toUpperCase() + levels[i].slice(1)} —</option>
-                                    {opts.map((o) => (
-                                        <option key={o.id} value={o.id}>{o.name}</option>
-                                    ))}
-                                </select>
+                                    options={opts}
+                                />
                             );
                         })}
                         {depth <= 0 && (
@@ -269,11 +252,11 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     || String(o[f.matchKey ?? 'parent_id']) === String(form.data[f.dependsOn]));
             return (
                 <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
-                    <select
-                        className={selectClass}
+                    <SearchableSelect
                         value={common.value}
-                        onChange={(e) => {
-                            form.setData(f.name, e.target.value);
+                        disabled={common.disabled}
+                        onChange={(v) => {
+                            form.setData(f.name, v);
                             // A changed parent clears stale child selections.
                             meta.fields.forEach((g) => {
                                 if (g.dependsOn === f.name) form.setData(g.name, '');
@@ -284,12 +267,8 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                                 form.setData(tree.parentKey, null);
                             }
                         }}
-                    >
-                        <option value="">—</option>
-                        {options.map((o) => (
-                            <option key={o.id} value={o.id}>{o.name}</option>
-                        ))}
-                    </select>
+                        options={options}
+                    />
                 </FormField>
             );
         }
@@ -303,6 +282,18 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             return (
                 <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className="sm:col-span-2">
                     <div className="flex flex-wrap gap-2">
+                        {/* selectAll — one chip that toggles every option (e.g. "Every day") */}
+                        {f.selectAll && options.length > 0 && (
+                            <label className="flex items-center gap-2 rounded-md border border-dashed border-[#0d6b58] px-3 py-2 text-sm font-medium">
+                                <input
+                                    type="checkbox"
+                                    className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                                    checked={selected.length === options.length}
+                                    onChange={(e) => form.setData(f.name, e.target.checked ? options.map((o) => o.id) : [])}
+                                />
+                                {f.selectAll === true ? 'All' : f.selectAll}
+                            </label>
+                        )}
                         {options.map((o) => (
                             <label key={o.id} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
                                 <input
@@ -355,6 +346,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 <Input
                     type={['number', 'date', 'time'].includes(f.type) ? f.type : 'text'}
                     min={f.type === 'number' ? '0' : undefined}
+                    step={f.step}
                     value={common.value}
                     placeholder={f.placeholder}
                     onChange={(e) => form.setData(f.name, e.target.value)}
@@ -483,6 +475,14 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 const r = row.original;
                 return (
                     <div className="flex items-center gap-1">
+                        {(meta.rowActions ?? []).map((a) => {
+                            const Icon = ROW_ACTION_ICONS[a.icon] ?? History;
+                            return !r.deleted_at && (
+                                <ActionButton key={a.label} label={a.label} href={route(a.href, r.id)}>
+                                    <Icon className="h-4 w-4" />
+                                </ActionButton>
+                            );
+                        })}
                         {!r.deleted_at && canEdit && (
                             <ActionButton label="Edit" onClick={() => openEdit(r)}>
                                 <Pencil className="h-4 w-4" />
@@ -532,7 +532,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     )}
                     {can(`${key}.create`) && (
                         <>
-                            <Button variant="outline" onClick={() => { setImportRows(null); setImportError(null); setImportOpen(true); }}>
+                            <Button variant="outline" onClick={() => { setImportRows(null); setImportOpen(true); }}>
                                 <Upload className="h-4 w-4" /> Import CSV
                             </Button>
                             <Button onClick={openCreate}>
@@ -584,29 +584,26 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                 toolbar={
                     <>
                         {tree && (
-                            <select
-                                className={cn(selectClass, 'w-40')}
+                            <SearchableSelect
+                                className="w-40"
                                 value={levelFilter}
-                                onChange={(e) => setLevelFilter(e.target.value)}
-                            >
-                                <option value="">Hierarchy</option>
-                                <option value="all">All levels</option>
-                                {tree.levels.map((l) => (
-                                    <option key={l} value={l}>
-                                        {l[0].toUpperCase() + l.slice(1)}s
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(v) => setLevelFilter(v)}
+                                placeholder="Hierarchy"
+                                options={[
+                                    { value: 'all', label: 'All levels' },
+                                    ...tree.levels.map((l) => ({
+                                        value: l,
+                                        label: `${l[0].toUpperCase() + l.slice(1)}s`,
+                                    })),
+                                ]}
+                            />
                         )}
-                        <select
-                            className={cn(selectClass, 'w-36')}
+                        <SearchableSelect
+                            className="w-36"
                             value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                        >
-                            <option value="all">All statuses</option>
-                            <option value="active">Active</option>
-                            <option value="inactive">Inactive</option>
-                        </select>
+                            onChange={(v) => setStatusFilter(v)}
+                            options={[['all', 'All statuses'], ['active', 'Active'], ['inactive', 'Inactive']]}
+                        />
                     </>
                 }
             />
@@ -624,10 +621,11 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     </DialogHeader>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <FormField label="Code" required error={form.errors.code} hint="Short unique code for imports and reports">
+                        <FormField label="Code" required={!meta.codeAuto} error={form.errors.code}
+                            hint={meta.codeAuto ? `Leave blank to auto-generate (e.g. ${meta.codeExample})` : 'Short unique code for imports and reports'}>
                             <Input value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} />
                         </FormField>
-                        {extraFields.filter((f) => f.span === 'half').map(fieldControl)}
+                        {visibleFields.filter((f) => f.span === 'half').map(fieldControl)}
                         <FormField label="Name" required={!meta.nameOptional} error={form.errors.name} className="sm:col-span-2"
                             hint={meta.nameOptional ? 'Leave blank to auto-generate a label' : undefined}>
                             <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
@@ -639,7 +637,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                                 onChange={(e) => form.setData('description', e.target.value)}
                             />
                         </FormField>
-                        {extraFields.filter((f) => f.span === 'full').map(fieldControl)}
+                        {visibleFields.filter((f) => f.span === 'full').map(fieldControl)}
                         <FormField label="Display order" error={form.errors.display_order} hint="Controls sort order in dropdowns">
                             <Input type="number" min="0" value={form.data.display_order} onChange={(e) => form.setData('display_order', e.target.value)} />
                         </FormField>
@@ -654,7 +652,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                                 Available on new records
                             </label>
                         </FormField>
-                        {extraFields.filter((f) => f.span === 'inline').map(fieldControl)}
+                        {visibleFields.filter((f) => f.span === 'inline').map(fieldControl)}
                         <FormField label="Facility scope" error={form.errors.facility_ids} hint="Leave blank for all facilities" className="sm:col-span-2">
                             <div className="flex flex-wrap gap-2">
                                 {branchOptions.map((b) => (
@@ -702,7 +700,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             </Dialog>
 
             {/* CSV import with row-by-row preview */}
-            <Dialog open={importOpen} onOpenChange={(open) => { if (!open) { setImportOpen(false); setImportRows(null); setImportError(null); } }}>
+            <Dialog open={importOpen} onOpenChange={(open) => { if (!open) { setImportOpen(false); setImportRows(null); } }}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>Import {meta.singular.toLowerCase()} rows from CSV</DialogTitle>
@@ -714,7 +712,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
 
                     <div className="space-y-3">
                         <input ref={fileRef} type="file" accept=".csv,text/csv" className="text-sm" />
-                        {importError && <p className="text-sm font-medium text-destructive">{importError}</p>}
+
 
                         {importRows && (
                             <div className="max-h-72 overflow-y-auto rounded-md border">

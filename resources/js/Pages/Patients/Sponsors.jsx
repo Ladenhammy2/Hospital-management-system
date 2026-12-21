@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { Building2, Pencil, ShieldCheck, Star, Trash2 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -13,37 +15,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/src/components/ui/dialogs';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/src/components/ui/tooltips';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
-import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>
-                {href
-                    ? <a href={href} className={cls} aria-label={label}>{children}</a>
-                    : <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>}
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
+
 
 const emptyLink = {
     sponsor_id: '', member_no: '', policy_no: '', valid_from: '',
@@ -53,8 +32,7 @@ const emptyLink = {
 /** B1.8 — patient ↔ sponsor coverage links. A "current" link satisfies
  *  sponsor-gated categories (B1.9) and feeds billing's payer pick. */
 export default function Sponsors({ patient, links, sponsors }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [editing, setEditing] = useState(null);
     const [deleting, setDeleting] = useState(null);
 
@@ -197,33 +175,18 @@ export default function Sponsors({ patient, links, sponsors }) {
                 { label: 'Sponsors' },
             ]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {form.errors.sponsor_id && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {form.errors.sponsor_id}
-                </div>
-            )}
 
-            <div className="grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-3">
+
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {(editing ? canEdit : can('B1.8.create')) && (
-                    <section>
-                        <form onSubmit={submit} className="space-y-4 rounded-lg border bg-white p-6 shadow-sm">
-                            <h2 className="flex items-center gap-2 text-sm font-semibold">
-                                <ShieldCheck className="h-4 w-4 text-[#0d4f43]" />
-                                {editing ? 'Edit coverage' : 'Link a sponsor'}
-                            </h2>
+                    <Section title={editing ? 'Edit coverage' : 'Link a sponsor'} icon={ShieldCheck}>
+                        <form onSubmit={submit} className="space-y-4">
                             <FormField label="Sponsor" required error={form.errors.sponsor_id}>
-                                <select className={selectClass} value={form.data.sponsor_id}
-                                    onChange={(e) => form.setData('sponsor_id', e.target.value)}>
-                                    <option value="">—</option>
-                                    {sponsors.map((s) => (
-                                        <option key={s.id} value={s.id}>{s.name} ({s.sponsor_type})</option>
-                                    ))}
-                                </select>
+                                <SearchableSelect value={form.data.sponsor_id}
+                                    onChange={(v) => form.setData('sponsor_id', v)}
+                                    options={sponsors.map((s) => ({ value: s.id, label: `${s.name} (${s.sponsor_type})` }))}
+                                />
                             </FormField>
                             <div className="grid grid-cols-2 gap-4">
                                 <FormField label="Member no." error={form.errors.member_no}>
@@ -272,19 +235,16 @@ export default function Sponsors({ patient, links, sponsors }) {
                                 )}
                             </div>
                         </form>
-                    </section>
+                    </Section>
                 )}
 
-                <section className={cn('rounded-lg border bg-white p-6 shadow-sm',
-                    (editing ? canEdit : can('B1.8.create')) ? 'lg:col-span-2' : 'lg:col-span-3')}>
-                    <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
-                        <Building2 className="h-4 w-4 text-[#0d4f43]" /> Coverage
-                    </h2>
+                <Section title="Coverage" icon={Building2}
+                    className={(editing ? canEdit : can('B1.8.create')) ? 'lg:col-span-2' : 'lg:col-span-3'}>
                     <DataTable columns={columns} data={links}
                         searchPlaceholder="Search coverage…"
                         emptyTitle="No sponsors linked"
                         emptyDescription="Link an insurer, employer or scheme that pays for this patient." />
-                </section>
+                </Section>
             </div>
 
             <Dialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>

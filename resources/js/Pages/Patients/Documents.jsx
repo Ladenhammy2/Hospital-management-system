@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { Camera, Download, FileText, Trash2, Upload } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
-import { Button } from '@/src/components/ui/buttons';
+import { ActionButton, Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import {
     Dialog,
     DialogContent,
@@ -13,37 +15,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/src/components/ui/dialogs';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/src/components/ui/tooltips';
 import { FormField } from '@/src/components/ui/forms';
 import { Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
-import { cn } from '@/src/lib/utils';
 
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
 
-function ActionButton({ label, onClick, href, destructive, children }) {
-    const cls = cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-input bg-white text-muted-foreground shadow-sm transition-colors hover:bg-gray-50 hover:text-foreground',
-        destructive && 'text-destructive hover:bg-destructive/10'
-    );
-    return (
-        <Tooltip delayDuration={0}>
-            <TooltipTrigger asChild>
-                {href
-                    ? <a href={href} className={cls} aria-label={label}>{children}</a>
-                    : <button type="button" onClick={onClick} className={cls} aria-label={label}>{children}</button>}
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    );
-}
+
 
 const fmtSize = (bytes) =>
     bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB'
@@ -53,8 +32,7 @@ const fmtSize = (bytes) =>
 /** B1.7 — patient photo + attached documents. Files are private;
  *  the view/download routes are the only way bytes leave the disk. */
 export default function Documents({ patient, documents, docTypes }) {
-    const { flash } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [deleting, setDeleting] = useState(null);
 
     const photoForm = useForm({ photo: null });
@@ -115,7 +93,7 @@ export default function Documents({ patient, documents, docTypes }) {
             enableSorting: false,
             cell: ({ row }) => (
                 <div className="flex items-center gap-1">
-                    <ActionButton label="Open" href={url(`patients/${patient.id}/documents/${row.original.id}`)}>
+                    <ActionButton label="Open" external href={url(`patients/${patient.id}/documents/${row.original.id}`)}>
                         <Download className="h-4 w-4" />
                     </ActionButton>
                     {can('B1.7.void') && (
@@ -138,16 +116,10 @@ export default function Documents({ patient, documents, docTypes }) {
                 { label: 'Documents' },
             ]}
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
 
-            <div className="grid max-w-5xl grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {/* Photo */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm">
-                    <h2 className="mb-4 text-sm font-semibold">Profile photo</h2>
+                <Section title="Profile photo">
                     <div className="mb-4 flex h-36 w-36 items-center justify-center overflow-hidden rounded-lg bg-[#0d4f43]/10">
                         {patient.has_photo ? (
                             <img
@@ -174,22 +146,18 @@ export default function Documents({ patient, documents, docTypes }) {
                     ) : !patient.has_photo && (
                         <p className="text-xs text-muted-foreground">No photo on file.</p>
                     )}
-                </section>
+                </Section>
 
                 {/* Upload + list */}
-                <section className="rounded-lg border bg-white p-6 shadow-sm lg:col-span-2">
+                <Section className="lg:col-span-2">
                     {can('B1.7.create') && (
                         <form onSubmit={uploadDoc} className="mb-6 space-y-4 border-b pb-6">
                             <h2 className="text-sm font-semibold">Attach a document</h2>
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <FormField label="Type" required error={docForm.errors.doc_type}>
-                                    <select className={selectClass} value={docForm.data.doc_type}
-                                        onChange={(e) => docForm.setData('doc_type', e.target.value)}>
-                                        <option value="">—</option>
-                                        {docTypes.map((t) => (
-                                            <option key={t.id} value={t.id}>{t.name}</option>
-                                        ))}
-                                    </select>
+                                    <SearchableSelect value={docForm.data.doc_type}
+                                        onChange={(v) => docForm.setData('doc_type', v)}
+                                        options={docTypes.map((t) => ({ value: t.id, label: t.name }))} />
                                 </FormField>
                                 <FormField label="Title" required error={docForm.errors.title}>
                                     <Input value={docForm.data.title} placeholder="e.g. National ID front"
@@ -217,7 +185,7 @@ export default function Documents({ patient, documents, docTypes }) {
                     <DataTable columns={columns} data={documents}
                         searchPlaceholder="Search documents…"
                         emptyTitle="No documents" emptyDescription="Attach a document above." />
-                </section>
+                </Section>
             </div>
 
             <Dialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>

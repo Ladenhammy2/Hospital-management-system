@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import {
     Ban,
@@ -8,6 +8,7 @@ import {
     History,
     Pencil,
     RotateCcw,
+    ShieldAlert,
     ShieldCheck,
     Stethoscope,
     Trash2,
@@ -15,6 +16,7 @@ import {
     Users,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
+import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import {
@@ -40,20 +42,11 @@ function Row({ label, value }) {
     );
 }
 
-function Section({ title, children }) {
-    return (
-        <section className="rounded-lg border bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-sm font-semibold">{title}</h2>
-            {children}
-        </section>
-    );
-}
 
 /** B1.3 — Patient Profile: banner + full demographics + change
  *  history. Actions are capability-gated (edit / deactivate / void). */
 export default function Show({ patient, locationPath, history }) {
-    const { flash, errors } = usePage().props;
-    const { can } = usePermissions();
+        const { can } = usePermissions();
     const [confirmDelete, setConfirmDelete] = useState(false);
 
     const p = patient;
@@ -110,6 +103,13 @@ export default function Show({ patient, locationPath, history }) {
                             </Link>
                         </Button>
                     )}
+                    {can('B5.5.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`patients/${p.id}/allergies`)}>
+                                <ShieldAlert className="h-4 w-4" /> Allergies
+                            </Link>
+                        </Button>
+                    )}
                     {canEdit && (
                         <Button asChild size="sm">
                             <Link href={url(`patients/${p.id}/edit`)}>
@@ -137,19 +137,11 @@ export default function Show({ patient, locationPath, history }) {
                 </div>
             }
         >
-            {flash?.success && (
-                <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                    {flash.success}
-                </div>
-            )}
-            {errors?.delete && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {errors.delete}
-                </div>
-            )}
+
+
 
             {/* Banner — name, age, sex, MRN, category, alert icons (spec). */}
-            <section className="mb-6 rounded-lg border bg-white p-6 shadow-sm">
+            <Section className="mb-6">
                 <div className="flex items-center gap-4">
                     <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[#0d4f43]/10 text-[#0d4f43]">
                         {p.has_photo ? (
@@ -183,7 +175,7 @@ export default function Show({ patient, locationPath, history }) {
                         </p>
                     </div>
                 </div>
-            </section>
+            </Section>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <Section title="Contact & identification">

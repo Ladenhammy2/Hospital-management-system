@@ -1,10 +1,14 @@
 import InputError from '@/Components/InputError';
 import { Link, useForm } from '@inertiajs/react';
+import { useEffect } from 'react';
+import { useNotifications } from '@/src/hooks/use-notifications';
 import { Button } from '@/src/components/ui/buttons';
 import { Input } from '@/src/components/ui/inputs';
 import AuthLayout from '@/src/components/layout/auth-layout/auth-layout';
 
 export default function ForgotPassword({ status }) {
+    const notifications = useNotifications();
+    useEffect(() => { status && notifications.success(status); }, [status]);
     const { data, setData, post, processing, errors } = useForm({
         email: '',
     });
@@ -21,11 +25,7 @@ export default function ForgotPassword({ status }) {
                 we'll send you a reset link.
             </p>
 
-            {status && (
-                <div className="mb-4 w-full max-w-xs rounded-md bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
-                    {status}
-                </div>
-            )}
+
 
             <form onSubmit={submit} className="w-full max-w-xs space-y-4">
                 <div>
