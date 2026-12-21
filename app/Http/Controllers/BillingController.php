@@ -34,12 +34,16 @@ class BillingController extends Controller
     {
         $status = $request->string('status')->toString() ?: 'all';
         $payer = $request->string('payer')->toString() ?: 'all';
+        $scope = $request->string('scope')->toString();
         $q = trim($request->string('q')->toString());
         $from = $request->date('from')?->toDateString();
         $to = $request->date('to')?->toDateString();
 
         $rows = Invoice::with(['patient:id,mrn,first_name,middle_name,last_name',
             'patientSponsor.sponsor:id,name', 'claim:id,invoice_id,status'])
+            // OP invoices = registered-patient bills (the outpatient
+            // pathway); anonymous counter sales carry no patient_id.
+            ->when($scope === 'op', fn ($s) => $s->whereNotNull('patient_id'))
             ->when($status !== 'all', fn ($s) => $s->where('status', $status))
             ->when($payer !== 'all', fn ($s) => $s->where('payer', $payer))
             ->when($q !== '', fn ($s) => $s->where(fn ($w) => $w
@@ -51,11 +55,18 @@ class BillingController extends Controller
             ))
             ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
             ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
-            ->orderByDesc('id')->limit(300)->get()
-            ->map(fn (Invoice $inv) => [
+            ->orderByDesc('id')->limit(300)->get();
+
+        // Anonymous buyers (counter sales, unregistered walk-ins) carry
+        // their name on the source document, not a patient record.
+        $buyerNames = $this->buyerNames($rows);
+
+        $rows = $rows->map(fn (Invoice $inv) => [
                 'id' => $inv->id,
                 'number' => $inv->invoice_number,
-                'patient' => $inv->patient?->fullName() ?? 'Walk-in sale',
+                'patient' => $inv->patient?->fullName()
+                    ?? $buyerNames["{$inv->source_type}:{$inv->source_id}"]
+                    ?? 'Walk-in sale',
                 'mrn' => $inv->patient?->mrn,
                 'source' => $inv->source_type ?? 'manual',
                 'payer' => $inv->payer,
@@ -70,7 +81,8 @@ class BillingController extends Controller
 
         return Inertia::render('Billing/Invoices', [
             'rows' => $rows,
-            'filters' => ['status' => $status, 'payer' => $payer, 'q' => $q, 'from' => $from, 'to' => $to],
+            'filters' => ['status' => $status, 'payer' => $payer, 'scope' => $scope,
+                'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
                 'open' => Invoice::whereIn('status', ['unpaid', 'part_paid'])->count(),
                 'outstanding' => (float) Invoice::whereIn('status', ['unpaid', 'part_paid'])
@@ -82,6 +94,128 @@ class BillingController extends Controller
                 'raised_today' => (float) Invoice::whereDate('created_at', today())->sum('total'),
             ],
         ]);
+    }
+
+    // ---------------- OP consolidated invoice ----------------
+
+    /** Category order for the consolidated OP invoice — the patient's
+     *  whole episode billed as one document, grouped by charge source. */
+    private const OP_CATEGORIES = [
+        'visit' => 'Consultation & visit charges',
+        'lab_order' => 'Laboratory',
+        'imaging_order' => 'Radiology',
+        'prescription' => 'Prescriptions',
+        'dispensation' => 'Pharmacy',
+        'manual' => 'Other charges',
+    ];
+
+    /** OP invoices — patients with live bills, most recent activity
+     *  first. The landing list; a row opens the consolidated invoice. */
+    public function opInvoices(Request $request): Response
+    {
+        AuditLogger::record('view', null, module: 'billing', pageKey: 'B9.1',
+            reason: 'OP invoice register viewed');
+
+        $patients = Invoice::whereNotNull('patient_id')
+            ->where('status', '!=', 'cancelled')
+            ->with('patient:id,mrn,first_name,middle_name,last_name,phone')
+            ->orderByDesc('id')
+            ->get(['id', 'patient_id', 'total', 'paid_total', 'status', 'created_at'])
+            ->groupBy('patient_id')
+            ->map(fn ($g) => [
+                'patient_id' => $g->first()->patient_id,
+                'name' => $g->first()->patient?->fullName(),
+                'mrn' => $g->first()->patient?->mrn,
+                'invoices' => $g->count(),
+                'billed' => (float) $g->sum('total'),
+                'due' => (float) $g->sum(fn ($i) => max(0, (float) $i->total - (float) $i->paid_total)),
+                'status' => $g->every(fn ($i) => $i->status === 'paid') ? 'paid'
+                    : ($g->every(fn ($i) => $i->status === 'unpaid') ? 'unpaid' : 'part_paid'),
+                'last' => $g->max('created_at')?->toDateTimeString(),
+            ])
+            ->sortByDesc('last')->values()->all();
+
+        return Inertia::render('Billing/OpInvoices', ['patients' => $patients]);
+    }
+
+    /** The consolidated OP invoice — every live charge for the patient
+     *  folded into one document: consultation, labs, imaging, pharmacy,
+     *  other. Lines keep their source invoice number + status so each
+     *  charge drills back to its billing document. */
+    public function opInvoice(Request $request, Patient $patient): Response
+    {
+        AuditLogger::record('view', null, module: 'billing', pageKey: 'B9.1',
+            reason: "OP consolidated invoice viewed for {$patient->mrn}");
+
+        $invoices = Invoice::where('patient_id', $patient->id)
+            ->where('status', '!=', 'cancelled')
+            ->with('items')
+            ->orderBy('created_at')->get();
+
+        $sections = collect(self::OP_CATEGORIES)
+            ->map(fn ($label, $key) => [
+                'key' => $key, 'label' => $label,
+                'lines' => $invoices->where('source_type', $key)->flatMap(fn ($inv) =>
+                    $inv->items->map(fn ($l) => [
+                        'id' => $l->id,
+                        'date' => $inv->created_at?->format('d/m/Y'),
+                        'description' => $l->description,
+                        'invoice' => $inv->invoice_number,
+                        'invoice_id' => $inv->id,
+                        'qty' => (float) $l->quantity,
+                        'unit' => (float) $l->unit_price,
+                        'total' => (float) $l->total,
+                        'status' => $inv->status,
+                        'unresolved' => (bool) $l->price_unresolved,
+                    ]))->all(),
+            ])
+            ->filter(fn ($s) => $s['lines'] !== [])
+            ->values()
+            ->map(fn ($s) => $s + [
+                'billed' => (float) $invoices->where('source_type', $s['key'])->sum('total'),
+                'paid' => (float) $invoices->where('source_type', $s['key'])->sum('paid_total'),
+            ])
+            ->all();
+
+        $patient->loadMissing(['gender:id,name', 'category:id,name']);
+
+        return Inertia::render('Billing/OpInvoice', [
+            'patient' => [
+                'id' => $patient->id, 'name' => $patient->fullName(),
+                'mrn' => $patient->mrn, 'phone' => $patient->phone,
+                'category' => $patient->category?->name,
+                'gender' => $patient->gender?->name,
+                'age' => $patient->ageLabel(),
+            ],
+            'sections' => $sections,
+            'totals' => [
+                'billed' => (float) $invoices->sum('total'),
+                'paid' => (float) $invoices->sum('paid_total'),
+                'due' => (float) $invoices->sum(fn ($i) => max(0, (float) $i->total - (float) $i->paid_total)),
+                'invoices' => $invoices->count(),
+            ],
+        ]);
+    }
+
+    /** Anonymous-buyer invoices have no patient — the name lives on the
+     *  source document (dispensation counter sale, imaging walk-in).
+     *  Keyed `source_type:id` — ids collide across source tables. */
+    protected function buyerNames(\Illuminate\Support\Collection $invoices): array
+    {
+        $anon = $invoices->whereNull('patient_id');
+        $dispIds = $anon->where('source_type', 'dispensation')->pluck('source_id')->filter()->all();
+        $imgIds = $anon->where('source_type', 'imaging_order')->pluck('source_id')->filter()->all();
+
+        return array_merge(
+            $dispIds
+                ? \App\Models\Dispensation::whereIn('id', $dispIds)->pluck('buyer_name', 'id')
+                    ->mapWithKeys(fn ($n, $id) => ["dispensation:{$id}" => $n])->all()
+                : [],
+            $imgIds
+                ? \App\Models\ImagingOrder::whereIn('id', $imgIds)->pluck('buyer_name', 'id')
+                    ->mapWithKeys(fn ($n, $id) => ["imaging_order:{$id}" => $n])->all()
+                : [],
+        );
     }
 
     // ---------------- create ----------------

@@ -535,6 +535,13 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > refused once money moved (F-1: reverse receipts first).
 > `Billing/Invoices|InvoiceCreate|InvoiceShow` pages; the invoice
 > document carries lines, receipts, discounts, claim, deposits, payer.
+> The register sits under Billing → Receipts; Billing → OP Invoices is
+> the patient-centric roll-up: pick a patient and every live
+> (non-cancelled) bill folds into one consolidated OP invoice grouped
+> by source — visit → lab → imaging → prescription → dispensation →
+> manual — each line keeping its source `INV-` number + status for
+> drill-back, with per-section subtotals and billed/paid/balance
+> totals (`/billing/op-invoice/{patient}`, B9.1.view).
 >
 > **B9.2 — registration & consultation billing.** One armed item per
 > trigger auto-bills: `postAutoCharge` fires inside check-in

@@ -911,6 +911,12 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B9.1,create')->name('billing.invoices.create');
     Route::get('/billing/invoices/patient-search', [\App\Http\Controllers\BillingController::class, 'patientSearch'])
         ->middleware('permission:B9.1,view')->name('billing.invoices.patient-search');
+    // OP consolidated invoice — the patient's whole episode folded
+    // into one document: consultation → labs → imaging → pharmacy.
+    Route::get('/billing/op-invoice', [\App\Http\Controllers\BillingController::class, 'opInvoices'])
+        ->middleware('permission:B9.1,view')->name('billing.op-invoices');
+    Route::get('/billing/op-invoice/{patient}', [\App\Http\Controllers\BillingController::class, 'opInvoice'])
+        ->middleware('permission:B9.1,view')->name('billing.op-invoice');
     Route::post('/billing/invoices', [\App\Http\Controllers\BillingController::class, 'store'])
         ->middleware('permission:B9.1,create')->name('billing.invoices.store');
     Route::get('/billing/invoices/{invoice}', [\App\Http\Controllers\BillingController::class, 'show'])

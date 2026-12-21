@@ -26,9 +26,11 @@ export default function InvoicesIndex({ rows, filters, stats }) {
     const [q, setQ] = useState(filters.q || '');
     const [status, setStatus] = useState(filters.status || 'all');
     const [payer, setPayer] = useState(filters.payer || 'all');
+    const scoped = filters.scope === 'op';
 
     const apply = (over = {}) => router.get(url('billing/invoices'), {
         q: over.q ?? q, status: over.status ?? status, payer: over.payer ?? payer,
+        scope: scoped ? 'op' : undefined,
         // 'from' present in over = an explicit change (clearing included).
         from: 'from' in over ? (over.from || undefined) : (filters.from || undefined),
         to: 'to' in over ? (over.to || undefined) : (filters.to || undefined),
@@ -87,9 +89,11 @@ export default function InvoicesIndex({ rows, filters, stats }) {
 
     return (
         <AppLayout
-            title="Billing — invoices"
-            description="Every bill in one ledger — manual bills, visit auto-charges, dispensations. Collection happens at the cashier desk (B9.3)."
-            breadcrumbs={[{ label: 'Billing' }, { label: 'Invoices' }]}
+            title={scoped ? 'Billing — OP invoices' : 'Billing — receipts'}
+            description={scoped
+                ? 'Outpatient invoices — bills on registered patients (visits, labs, imaging, pharmacy). Counter sales to unregistered buyers live on the Receipts register.'
+                : 'Every bill in one ledger — manual bills, visit auto-charges, dispensations. Collection happens at the cashier desk (B9.3).'}
+            breadcrumbs={[{ label: 'Billing' }, { label: scoped ? 'OP Invoices' : 'Receipts' }]}
         >
             <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <StatCard title="Open bills" value={stats.open} icon={FileText} />

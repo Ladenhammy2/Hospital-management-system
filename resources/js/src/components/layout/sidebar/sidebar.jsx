@@ -149,7 +149,8 @@ const MAIN_MENU = [
         { label: 'Suppliers', href: 'masters/suppliers', icon: Package, permission: 'A8.14.view' },
     ] },
     { label: 'Billing', href: 'billing/invoices', icon: CreditCard, children: [
-        { label: 'Invoices', href: 'billing/invoices', icon: FileText, permission: 'B9.1.view' },
+        { label: 'Receipts', href: 'billing/invoices', icon: ReceiptText, permission: 'B9.1.view' },
+        { label: 'OP Invoices', href: 'billing/op-invoice', icon: FileText, permission: 'B9.1.view' },
         { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
         { label: 'Claims', href: 'billing/claims', icon: ShieldCheck, permission: 'B9.4.view' },
         { label: 'Deposits', href: 'billing/deposits', icon: Wallet, permission: 'B9.11.view' },
