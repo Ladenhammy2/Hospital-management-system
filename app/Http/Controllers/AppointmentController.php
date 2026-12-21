@@ -24,12 +24,14 @@ class AppointmentController extends Controller
         AuditLogger::record('view', null, module: 'appointments', pageKey: 'B2.3',
             reason: 'Appointment list viewed');
 
-        $date = $request->date('date')?->toDateString() ?? now()->toDateString();
+        $from = $request->date('from')?->toDateString() ?? now()->toDateString();
+        $to = $request->date('to')?->toDateString() ?? $from;
         $status = $request->string('status')->toString();
         $doctorId = $request->integer('doctor_profile_id') ?: null;
 
         $rows = Appointment::query()
-            ->whereDate('appointment_date', $date)
+            ->whereDate('appointment_date', '>=', $from)
+            ->whereDate('appointment_date', '<=', $to)
             ->when($status, fn ($q) => $q->where('status', $status))
             ->when($doctorId, fn ($q) => $q->where('doctor_profile_id', $doctorId))
             ->with([
@@ -46,7 +48,8 @@ class AppointmentController extends Controller
         return Inertia::render('Appointments/Index', [
             'rows' => $rows,
             'filters' => [
-                'date' => $date,
+                'from' => $from,
+                'to' => $to,
                 'status' => $status,
                 'doctor_profile_id' => $doctorId,
             ],

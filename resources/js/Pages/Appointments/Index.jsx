@@ -29,7 +29,7 @@ import {
     DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Input, Textarea } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import {
     Tooltip,
     TooltipContent,
@@ -59,10 +59,13 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
 
     const today = new Date().toISOString().slice(0, 10);
 
-    const applyFilters = (patch) => {
-        const next = { date: filters.date, status: filters.status || undefined, doctor_profile_id: filters.doctor_profile_id || undefined, ...patch };
-        router.get(url('appointments'), next, { preserveState: true });
-    };
+    const applyFilters = (over = {}) => router.get(url('appointments'), {
+        status: over.status ?? (filters.status || undefined),
+        doctor_profile_id: over.doctor_profile_id ?? (filters.doctor_profile_id || undefined),
+        // 'from' present in over = an explicit change (clearing included).
+        from: 'from' in over ? (over.from || undefined) : (filters.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters.to || undefined),
+    }, { preserveState: true });
 
     const loadSlots = async (doctorId, date, excludeId) => {
         setSlots(null);
@@ -221,7 +224,7 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
     return (
         <AppLayout
             title="Appointments"
-            description={`${formatDate(filters.date)} — ${rows.length} appointment${rows.length === 1 ? '' : 's'} at this facility.`}
+            description={`${formatDate(filters.from)} – ${formatDate(filters.to)} — ${rows.length} appointment${rows.length === 1 ? '' : 's'} at this facility.`}
             breadcrumbs={[{ label: 'Appointments' }]}
             actions={
                 <div className="flex items-center gap-2">
@@ -254,12 +257,10 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
             }
         >
             <div className="mb-3 flex flex-wrap items-end gap-3">
-                <FormField label="Date">
-                    <Input
-                        type="date"
-                        value={filters.date}
-                        onChange={(e) => applyFilters({ date: e.target.value })}
-                        className="w-44"
+                <FormField label="Dates">
+                    <DateRangePicker
+                        value={{ from: filters.from, to: filters.to }}
+                        onChange={({ from, to }) => applyFilters({ from, to })}
                     />
                 </FormField>
                 <FormField label="Doctor">

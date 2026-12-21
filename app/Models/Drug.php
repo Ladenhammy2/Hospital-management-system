@@ -30,6 +30,7 @@ class Drug extends Model
         'pregnancy_caution' => 'boolean',
         'display_order' => 'integer',
         'cost_price' => 'decimal:2',
+        'margin_percent' => 'decimal:2',
     ];
 
     protected static function booted(): void

@@ -542,8 +542,10 @@ class DispensingTest extends TestCase
         $lines = [['drug_id' => $drug->id, 'quantity' => 2]];
 
         // Phase 1 — the sale bills; nothing leaves the shelf.
-        $disp = $svc->counterSale($store, $lines, null, 'Walk-in buyer', [], $user);
+        $disp = $svc->counterSale($store, $lines, null,
+            ['first_name' => 'Walk-in', 'last_name' => 'Buyer'], [], $user);
         $this->assertSame('pending', $disp->status);
+        $this->assertSame('Walk-in Buyer', $disp->buyer_name); // composed display string
         $this->assertSame(0, $disp->items()->sole()->batchPicks()->count());
         $invoice = $disp->invoice()->first();
         $this->assertSame('unpaid', $invoice->status);
@@ -642,7 +644,8 @@ class DispensingTest extends TestCase
         $svc = app(DispensingService::class);
 
         $disp = $svc->counterSale($batch->store,
-            [['drug_id' => $drug->id, 'quantity' => 2]], null, 'Walk-in buyer', [], $user);
+            [['drug_id' => $drug->id, 'quantity' => 2]], null,
+            ['first_name' => 'Walk-in', 'last_name' => 'Buyer'], [], $user);
 
         $invoice = $disp->invoice()->first();
         $this->assertSame(0.0, (float) $invoice->total);

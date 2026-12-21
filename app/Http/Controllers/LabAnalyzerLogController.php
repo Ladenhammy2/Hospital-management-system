@@ -28,11 +28,15 @@ class LabAnalyzerLogController extends Controller
         $status = in_array($request->input('status'), LabAnalyzerMessage::STATUSES, true)
             ? $request->input('status') : null;
         $analyzer = trim((string) $request->input('analyzer')) ?: null;
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
 
         $messages = LabAnalyzerMessage::query()
             ->when($direction, fn ($q) => $q->where('direction', $direction))
             ->when($status, fn ($q) => $q->where('status', $status))
             ->when($analyzer, fn ($q) => $q->where('analyzer_name', $analyzer))
+            ->when($from, fn ($q) => $q->whereDate('occurred_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('occurred_at', '<=', $to))
             ->with(['result:id,lab_order_item_id,version,status'])
             ->orderByDesc('occurred_at')
             ->limit(300)
@@ -58,6 +62,8 @@ class LabAnalyzerLogController extends Controller
                 'direction' => $direction,
                 'status' => $status,
                 'analyzer' => $analyzer,
+                'from' => $from,
+                'to' => $to,
             ],
             'analyzerOptions' => LabAnalyzerMessage::query()
                 ->select('analyzer_name')->distinct()->orderBy('analyzer_name')

@@ -24,7 +24,8 @@ class RadiologyWorklistController extends Controller
             reason: 'Radiology worklist viewed');
 
         $modalityId = (int) $request->input('modality') ?: null;
-        $date = $request->input('date');   // booked-lane slot date (optional)
+        $from = $request->input('from');   // booked-lane slot date range (optional)
+        $to = $request->input('to');
 
         $query = ImagingOrderItem::query()
             ->whereIn('status', ['ordered', 'scheduled', 'performed', 'reported', 'approved'])
@@ -49,8 +50,10 @@ class RadiologyWorklistController extends Controller
                     ->with('reportedBy:id,name'),
             ])
             ->when($modalityId, fn ($q) => $q->whereHas('test', fn ($t) => $t->where('imaging_modality_id', $modalityId)))
-            ->when($date, fn ($q) => $q->where(fn ($s) => $s->where('status', '!=', 'scheduled')
-                ->orWhereDate('scheduled_for', $date)))
+            ->when($from || $to, fn ($q) => $q->where(fn ($s) => $s->where('status', '!=', 'scheduled')
+                ->orWhere(fn ($d) => $d
+                    ->when($from, fn ($x) => $x->whereDate('scheduled_for', '>=', $from))
+                    ->when($to, fn ($x) => $x->whereDate('scheduled_for', '<=', $to)))))
             ->get()
             ->sortBy(fn ($i) => ($i->order?->priority === 'stat' ? '0'
                 : ($i->order?->priority === 'urgent' ? '1' : '2'))
@@ -134,7 +137,7 @@ class RadiologyWorklistController extends Controller
                 'awaiting_approval' => count($lanes['awaiting_approval']),
                 'approved_today' => count($lanes['approved_today']),
             ],
-            'filters' => ['modality' => $modalityId, 'date' => $date],
+            'filters' => ['modality' => $modalityId, 'from' => $from, 'to' => $to],
             'modalityOptions' => \App\Models\ImagingModality::query()
                 ->where('active', true)->orderBy('display_order')->orderBy('name')
                 ->get(['id', 'name']),

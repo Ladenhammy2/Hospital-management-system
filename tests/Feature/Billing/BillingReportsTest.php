@@ -133,7 +133,7 @@ class BillingReportsTest extends TestCase
         $this->assertEquals(400.0, collect($page['byMethod'])->firstWhere('method', 'cash')['total']);
     }
 
-    /** A different day shows nothing — the picker scopes it. */
+    /** A different period shows nothing — the range picker scopes it. */
     public function test_daily_collection_scopes_to_the_date(): void
     {
         $user = $this->makeUser();
@@ -142,7 +142,7 @@ class BillingReportsTest extends TestCase
         app(CashierShiftService::class)->openShift($user, 100);
         $this->svc->recordPayment($this->invoice($user, 200), 200, 'cash', $user);
 
-        $response = $this->actingAs($user)->get('/billing/reports/daily-collection?date=2001-01-01');
+        $response = $this->actingAs($user)->get('/billing/reports/daily-collection?from=2001-01-01&to=2001-01-01');
         $page = $response->viewData('page')['props'];
         $this->assertEquals(0, $page['stats']['receipts']);
         $this->assertCount(0, $page['rows']);

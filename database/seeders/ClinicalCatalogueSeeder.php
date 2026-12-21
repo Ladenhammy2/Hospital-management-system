@@ -10,6 +10,7 @@ use App\Models\Company;
 use App\Models\DiagnosisCode;
 use App\Models\DosageForm;
 use App\Models\Drug;
+use App\Models\DrugPrice;
 use App\Models\Frequency;
 use App\Models\Gender;
 use App\Models\ImagingModality;
@@ -295,6 +296,27 @@ class ClinicalCatalogueSeeder extends Seeder
                 ->filter()->all();
             if ($linkIds) {
                 $drug->allergens()->syncWithoutDetaching($linkIds);
+            }
+
+            // A8.24 starter price — cost × (1 + margin), the drug's own
+            // margin falling back to the company default setting.
+            // Seeded baseline rows are system-authored and land approved;
+            // M-6 governs user-posted prices, not the seed.
+            if ($drug->cost_price !== null
+                && ! DrugPrice::where('drug_id', $drug->id)->whereNull('patient_category_id')->exists()) {
+                $margin = $drug->margin_percent !== null
+                    ? (float) $drug->margin_percent
+                    : (float) \App\Models\Setting::get('finance.default_margin_percent', 50);
+
+                DrugPrice::forceCreate([
+                    'company_id' => $company->id,
+                    'drug_id' => $drug->id,
+                    'patient_category_id' => null,
+                    'price' => round((float) $drug->cost_price * (1 + $margin / 100), 2),
+                    'effective_from' => now()->toDateString(),
+                    'status' => 'approved',
+                    'approved_at' => now(),
+                ]);
             }
         }
 

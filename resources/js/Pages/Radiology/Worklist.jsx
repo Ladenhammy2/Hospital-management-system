@@ -26,6 +26,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { url } from '@/src/lib/url';
 
@@ -83,6 +84,11 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
     const applyFilter = (key, value) => router.get(
         url('radiology'),
         { ...filters, [key]: value || undefined },
+        { preserveState: true, preserveScroll: true });
+
+    const applyRange = ({ from, to }) => router.get(
+        url('radiology'),
+        { ...filters, from: from || undefined, to: to || undefined },
         { preserveState: true, preserveScroll: true });
 
     const openSchedule = (item) => {
@@ -359,12 +365,10 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                         options={modalityOptions}
                         className="w-44 bg-white"
                     />
-                    <input
-                        type="date"
-                        value={filters.date ?? ''}
-                        onChange={(e) => applyFilter('date', e.target.value)}
-                        className="h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                        title="Booked lane slot date"
+                    <DateRangePicker
+                        value={{ from: filters.from, to: filters.to }}
+                        onChange={applyRange}
+                        placeholder="Booked lane dates"
                     />
                 </div>
             </div>

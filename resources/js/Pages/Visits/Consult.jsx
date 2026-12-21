@@ -1525,10 +1525,12 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     onChange={(v) => itemForm.setData('dose_unit', v)}
                                                     options={prescriptionVocab?.dose_units ?? []} />
                                             </div>
-                                            <SearchableSelect value={itemForm.data.frequency_id} className="col-span-6 xl:col-span-1"
-                                                placeholder="Freq"
-                                                onChange={(v) => itemForm.setData('frequency_id', v)}
-                                                options={prescriptionVocab?.frequencies ?? []} />
+                                            <div className="col-span-6 xl:col-span-1">
+                                                <SearchableSelect value={itemForm.data.frequency_id}
+                                                    placeholder="Freq"
+                                                    onChange={(v) => itemForm.setData('frequency_id', v)}
+                                                    options={prescriptionVocab?.frequencies ?? []} />
+                                            </div>
                                             <div className="col-span-3 xl:col-span-1">
                                                 <Input placeholder="Days" value={itemForm.data.duration_days}
                                                     onChange={(e) => itemForm.setData('duration_days', e.target.value)} />
@@ -1553,11 +1555,13 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     </div>
                                                 )}
                                             </div>
-                                            <SearchableSelect value={itemForm.data.route_id} className="col-span-6 xl:col-span-3"
-                                                placeholder="Route…"
-                                                optionsClassName="left-auto right-0 w-max min-w-full max-w-80"
-                                                onChange={(v) => itemForm.setData('route_id', v)}
-                                                options={prescriptionVocab?.routes ?? []} />
+                                            <div className="col-span-6 xl:col-span-3">
+                                                <SearchableSelect value={itemForm.data.route_id}
+                                                    placeholder="Route…"
+                                                    optionsClassName="left-auto right-0 w-max min-w-full max-w-80"
+                                                    onChange={(v) => itemForm.setData('route_id', v)}
+                                                    options={prescriptionVocab?.routes ?? []} />
+                                            </div>
                                         </div>
 
                                         {/* Pre-pick warnings — the C-2 heads-up before the hard stop. */}
@@ -1585,11 +1589,13 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     value={itemForm.data.sig}
                                                     onChange={(e) => itemForm.setData('sig', e.target.value)} />
                                             </div>
-                                            <SearchableSelect value={itemForm.data.diagnosis_id} className="col-span-12 xl:col-span-3"
-                                                placeholder="Indication (dx)…"
-                                                optionsClassName="left-auto right-0 w-max min-w-full max-w-96"
-                                                onChange={(v) => itemForm.setData('diagnosis_id', v)}
-                                                options={activeDx.map((d) => ({ value: d.id, label: d.label }))} />
+                                            <div className="col-span-12 xl:col-span-3">
+                                                <SearchableSelect value={itemForm.data.diagnosis_id}
+                                                    placeholder="Indication (dx)…"
+                                                    optionsClassName="left-auto right-0 w-max min-w-full max-w-96"
+                                                    onChange={(v) => itemForm.setData('diagnosis_id', v)}
+                                                    options={activeDx.map((d) => ({ value: d.id, label: d.label }))} />
+                                            </div>
                                             <div className="col-span-12 flex items-center justify-end gap-3 xl:col-span-4">
                                                 {/* A8.24 line preview — what this item posts to the
                                                     meds bill at signing (patient's category price). */}

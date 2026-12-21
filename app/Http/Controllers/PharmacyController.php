@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AdministrationRoute;
 use App\Models\DepartmentIndentItem;
 use App\Models\Dispensation;
 use App\Models\DispensationItem;
 use App\Models\Drug;
 use App\Models\DrugPrice;
+use App\Models\Frequency;
+use App\Models\Gender;
 use App\Models\GrnItem;
 use App\Models\Patient;
 use App\Models\PharmacyBatch;
 use App\Models\PharmacyStockMovement;
 use App\Models\Prescription;
+use App\Models\PrescriptionItem;
 use App\Models\StockAdjustmentReason;
 use App\Models\StockReturnReason;
 use App\Models\StockTransferLeg;
@@ -264,6 +268,32 @@ class PharmacyController extends Controller
                 'category_prices' => (object) ($byCategory[$d->id] ?? []),
             ]),
             'patientSearchUrl' => url('pharmacy/sale/search'),
+            'genders' => Gender::query()->where('active', true)
+                ->forBranch($request->user()->branch_id)
+                ->orderBy('name')->get(['id', 'name']),
+            // B8.3 — the same C-3 vocabularies the consultation dose
+            // composer selects from; the sale entry row mirrors it.
+            'vocab' => [
+                'frequencies' => Frequency::query()->where('active', true)
+                    ->forBranch($request->user()->branch_id)
+                    ->orderBy('display_order')->orderBy('name')
+                    ->get(['id', 'name', 'code', 'times_per_day'])
+                    ->map(fn ($f) => [
+                        'id' => $f->id,
+                        'label' => $f->code ?: $f->name,
+                        'times_per_day' => $f->times_per_day,
+                    ])->all(),
+                'routes' => AdministrationRoute::query()->where('active', true)
+                    ->forBranch($request->user()->branch_id)
+                    ->orderBy('display_order')->orderBy('name')
+                    ->get(['id', 'name', 'code'])
+                    ->map(fn ($r) => [
+                        'id' => $r->id,
+                        'label' => $r->name.($r->code ? " ({$r->code})" : ''),
+                    ])->all(),
+                'dose_units' => PrescriptionItem::DOSE_UNITS,
+                'quantity_units' => PrescriptionItem::QUANTITY_UNITS,
+            ],
         ]);
     }
 
@@ -306,18 +336,38 @@ class PharmacyController extends Controller
             'lines.*.drug_id' => ['nullable', 'integer',
                 Rule::exists('drugs', 'id')->where('company_id', $request->user()->company_id)],
             'lines.*.other_drug' => ['nullable', 'string', 'max:200'],
+            'lines.*.dose_amount' => ['nullable', 'numeric', 'gt:0'],
+            'lines.*.dose_unit' => ['nullable', 'string', 'max:15'],
+            'lines.*.frequency_id' => ['nullable', 'integer',
+                Rule::exists('frequencies', 'id')->where('company_id', $request->user()->company_id)->where('active', true)],
+            'lines.*.duration_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0'],
             'lines.*.quantity_unit' => ['nullable', 'string', 'max:15'],
+            'lines.*.route_id' => ['nullable', 'integer',
+                Rule::exists('administration_routes', 'id')->where('company_id', $request->user()->company_id)->where('active', true)],
             'lines.*.counselling_note' => ['nullable', 'string', 'max:500'],
-            'patient_id' => ['nullable', 'integer',
+            'buyer_type' => ['required', Rule::in(['patient', 'walkin'])],
+            'patient_id' => ['required_if:buyer_type,patient', 'nullable', 'integer',
                 Rule::exists('patients', 'id')->where('branch_id', $request->user()->branch_id)],
-            'buyer_name' => ['nullable', 'string', 'max:150'],
+            'buyer_first_name' => ['required_if:buyer_type,walkin', 'nullable', 'string', 'max:100'],
+            'buyer_middle_name' => ['nullable', 'string', 'max:100'],
+            'buyer_last_name' => ['required_if:buyer_type,walkin', 'nullable', 'string', 'max:100'],
+            'buyer_age' => ['nullable', 'integer', 'min:0', 'max:150'],
+            'buyer_gender_id' => ['required_if:buyer_type,walkin', 'nullable', 'integer',
+                Rule::exists('genders', 'id')->where('company_id', $request->user()->company_id)],
         ]);
 
-        $patient = isset($data['patient_id']) ? Patient::find($data['patient_id']) : null;
+        $patient = $data['buyer_type'] === 'patient' ? Patient::find($data['patient_id']) : null;
+        $buyer = $data['buyer_type'] === 'walkin' ? [
+            'first_name' => $data['buyer_first_name'],
+            'middle_name' => $data['buyer_middle_name'] ?? null,
+            'last_name' => $data['buyer_last_name'],
+            'age' => $data['buyer_age'] ?? null,
+            'gender_id' => $data['buyer_gender_id'],
+        ] : [];
 
         try {
-            $disp = $svc->counterSale($store, $data['lines'], $patient, $data['buyer_name'] ?? null, $data, $request->user());
+            $disp = $svc->counterSale($store, $data['lines'], $patient, $buyer, $data, $request->user());
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         }
@@ -573,10 +623,13 @@ class PharmacyController extends Controller
     public function controlledRegister(Request $request, DispensingService $svc): Response
     {
         $store = $this->store($request);
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
 
         return Inertia::render('Pharmacy/ControlledRegister', [
             'store' => ['id' => $store->id, 'name' => $store->name],
-            'rows' => $svc->controlledRegister($store)->map(fn ($r) => [
+            'filters' => ['from' => $from, 'to' => $to],
+            'rows' => $svc->controlledRegister($store, $from, $to)->map(fn ($r) => [
                 'id' => $r->id,
                 'at' => $r->created_at?->toDateTimeString(),
                 'drug' => $r->drug?->label(),

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditEntry;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,13 +17,18 @@ class AuditTrailController extends Controller
 {
     protected const LIMIT = 500;
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         // U-6 — audit viewing is itself audited.
         AuditLogger::record('read', null, module: 'security', pageKey: 'A1.7', reason: 'Audit trail viewed');
 
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+
         $rows = AuditEntry::query()
             ->with(['user:id,name', 'branch:id,name'])
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')
             ->limit(self::LIMIT)
             ->get()
@@ -43,7 +49,10 @@ class AuditTrailController extends Controller
                 'ip' => $e->ip,
             ]);
 
-        return Inertia::render('Audit/Trail', ['entries' => $rows]);
+        return Inertia::render('Audit/Trail', [
+            'entries' => $rows,
+            'filters' => ['from' => $from, 'to' => $to],
+        ]);
     }
 
     /** Run the hash-chain integrity check — broken chain = tampering. */

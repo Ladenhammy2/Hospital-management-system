@@ -7,6 +7,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
@@ -16,11 +17,11 @@ import { url } from '@/src/lib/url';
  *  Everything derives from the posted ledger (F-10): receipts by
  *  method and cashier, refunds out, deposits taken. CSV under
  *  B9.9.export. */
-export default function DailyCollection({ date, rows, refunds, deposits, byMethod, byCashier, stats }) {
+export default function DailyCollection({ filters, rows, refunds, deposits, byMethod, byCashier, stats }) {
     const { can } = usePermissions();
 
-    const pick = (d) => router.get(url('billing/reports/daily-collection'), { date: d },
-        { preserveState: true });
+    const pickRange = ({ from, to }) => router.get(url('billing/reports/daily-collection'),
+        { from: from || undefined, to: to || undefined }, { preserveState: true });
 
     const receiptColumns = [
         { accessorKey: 'receipt', header: 'Receipt', cell: ({ getValue }) => <span className="font-mono text-xs font-semibold">{getValue()}</span> },
@@ -68,15 +69,16 @@ export default function DailyCollection({ date, rows, refunds, deposits, byMetho
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div className="flex items-end gap-2">
                     <div>
-                        <label className="mb-1 block text-xs font-medium text-muted-foreground">Date</label>
-                        <input type="date" value={date}
-                            className="h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                            onChange={(e) => e.target.value && pick(e.target.value)} />
+                        <label className="mb-1 block text-xs font-medium text-muted-foreground">Dates</label>
+                        <DateRangePicker
+                            value={{ from: filters.from, to: filters.to }}
+                            onChange={pickRange}
+                        />
                     </div>
                 </div>
                 {can('B9.9.export') && (
                     <Button size="sm" variant="outline" asChild>
-                        <a href={url(`billing/reports/daily-collection-export?date=${date}`)}>
+                        <a href={url(`billing/reports/daily-collection-export?from=${filters.from}&to=${filters.to}`)}>
                             <ArrowDownToLine className="h-4 w-4" /> Export CSV
                         </a>
                     </Button>
@@ -144,7 +146,7 @@ export default function DailyCollection({ date, rows, refunds, deposits, byMetho
 
             <Section title="Receipts" description="Every posted receipt this day.">
                 <DataTable columns={receiptColumns} data={rows} pageSize={15}
-                    empty={<EmptyState icon={ReceiptText} title="No receipts" description="Nothing was collected on this date." />} />
+                    empty={<EmptyState icon={ReceiptText} title="No receipts" description="Nothing was collected in this period." />} />
             </Section>
 
             {refunds.length > 0 && (

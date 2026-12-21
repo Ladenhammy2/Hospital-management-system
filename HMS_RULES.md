@@ -249,7 +249,14 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > approves (M-6/Z-4; `A8.24S` is the assignable self-approval
 > override, same pattern as B6.6S/B7.3S); unresolved prices post
 > 0.00 flagged
-> `price_unresolved`, never blocking the med. Voiding a dispensation
+> `price_unresolved`, never blocking the med. Margin pricing:
+> `drugs.margin_percent` (per product, I-8 gated beside cost) and
+> `patient_categories.margin_percent` (per payer tier) feed the
+> A8.24 form's suggestion — `cost × (1 + margin)` with the
+> precedence category → product → `finance.default_margin_percent`
+> (Settings); the suggestion only pre-fills, the row still lands
+> `pending` for the same Z-4 approval (margin never bypasses M-6).
+> Voiding a dispensation
 > counter-moves stock to its pick batches, rolls Rx lines back and
 > cancels the invoice — refused once payments exist (refund instead).
 >

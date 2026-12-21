@@ -7,6 +7,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -28,6 +29,9 @@ export default function InvoicesIndex({ rows, filters, stats }) {
 
     const apply = (over = {}) => router.get(url('billing/invoices'), {
         q: over.q ?? q, status: over.status ?? status, payer: over.payer ?? payer,
+        // 'from' present in over = an explicit change (clearing included).
+        from: 'from' in over ? (over.from || undefined) : (filters.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters.to || undefined),
     }, { preserveState: true, preserveScroll: true });
 
     const columns = [
@@ -109,6 +113,8 @@ export default function InvoicesIndex({ rows, filters, stats }) {
                     </Button>
                 ))}
                 <div className="ml-auto flex items-center gap-2">
+                    <DateRangePicker className="w-72" value={{ from: filters.from ?? '', to: filters.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
                     <input value={q} onChange={(e) => setQ(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && apply()}
                         placeholder="Invoice # / MRN / name…"

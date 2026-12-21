@@ -35,6 +35,8 @@ class BillingController extends Controller
         $status = $request->string('status')->toString() ?: 'all';
         $payer = $request->string('payer')->toString() ?: 'all';
         $q = trim($request->string('q')->toString());
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
 
         $rows = Invoice::with(['patient:id,mrn,first_name,middle_name,last_name',
             'patientSponsor.sponsor:id,name', 'claim:id,invoice_id,status'])
@@ -47,6 +49,8 @@ class BillingController extends Controller
                     ->orWhere('first_name', 'like', "%{$q}%")
                     ->orWhere('last_name', 'like', "%{$q}%"))
             ))
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')->limit(300)->get()
             ->map(fn (Invoice $inv) => [
                 'id' => $inv->id,
@@ -66,7 +70,7 @@ class BillingController extends Controller
 
         return Inertia::render('Billing/Invoices', [
             'rows' => $rows,
-            'filters' => ['status' => $status, 'payer' => $payer, 'q' => $q],
+            'filters' => ['status' => $status, 'payer' => $payer, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
                 'open' => Invoice::whereIn('status', ['unpaid', 'part_paid'])->count(),
                 'outstanding' => (float) Invoice::whereIn('status', ['unpaid', 'part_paid'])

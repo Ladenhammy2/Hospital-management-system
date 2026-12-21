@@ -33,6 +33,8 @@ class CashierController extends Controller
         $user = $request->user();
         $status = $request->string('status')->toString() ?: 'open';
         $q = trim($request->string('q')->toString());
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
 
         $query = Invoice::with(['patient:id,mrn,first_name,middle_name,last_name,dob,gender_id', 'patient.gender:id,name'])
             ->when($status === 'open', fn ($s) => $s->whereIn('status', ['unpaid', 'part_paid']))
@@ -44,6 +46,8 @@ class CashierController extends Controller
                     ->orWhere('first_name', 'like', "%{$q}%")
                     ->orWhere('last_name', 'like', "%{$q}%"))
             ))
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')->limit(200);
 
         $invoices = $query->get();
@@ -64,7 +68,7 @@ class CashierController extends Controller
 
         return Inertia::render('Payments/Index', [
             'rows' => $rows,
-            'filters' => ['status' => $status, 'q' => $q],
+            'filters' => ['status' => $status, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
                 'open' => Invoice::whereIn('status', ['unpaid', 'part_paid'])->count(),
                 'outstanding' => (float) Invoice::whereIn('status', ['unpaid', 'part_paid'])

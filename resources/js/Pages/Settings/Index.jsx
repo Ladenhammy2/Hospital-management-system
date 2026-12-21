@@ -67,6 +67,7 @@ export default function Index({ values, currencies, languages, timezones, dateFo
         },
         finance: {
             year_start: values['finance.year_start'] ?? '',
+            default_margin_percent: values['finance.default_margin_percent'] ?? '',
         },
     });
 
@@ -186,6 +187,13 @@ export default function Index({ values, currencies, languages, timezones, dateFo
                     <FormField label="Financial year start" required error={err('finance.year_start')}>
                         <Input type="date" value={form.data.finance.year_start}
                             onChange={(e) => form.setData('finance.year_start', e.target.value)}
+                            disabled={!canEdit} />
+                    </FormField>
+                    <FormField label="Default drug margin %" error={err('finance.default_margin_percent')}
+                        hint="Fallback markup over cost when a product and its category carry no margin of their own — suggests the A8.24 selling price.">
+                        <Input type="number" step="any" min="0" max="9999.99"
+                            value={form.data.finance.default_margin_percent}
+                            onChange={(e) => form.setData('finance.default_margin_percent', e.target.value)}
                             disabled={!canEdit} />
                     </FormField>
                 </Section>

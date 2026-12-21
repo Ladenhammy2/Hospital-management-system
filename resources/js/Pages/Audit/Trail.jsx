@@ -4,7 +4,9 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { formatDateTime } from '@/src/lib/formatters';
+import { url } from '@/src/lib/url';
 
 const ACTION_VARIANT = {
     create: 'success',
@@ -35,7 +37,7 @@ function ValueDiff({ label, values }) {
 }
 
 /** A1.7 — read-only audit trail; append-only, hash-chained server-side. */
-export default function Trail({ entries }) {
+export default function Trail({ entries, filters }) {
     const columns = [
         {
             accessorKey: 'at',
@@ -106,6 +108,12 @@ export default function Trail({ entries }) {
                 </Button>
             }
         >
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+                <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                    onChange={(r) => router.get(url('audit-trail'), {
+                        from: r.from || undefined, to: r.to || undefined,
+                    }, { preserveState: true, preserveScroll: true })} />
+            </div>
             <DataTable
                 columns={columns}
                 data={entries}

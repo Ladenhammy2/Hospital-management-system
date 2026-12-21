@@ -7,6 +7,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
@@ -18,11 +19,11 @@ const bucketVariant = { '0-30': 'outline', '31-60': 'warning', '61-90': 'warning
 /** B9.10 — outstanding / debtors: open invoice balances aged by the
  *  raised date (0-30/31-60/61-90/90+). Patient vs sponsor split; CSV
  *  under B9.10.export. */
-export default function Debtors({ as_of, rows, stats }) {
+export default function Debtors({ filters, rows, stats }) {
     const { can } = usePermissions();
 
-    const pick = (d) => router.get(url('billing/reports/debtors'), { as_of: d },
-        { preserveState: true });
+    const pickRange = ({ from, to }) => router.get(url('billing/reports/debtors'),
+        { from: from || undefined, to: to || undefined }, { preserveState: true });
 
     const columns = [
         {
@@ -78,14 +79,15 @@ export default function Debtors({ as_of, rows, stats }) {
         >
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <label className="mb-1 block text-xs font-medium text-muted-foreground">As of</label>
-                    <input type="date" value={as_of}
-                        className="h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                        onChange={(e) => e.target.value && pick(e.target.value)} />
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground">Raised between</label>
+                    <DateRangePicker
+                        value={{ from: filters.from, to: filters.to }}
+                        onChange={pickRange}
+                    />
                 </div>
                 {can('B9.10.export') && (
                     <Button size="sm" variant="outline" asChild>
-                        <a href={url(`billing/reports/debtors-export?as_of=${as_of}`)}>
+                        <a href={url(`billing/reports/debtors-export?from=${filters.from ?? ''}&to=${filters.to ?? ''}`)}>
                             <ArrowDownToLine className="h-4 w-4" /> Export CSV
                         </a>
                     </Button>

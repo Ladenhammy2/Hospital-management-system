@@ -153,6 +153,42 @@ class DrugMasterTest extends TestCase
         $this->assertSame('approved', DrugPrice::sole()->status);
     }
 
+    /** The edit form pre-fills Selling price with the resolved price —
+     *  saving it back unchanged must NOT queue a duplicate row; only
+     *  an actual change posts (still pending under Z-4). */
+    public function test_edit_with_the_resolved_price_posts_no_duplicate_row(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit'], 'B8.6' => ['edit']]);
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true, 'cost_price' => 45]);
+        DrugPrice::forceCreate([
+            'company_id' => $user->company_id, 'drug_id' => $drug->id,
+            'patient_category_id' => null, 'price' => '67.50',
+            'effective_from' => '2026-01-01', 'status' => 'approved',
+            'created_by' => $user->id,
+        ]);
+
+        // Save with the same resolved price — no new row.
+        $this->actingAs($user)
+            ->put(route('masters.drugs.update', $drug), $this->payload([
+                'code' => $drug->code, 'name' => $drug->name, 'price' => '67.50',
+            ]))->assertRedirect();
+        $this->assertSame(1, DrugPrice::count());
+
+        // Change the price — a fresh pending row posts (Z-4 unchanged).
+        $this->actingAs($user)
+            ->put(route('masters.drugs.update', $drug), $this->payload([
+                'code' => $drug->code, 'name' => $drug->name, 'price' => '80',
+            ]))->assertRedirect();
+
+        $this->assertSame(2, DrugPrice::count());
+        $new = DrugPrice::latest('id')->first();
+        $this->assertSame('pending', $new->status);
+        $this->assertSame(80.0, (float) $new->price);
+        // The approved baseline stays live until the pending row approves.
+        $this->assertSame('approved', DrugPrice::where('price', '67.50')->sole()->status);
+    }
+
     public function test_category_scoped_price_with_explicit_date(): void
     {
         $user = $this->makeUser();
@@ -288,5 +324,144 @@ class DrugMasterTest extends TestCase
             $this->actingAs($plain)->get(route('masters.drugs'))->viewData('page')['props']['rows']
         )->first();
         $this->assertNull($plainRow['cost_price']);
+    }
+
+    // ---------- A8.3 margin_percent — the I-8 gated markup policy ----------
+
+    public function test_margin_percent_persists_for_a_cost_capable_editor(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit'], 'B8.6' => ['edit']]);
+
+        $this->actingAs($user)
+            ->post(route('masters.drugs.store'), $this->payload([
+                'name' => 'Margin Drug', 'cost_price' => '20', 'margin_percent' => '25',
+            ]))->assertRedirect();
+
+        $drug = Drug::where('name', 'Margin Drug')->sole();
+        $this->assertSame(25.0, (float) $drug->margin_percent);
+
+        $this->actingAs($user)
+            ->put(route('masters.drugs.update', $drug), $this->payload([
+                'code' => $drug->code, 'name' => $drug->name, 'margin_percent' => '40',
+            ]))->assertRedirect();
+        $this->assertSame(40.0, (float) $drug->fresh()->margin_percent);
+    }
+
+    /** Same I-8 gate as cost_price — a margin reveals the cost when
+     *  read beside the selling price, so it drops for non-cost users. */
+    public function test_margin_percent_is_dropped_without_the_cost_permission(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit']]);
+
+        $this->actingAs($user)
+            ->post(route('masters.drugs.store'), $this->payload([
+                'name' => 'Margin Drug B', 'margin_percent' => '40',
+            ]))->assertRedirect();
+
+        $this->assertNull(Drug::where('name', 'Margin Drug B')->sole()->margin_percent);
+    }
+
+    /** The catalogue column shows the EFFECTIVE margin — a product with
+     *  no own margin displays the company default, marked, while the raw
+     *  field stays blank so it keeps inheriting future default changes. */
+    public function test_index_margin_column_marks_the_inherited_default(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit'], 'B8.6' => ['edit']]);
+
+        Drug::factory()->create(['company_id' => $user->company_id, 'active' => true,
+            'code' => 'OWN-MGN', 'name' => 'Own Margin', 'margin_percent' => 25]);
+        Drug::factory()->create(['company_id' => $user->company_id, 'active' => true,
+            'code' => 'INH-MGN', 'name' => 'Inherited Margin', 'margin_percent' => null]);
+
+        $rows = collect(
+            $this->actingAs($user)->get(route('masters.drugs'))->viewData('page')['props']['rows']
+        );
+
+        $this->assertSame('25%', $rows->firstWhere('code', 'OWN-MGN')['margin_display']);
+        $this->assertSame('50% (default)', $rows->firstWhere('code', 'INH-MGN')['margin_display']);
+        $this->assertNull($rows->firstWhere('code', 'INH-MGN')['margin_percent']);
+    }
+
+    /** The margin field carries the company default as its form
+     *  pre-fill — the create dialog shows it outright, the edit dialog
+     *  shows it for products whose margin is unset. */
+    public function test_margin_field_ships_the_company_default_as_prefill(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view', 'create', 'edit'], 'B8.6' => ['edit']]);
+
+        $meta = $this->actingAs($user)->get(route('masters.drugs'))
+            ->viewData('page')['props']['meta'];
+
+        $field = collect($meta['fields'])->firstWhere('name', 'margin_percent');
+        $this->assertSame(50.0, (float) $field['default']);
+    }
+
+    /** The A8.24 dialog's suggestion inputs — cost, margins and the
+     *  company default — ship only under the B8.6 cost gate (I-8). */
+    public function test_prices_page_ships_margin_inputs_only_to_cost_users(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.24' => ['view'], 'B8.6' => ['edit']]);
+        $plain = User::factory()->create(['password' => 'Str0ng!Passw0rd', 'status' => 'active']);
+        $plain->forceFill(['company_id' => $user->company_id, 'branch_id' => $user->branch_id])->save();
+        $this->grant($plain, ['A8.24' => ['view']]);
+
+        $category = PatientCategory::factory()->create([
+            'company_id' => $user->company_id, 'margin_percent' => 15]);
+        Drug::factory()->create(['company_id' => $user->company_id, 'active' => true,
+            'cost_price' => 20, 'margin_percent' => 25]);
+        \App\Models\Setting::set('finance.default_margin_percent', 30, null, 'decimal', 'finance');
+
+        $props = $this->actingAs($user)->get(route('pharmacy.prices'))->viewData('page')['props'];
+        $this->assertSame(20.0, (float) $props['drugOptions'][0]['cost_price']);
+        $this->assertSame(25.0, (float) $props['drugOptions'][0]['margin_percent']);
+        $this->assertSame(15.0, (float) collect($props['categoryOptions'])
+            ->firstWhere('value', $category->id)['margin_percent']);
+        $this->assertSame(30.0, $props['defaultMargin']);
+
+        $plainProps = $this->actingAs($plain)->get(route('pharmacy.prices'))->viewData('page')['props'];
+        $this->assertArrayNotHasKey('cost_price', $plainProps['drugOptions'][0]);
+        $this->assertArrayNotHasKey('margin_percent', $plainProps['drugOptions'][0]);
+        $this->assertArrayNotHasKey('margin_percent', collect($plainProps['categoryOptions'])->first());
+        $this->assertNull($plainProps['defaultMargin']);
+    }
+
+    // ---------- A8.3 selling_price column — the chargeable A8.24 row ----------
+
+    /** The grid shows the same price DrugPrice::resolve charges —
+     *  latest approved generic row effective today; superseded,
+     *  pending, future and category-scoped rows never leak in. */
+    public function test_index_shows_the_resolved_generic_selling_price(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['A8.3' => ['view']]);
+
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $cat = PatientCategory::factory()->create(['company_id' => $user->company_id]);
+        $mk = fn (array $a) => DrugPrice::forceCreate($a + ['drug_id' => $drug->id, 'company_id' => $user->company_id]);
+
+        $mk(['price' => 100, 'effective_from' => now()->subMonth(), 'status' => 'superseded']);
+        $mk(['price' => 140, 'effective_from' => now()->subDay(), 'status' => 'approved']);
+        $mk(['price' => 160, 'effective_from' => now()->addMonth(), 'status' => 'approved']); // not chargeable yet
+        $mk(['price' => 999, 'effective_from' => now()->subDay(), 'status' => 'pending']);
+        $mk(['price' => 200, 'effective_from' => now()->subDay(), 'status' => 'approved',
+            'patient_category_id' => $cat->id]); // tier-scoped — not the generic price
+
+        $row = collect(
+            $this->actingAs($user)->get(route('masters.drugs'))->viewData('page')['props']['rows']
+        )->firstWhere('id', $drug->id);
+
+        $this->assertSame(140.0, (float) $row['selling_price']);
+
+        // No approved generic row → null, not a stale/pending value.
+        $bare = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $bareRow = collect(
+            $this->actingAs($user)->get(route('masters.drugs'))->viewData('page')['props']['rows']
+        )->firstWhere('id', $bare->id);
+        $this->assertNull($bareRow['selling_price']);
     }
 }

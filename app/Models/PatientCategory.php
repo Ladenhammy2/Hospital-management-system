@@ -29,6 +29,7 @@ class PatientCategory extends Model
         'requires_sponsor' => 'boolean',
         'requires_approval' => 'boolean',
         'default_discount_pct' => 'decimal:2',
+        'margin_percent' => 'decimal:2',
         'display_order' => 'integer',
     ];
 

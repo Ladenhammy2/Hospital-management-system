@@ -840,6 +840,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:A8.24,view')->name('pharmacy.prices');
     Route::post('/pharmacy/prices', [\App\Http\Controllers\DrugPriceController::class, 'store'])
         ->middleware('permission:A8.24,create')->name('pharmacy.prices.store');
+    Route::put('/pharmacy/prices/{price}', [\App\Http\Controllers\DrugPriceController::class, 'update'])
+        ->middleware('permission:A8.24,edit')->name('pharmacy.prices.update');
     Route::post('/pharmacy/prices/{price}/approve', [\App\Http\Controllers\DrugPriceController::class, 'approve'])
         ->middleware('permission:A8.24,approve')->name('pharmacy.prices.approve');
     Route::delete('/pharmacy/prices/{price}', [\App\Http\Controllers\DrugPriceController::class, 'destroy'])

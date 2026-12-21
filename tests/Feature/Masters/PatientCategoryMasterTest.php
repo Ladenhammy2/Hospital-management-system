@@ -69,6 +69,26 @@ class PatientCategoryMasterTest extends TestCase
         $this->get('/masters/patient-categories')->assertRedirect('/login');
     }
 
+    /** The tier markup rides the same extra keys — stored on create
+     *  and editable like the discount percent. */
+    public function test_margin_percent_stores_on_create_and_edit(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view', 'create', 'edit']);
+
+        $this->actingAs($user)
+            ->post('/masters/patient-categories', $this->payload(['margin_percent' => 17.5]))
+            ->assertRedirect();
+
+        $row = PatientCategory::sole();
+        $this->assertSame(17.5, (float) $row->margin_percent);
+
+        $this->actingAs($user)
+            ->put("/masters/patient-categories/{$row->id}", $this->payload(['margin_percent' => '']))
+            ->assertRedirect();
+        $this->assertNull($row->fresh()->margin_percent);
+    }
+
     public function test_every_capability_is_denied_without_permission(): void
     {
         $user = $this->makeUser();
