@@ -19,7 +19,7 @@ class LabQcRecordFactory extends Factory
             'control_level' => 'Level 1',
             'observed_value' => '5.0',
             'passed' => true,
-            'performed_by' => User::factory(),
+            'created_by' => User::factory(),
             'status' => 'recorded',
             'company_id' => Company::factory(),
             'branch_id' => fn (array $a) => Branch::factory()->create(['company_id' => $a['company_id']])->id,

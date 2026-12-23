@@ -621,4 +621,73 @@ class ProcurementHttpTest extends TestCase
                 ->has('orders', 1)
                 ->where('orders.0.number', $po->po_number));
     }
+
+    /** The registers take an optional from/to window — unset stays
+     *  latest-first; a picked range bounds requisitions and orders by
+     *  entry date and supplier invoices by their document date. */
+    public function test_date_range_bounds_the_registers(): void
+    {
+        $buyer = $this->makeUser();
+        $approver = $this->colleague($buyer);
+        $this->grant($buyer, ['B10.1' => ['view', 'create'], 'B10.2' => ['view', 'create'],
+            'B10.4' => ['view', 'create']]);
+        $this->grant($approver, ['B10.1' => ['approve'], 'B10.2' => ['approve']]);
+        $store = $this->store($buyer);
+        $store->assignedUsers()->syncWithoutDetaching([$approver->id]);
+        $supplier = $this->supplier($buyer);
+        $drug = $this->drug($buyer);
+        TenantContext::set($buyer->company_id, $buyer->branch_id);
+
+        $this->actingAs($buyer)->post('/procurement/requisitions', [
+            'store_id' => $store->id, 'supplier_id' => $supplier->id, 'submit' => true,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 5]],
+        ])->assertRedirect();
+        $req = PurchaseRequisition::sole();
+        $req->created_at = now()->subDays(5);
+        $req->save();
+
+        $this->actingAs($approver)->post("/procurement/requisitions/{$req->id}/approve")->assertRedirect();
+        $this->actingAs($buyer)->post('/procurement/orders', [
+            'store_id' => $store->id, 'supplier_id' => $supplier->id,
+            'purchase_requisition_id' => $req->id,
+            'lines' => [['drug_id' => $drug->id, 'quantity' => 5, 'unit_price' => 3]],
+        ])->assertRedirect();
+        $po = PurchaseOrder::sole();
+        $po->created_at = now()->subDays(6);
+        $po->save();
+
+        $this->actingAs($buyer)->post('/procurement/invoices', [
+            'supplier_id' => $supplier->id, 'invoice_no' => 'SUP-RANGE-1',
+            'invoice_date' => now()->subDays(9)->toDateString(),
+            'items' => [['drug_id' => $drug->id, 'quantity' => 5, 'unit_price' => 3]],
+        ])->assertRedirect();
+
+        $from = now()->subDays(10)->toDateString();
+        $mid = now()->subDays(3)->toDateString();
+        $today = now()->toDateString();
+
+        // Unbounded default — latest-first, the register shows its row.
+        $this->actingAs($buyer)->get('/procurement/requisitions')
+            ->assertInertia(fn ($page) => $page->has('rows', 1));
+        // A window that excludes the entry date hides the row.
+        $this->actingAs($buyer)->get("/procurement/requisitions?from={$mid}&to={$today}")
+            ->assertInertia(fn ($page) => $page->has('rows', 0));
+        $this->actingAs($buyer)->get("/procurement/requisitions?from={$from}&to={$mid}")
+            ->assertInertia(fn ($page) => $page->has('rows', 1)->where('filters.from', $from));
+
+        $this->actingAs($buyer)->get("/procurement/orders?from={$mid}&to={$today}")
+            ->assertInertia(fn ($page) => $page->has('rows', 0));
+        $this->actingAs($buyer)->get("/procurement/orders?from={$from}&to={$mid}")
+            ->assertInertia(fn ($page) => $page->has('rows', 1));
+
+        // Supplier invoices bound on the DOCUMENT date, not entry time.
+        $this->actingAs($buyer)->get("/procurement/invoices?from={$mid}&to={$today}")
+            ->assertInertia(fn ($page) => $page->has('rows', 0));
+        $this->actingAs($buyer)->get("/procurement/invoices?from={$from}&to={$mid}")
+            ->assertInertia(fn ($page) => $page->has('rows', 1));
+
+        // An inverted window resolves instead of silently emptying.
+        $this->actingAs($buyer)->get("/procurement/requisitions?from={$mid}&to={$from}")
+            ->assertInertia(fn ($page) => $page->has('rows', 1));
+    }
 }

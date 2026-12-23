@@ -331,4 +331,28 @@ class TriageLaneTest extends TestCase
         $this->actingAs($user)->post("/visits/triage/tokens/{$token->id}/call")->assertNotFound();
         $this->actingAs($user)->post("/visits/triage/tokens/{$token->id}/send-to-doctor", [])->assertNotFound();
     }
+
+    public function test_date_range_widens_the_lane_beyond_today(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view']);
+
+        $old = $this->callAtReception($this->checkedIn($user), $user); // triage token
+        $old->forceFill(['queue_date' => now()->subDays(3)->toDateString()])->save();
+        $this->callAtReception($this->checkedIn($user), $user); // today's token
+
+        // Default — today only.
+        $this->actingAs($user)->get('/visits/triage')
+            ->assertInertia(fn ($page) => $page
+                ->component('Visits/Triage')
+                ->has('waiting', 1));
+
+        $this->actingAs($user)->get('/visits/triage'
+            .'?from='.now()->subDays(3)->toDateString()
+            .'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('waiting', 2)
+                ->where('filters.from', now()->subDays(3)->toDateString())
+                ->where('filters.to', now()->toDateString()));
+    }
 }

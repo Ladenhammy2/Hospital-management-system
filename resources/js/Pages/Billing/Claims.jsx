@@ -8,12 +8,17 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const statusVariant = { draft: 'secondary', submitted: 'info', paid: 'success', denied: 'destructive' };
+const statusVariant = {
+    draft: 'secondary', submitted: 'info', queried: 'warning',
+    resubmitted: 'info', part_paid: 'warning', paid: 'success',
+    rejected: 'destructive', cancelled: 'outline',
+};
 
 /** B9.4 — claim preparation: CLM- shells over sponsor-billed invoices
  *  (B9.5). draft → submitted here; B11 owns tracking/remittance. */
@@ -24,19 +29,33 @@ export default function ClaimsIndex({ rows, filters, stats }) {
 
     const apply = (over = {}) => router.get(url('billing/claims'), {
         q: over.q ?? q, status: over.status ?? status,
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
     }, { preserveState: true, preserveScroll: true });
 
     const submit = (id) => router.post(url(`billing/claims/${id}/submit`), {}, { preserveScroll: true });
 
     const columns = [
-        { accessorKey: 'number', header: 'Claim', cell: ({ getValue }) => <span className="font-mono text-xs font-semibold">{getValue()}</span> },
         {
-            accessorKey: 'invoice', header: 'Invoice',
-            cell: ({ row }) => (
-                <Link href={url(`billing/invoices/${row.original.invoice_id}`)}
-                    className="font-mono text-xs text-primary hover:underline">
-                    {row.original.invoice}
+            accessorKey: 'number', header: 'Claim',
+            cell: ({ row }) => can('B11.3.view') ? (
+                <Link href={url(`billing/claims/${row.original.id}`)}
+                    className="font-mono text-xs font-semibold text-primary hover:underline">
+                    {row.original.number}
                 </Link>
+            ) : <span className="font-mono text-xs font-semibold">{row.original.number}</span>,
+        },
+        {
+            accessorKey: 'invoices', header: 'Invoices',
+            cell: ({ row }) => (
+                <div className="flex flex-wrap gap-x-2 gap-y-0.5">
+                    {row.original.invoices.map((inv) => (
+                        <Link key={inv.id} href={url(`billing/invoices/${inv.id}`)}
+                            className="font-mono text-xs text-primary hover:underline">
+                            {inv.number}
+                        </Link>
+                    ))}
+                </div>
             ),
         },
         {
@@ -54,7 +73,7 @@ export default function ClaimsIndex({ rows, filters, stats }) {
             cell: ({ row }) => (
                 <div>
                     <MoneyDisplay amount={row.original.amount} />
-                    <div className="text-xs text-muted-foreground">of <MoneyDisplay amount={row.original.invoice_total} /> billed</div>
+                    <div className="text-xs text-muted-foreground">of <MoneyDisplay amount={row.original.invoice_total} /> billed across {row.original.invoices.length} bill{row.original.invoices.length === 1 ? '' : 's'}</div>
                 </div>
             ),
         },
@@ -94,13 +113,15 @@ export default function ClaimsIndex({ rows, filters, stats }) {
             </div>
 
             <div className="mb-3 flex flex-wrap items-center gap-2">
-                {['all', 'draft', 'submitted'].map((s) => (
+                {['all', 'draft', 'submitted', 'queried', 'resubmitted', 'part_paid', 'paid', 'rejected', 'cancelled'].map((s) => (
                     <Button key={s} size="sm" variant={status === s ? 'default' : 'outline'}
                         onClick={() => { setStatus(s); apply({ status: s }); }}>
                         {s}
                     </Button>
                 ))}
                 <div className="ml-auto flex items-center gap-2">
+                    <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
                     <input value={q} onChange={(e) => setQ(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && apply()}
                         placeholder="Claim # / sponsor / invoice…"

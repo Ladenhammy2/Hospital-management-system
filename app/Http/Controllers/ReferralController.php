@@ -27,8 +27,18 @@ class ReferralController extends Controller
         $direction = in_array($request->query('direction'), ['in', 'out'], true)
             ? $request->query('direction') : null;
 
+        // Optional range bounds the register by referral date; no
+        // dates = the latest 200, unchanged.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $base = Referral::query()
-            ->when($direction, fn ($q) => $q->where('direction', $direction));
+            ->when($direction, fn ($q) => $q->where('direction', $direction))
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to));
 
         $rows = (clone $base)
             ->with([
@@ -70,6 +80,7 @@ class ReferralController extends Controller
             'rows' => $rows,
             'stats' => $stats,
             'direction' => $direction,
+            'filters' => ['from' => $from, 'to' => $to],
             'referrerOptions' => Referrer::query()->where('active', true)
                 ->orderBy('display_order')->orderBy('name')
                 ->get(['id', 'name', 'type'])

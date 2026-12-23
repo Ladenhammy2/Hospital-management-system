@@ -418,4 +418,43 @@ class VisitCheckInTest extends TestCase
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         $service->transition($visit, 'completed', $user);
     }
+
+    public function test_date_range_widens_expected_and_arrivals(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user);
+
+        $old = $this->todayAppointment($user);
+        $old->forceFill(['appointment_date' => now()->subDays(3)->toDateString()])->save();
+
+        Visit::factory()->create([
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+            'patient_id' => $this->patient($user)->id,
+            'arrived_at' => now()->subDays(2),
+        ]);
+
+        // Default — today only.
+        $this->actingAs($user)->get('/visits/check-in')
+            ->assertInertia(fn ($page) => $page
+                ->component('Visits/CheckIn')
+                ->has('expected', 0)
+                ->has('arrivals', 0));
+
+        // A picked window covers both lists — inverted range swaps.
+        $this->actingAs($user)->get('/visits/check-in'
+            .'?from='.now()->subDays(3)->toDateString()
+            .'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('expected', 1)
+                ->has('arrivals', 1)
+                ->where('filters.from', now()->subDays(3)->toDateString())
+                ->where('filters.to', now()->toDateString()));
+
+        $this->actingAs($user)->get('/visits/check-in'
+            .'?from='.now()->toDateString()
+            .'&to='.now()->subDays(3)->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('expected', 1)
+                ->has('arrivals', 1));
+    }
 }

@@ -17,7 +17,7 @@ import { FormField } from '@/src/components/ui/forms';
 import { Alert } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
-import { formatDateTime } from '@/src/lib/formatters';
+import { formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
@@ -30,7 +30,7 @@ const discountVariant = { pending: 'warning', approved: 'success', rejected: 'de
  *  receipts. Collection itself stays on the cashier desk (B9.3) — the
  *  collect button deep-links there. F-1: nothing here mutates a posted
  *  line; every verb writes a ledger row. */
-export default function InvoiceShow({ invoice, items, discounts, claim, payments, applications, coverages, deposits, serviceOptions }) {
+export default function InvoiceShow({ invoice, items, discounts, claim, payments, applications, coverages, deposits, serviceOptions, preauth }) {
     const { can, user } = usePermissions();
     const [addLineOpen, setAddLineOpen] = useState(false);
     const [lineForm, setLineForm] = useState({ service_item_id: '', description: '', unit_price: '', quantity: '1', reason: '' });
@@ -332,6 +332,21 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                     {/* B9.4 — claim */}
                     {(sponsorBilled || claim) && invoice.status !== 'cancelled' && (
                         <Section title="Insurance claim (B9.4)" description="The paper the sponsor settles — B11 owns the lifecycle after submit.">
+                            {/* B11.1 — armed sponsor: show the covering pre-auth before submitting */}
+                            {preauth?.required && (
+                                <div className={cn('mb-2 rounded-md border px-3 py-2 text-xs',
+                                    preauth.number
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                        : 'border-amber-200 bg-amber-50 text-amber-800')}>
+                                    {preauth.number ? (
+                                        <>Pre-auth <span className="font-mono">{preauth.number}</span> covers this bill
+                                            {preauth.remaining != null && <> — <MoneyDisplay amount={preauth.remaining} /> headroom</>}
+                                            {preauth.valid_to && <> until {formatDate(preauth.valid_to)}</>}.</>
+                                    ) : (
+                                        'This sponsor requires pre-authorization and no approved pre-auth covers this bill — claim submission will be refused (B11.1).'
+                                    )}
+                                </div>
+                            )}
                             {claim ? (
                                 <div className="space-y-2 text-sm">
                                     <div className="flex justify-between">

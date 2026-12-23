@@ -348,6 +348,36 @@ class CollectionsTest extends TestCase
             );
     }
 
+    /** B9.12 — sponsor-papered bills never reach the till worklist:
+     *  they queue on the Later Billing desk and settle via claims. */
+    public function test_worklist_excludes_sponsor_billed_invoices(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B9.3' => ['view', 'create']]);
+
+        $selfPay = $this->openInvoice($user, 200);
+        $corporate = $this->openInvoice($user, 500);
+        TenantContext::set($user->company_id, $user->branch_id);
+        $sponsor = \App\Models\Sponsor::create([
+            'code' => 'ACME', 'name' => 'Acme Corp', 'sponsor_type' => 'employer',
+            'active' => true, 'display_order' => 0,
+        ]);
+        $link = \App\Models\PatientSponsor::create([
+            'patient_id' => $corporate->patient_id, 'sponsor_id' => $sponsor->id,
+            'member_no' => 'EMP-1', 'is_primary' => true,
+        ]);
+        $corporate->forceFill(['payer' => 'sponsor', 'patient_sponsor_id' => $link->id])->save();
+
+        $this->actingAs($user)->get('/payments')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 1)
+                ->where('rows.0.id', $selfPay->id)
+                ->where('stats.open', 1)
+                ->where('stats.outstanding', 200)
+            );
+    }
+
     /** S-19 — a foreign-branch invoice 404s on every verb; no-cap users
      *  get 403 + a denied audit entry. */
     public function test_scope_and_permissions(): void

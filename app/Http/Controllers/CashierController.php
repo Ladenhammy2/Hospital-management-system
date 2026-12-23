@@ -37,6 +37,9 @@ class CashierController extends Controller
         $to = $request->date('to')?->toDateString();
 
         $query = Invoice::with(['patient:id,mrn,first_name,middle_name,last_name,dob,gender_id', 'patient.gender:id,name'])
+            // B9.12 — sponsor-papered bills settle through claims on the
+            // Later Billing desk, never at the till (ChargeService).
+            ->where('payer', 'patient')
             ->when($status === 'open', fn ($s) => $s->whereIn('status', ['unpaid', 'part_paid']))
             ->when(in_array($status, Invoice::STATUSES, true), fn ($s) => $s->where('status', $status))
             ->when($q !== '', fn ($s) => $s->where(fn ($w) => $w
@@ -72,8 +75,10 @@ class CashierController extends Controller
             'rows' => $rows,
             'filters' => ['status' => $status, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
-                'open' => Invoice::whereIn('status', ['unpaid', 'part_paid'])->count(),
-                'outstanding' => (float) Invoice::whereIn('status', ['unpaid', 'part_paid'])
+                'open' => Invoice::where('payer', 'patient')
+                    ->whereIn('status', ['unpaid', 'part_paid'])->count(),
+                'outstanding' => (float) Invoice::where('payer', 'patient')
+                    ->whereIn('status', ['unpaid', 'part_paid'])
                     ->selectRaw('COALESCE(SUM(total - paid_total),0) as due')->value('due'),
                 'today' => (float) Payment::where('status', 'posted')
                     ->whereDate('received_at', today())->sum('amount'),
@@ -108,6 +113,8 @@ class CashierController extends Controller
                 ->value('dispensation_number');
         } elseif ($invoice->source_type === 'imaging_order' && $invoice->source_id) {
             $source = "Imaging order #{$invoice->source_id}";
+        } elseif ($invoice->source_type === 'procedure_order' && $invoice->source_id) {
+            $source = "Procedure order #{$invoice->source_id}";
         }
 
         return Inertia::render('Payments/Show', [
@@ -115,6 +122,7 @@ class CashierController extends Controller
                 'id' => $invoice->id,
                 'number' => $invoice->invoice_number,
                 'status' => $invoice->status,
+                'payer' => $invoice->payer,
                 'total' => (float) $invoice->total,
                 'paid' => (float) $invoice->paid_total,
                 'due' => $invoice->balanceDue(),

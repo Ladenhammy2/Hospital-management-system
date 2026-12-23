@@ -379,4 +379,30 @@ class DepositsTest extends TestCase
             'patient_id' => $patient->id, 'amount' => 100, 'method' => 'cash',
         ])->assertForbidden();
     }
+
+    /** The register takes an optional from/to window on received_at. */
+    public function test_index_honours_a_date_range(): void
+    {
+        $collector = $this->makeUser();
+        $this->grant($collector, ['B9.11' => ['view', 'create']]);
+        $patient = $this->patient($collector);
+        $this->till($collector);
+
+        $this->actingAs($collector)->post('/billing/deposits', [
+            'patient_id' => $patient->id, 'amount' => 200, 'method' => 'cash',
+        ])->assertRedirect();
+        $deposit = PatientDeposit::sole();
+        $deposit->received_at = now()->subDays(6);
+        $deposit->save();
+
+        $from = now()->subDays(7)->toDateString();
+        $to = now()->subDays(5)->toDateString();
+
+        $this->actingAs($collector)->get('/billing/deposits?status=posted')
+            ->assertInertia(fn ($p) => $p->has('rows', 1));
+        $this->actingAs($collector)->get('/billing/deposits?status=posted&from='.now()->toDateString())
+            ->assertInertia(fn ($p) => $p->has('rows', 0));
+        $this->actingAs($collector)->get("/billing/deposits?status=posted&from={$from}&to={$to}")
+            ->assertInertia(fn ($p) => $p->has('rows', 1)->where('filters.from', $from));
+    }
 }

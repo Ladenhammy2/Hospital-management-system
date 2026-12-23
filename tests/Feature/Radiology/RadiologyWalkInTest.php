@@ -143,6 +143,72 @@ class RadiologyWalkInTest extends TestCase
         ]);
     }
 
+    /** One request carries several studies — every line becomes an
+     *  order item and the bill totals the whole order. */
+    public function test_request_with_multiple_studies_creates_every_line(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B7.6' => ['view', 'create']]);
+        $patient = $this->patient($user);
+        $a = $this->study($user, ['price' => 25000]);
+        $b = $this->study($user, ['price' => 35000]);
+        $c = $this->study($user, ['price' => 60000]);
+
+        $this->request($user, $patient, [
+            ['imaging_test_id' => $a->id, 'side' => 'left'],
+            ['imaging_test_id' => $b->id],
+            ['imaging_test_id' => $c->id, 'side' => 'bilateral'],
+        ])->assertRedirect();
+
+        $order = ImagingOrder::sole();
+        $this->assertSame(3, $order->items()->count());
+        $this->assertSame(['left', null, 'bilateral'],
+            $order->items->pluck('side')->all());
+
+        // One bill for the whole order — the desk gate covers it all.
+        $bill = $this->billOf($order);
+        $this->assertSame(3, $bill->items()->count());
+        $this->assertEquals(120000.0, (float) $bill->total);
+    }
+
+    /** The same study twice is legal when the sides differ — the
+     *  (test, side) pair is the uniqueness key, not the test. */
+    public function test_same_study_on_different_sides_is_allowed(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B7.6' => ['view', 'create']]);
+        $patient = $this->patient($user);
+        $study = $this->study($user, ['price' => 25000]);
+
+        $this->request($user, $patient, [
+            ['imaging_test_id' => $study->id, 'side' => 'left'],
+            ['imaging_test_id' => $study->id, 'side' => 'right'],
+        ])->assertRedirect();
+
+        $order = ImagingOrder::sole();
+        $this->assertSame(2, $order->items()->count());
+        $this->assertSame(['left', 'right'], $order->items->pluck('side')->all());
+        $this->assertEquals(50000.0, (float) $this->billOf($order)->total);
+    }
+
+    /** …but identical (study, side) pairs are a true duplicate —
+     *  refused, no half-written order. */
+    public function test_same_study_same_side_is_rejected(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B7.6' => ['view', 'create']]);
+        $patient = $this->patient($user);
+        $study = $this->study($user);
+
+        $this->request($user, $patient, [
+            ['imaging_test_id' => $study->id, 'side' => 'left'],
+            ['imaging_test_id' => $study->id, 'side' => 'left'],
+        ])->assertSessionHasErrors('tests');
+
+        $this->assertSame(0, ImagingOrder::count());
+        $this->assertSame(0, Visit::count());
+    }
+
     public function test_patient_can_check_in_again_after_the_shell_closes(): void
     {
         $user = $this->makeUser();

@@ -19,7 +19,9 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
+import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
@@ -31,8 +33,20 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text
  *  ship, live send-outs (overdue flag on expected-back), and the
  *  returned/cancelled history. The item's own pipeline is untouched —
  *  returned values are keyed through Result Entry like any other. */
-export default function Referrals({ sendable, live, history, stats }) {
+export default function Referrals({ sendable, live, history, stats, filters }) {
         const { can } = usePermissions();
+
+    // The range scopes History only (by send-out date) — the bench
+    // and live lanes are current state, not dated lists.
+    const apply = (over = {}) => router.get(url('laboratory/referrals'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const ranged = Boolean(filters?.from || filters?.to);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
 
 
@@ -239,9 +253,16 @@ export default function Referrals({ sendable, live, history, stats }) {
                 )}
             </Section>
 
-            <Section title="History" className="mt-6">
+            <Section title={ranged ? `History — ${rangeLabel}` : 'History'} className="mt-6"
+                actions={(
+                    <DateRangePicker className="w-72"
+                        value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                )}>
                 {history.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No closed referrals yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {ranged ? 'No closed referrals in this window.' : 'No closed referrals yet.'}
+                    </p>
                 ) : (
                     <DataTable columns={historyColumns} data={history} pageSize={10}
                         searchPlaceholder="Search…" />

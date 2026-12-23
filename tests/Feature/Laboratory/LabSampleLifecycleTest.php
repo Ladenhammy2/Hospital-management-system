@@ -464,4 +464,43 @@ class LabSampleLifecycleTest extends TestCase
         $this->assertSame('LAB-000002', $s2->accession_number);
         $this->assertSame('LAB-000003', $s3->accession_number);
     }
+
+    public function test_rejects_lane_takes_a_date_range(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B6.1' => ['view']]);
+
+        $order = $this->orderOn($this->consulting($user), $user, [$this->test($user)->id]);
+
+        TenantContext::set($user->company_id, $user->branch_id);
+        $rejected = function ($at) use ($order, $user) {
+            LabSample::factory()->create([
+                'lab_order_id' => $order->id,
+                'status' => 'rejected',
+                'rejected_at' => $at,
+                'rejected_by' => $user->id,
+                'company_id' => $user->company_id,
+                'branch_id' => $user->branch_id,
+            ]);
+        };
+        $rejected(now()->subDays(5));
+        $rejected(now());
+
+        // Default — today only.
+        $this->actingAs($user)->get('/laboratory')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Laboratory/Worklist')
+                ->has('rejectedToday', 1));
+
+        // A picked window widens the rejects lane; orders and the
+        // bench stay live-state.
+        $this->actingAs($user)->get('/laboratory'
+            .'?from='.now()->subDays(5)->toDateString()
+            .'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('rejectedToday', 2)
+                ->where('filters.from', now()->subDays(5)->toDateString())
+                ->where('filters.to', now()->toDateString()));
+    }
 }

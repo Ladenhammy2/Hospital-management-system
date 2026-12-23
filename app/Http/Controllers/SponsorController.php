@@ -36,7 +36,7 @@ class SponsorController extends MasterController
     {
         return [
             'sponsor_type', 'contact_person', 'contact_phone',
-            'contact_email', 'default_price_list_id',
+            'contact_email', 'default_price_list_id', 'requires_preauth',
         ];
     }
 
@@ -53,6 +53,7 @@ class SponsorController extends MasterController
             'contact_phone' => ['nullable', 'string', 'max:40'],
             'contact_email' => ['nullable', 'email', 'max:190'],
             'default_price_list_id' => ['nullable', 'integer', $listExists],
+            'requires_preauth' => ['boolean'],
         ];
     }
 
@@ -119,6 +120,9 @@ class SponsorController extends MasterController
             'contact_phone' => trim((string) ($row['contact_phone'] ?? '')) ?: null,
             'contact_email' => trim((string) ($row['contact_email'] ?? '')) ?: null,
             'default_price_list_id' => $listId,
+            'requires_preauth' => ! in_array(
+                strtolower(trim((string) ($row['requires_preauth'] ?? '0'))),
+                ['0', 'no', 'false', ''], true),
         ];
     }
 
@@ -130,6 +134,7 @@ class SponsorController extends MasterController
             'description' => 'Organisations that pay for care — insurers, employers, government schemes, charities. Patients link to them under their patient record.',
             'columns' => [
                 ['key' => 'sponsor_type', 'header' => 'Type', 'type' => 'level'],
+                ['key' => 'requires_preauth', 'header' => 'Pre-auth', 'type' => 'boolean'],
                 ['key' => 'price_list', 'header' => 'Price list'],
                 ['key' => 'contact_person', 'header' => 'Contact'],
                 ['key' => 'linked_patients', 'header' => 'Patients'],
@@ -149,8 +154,10 @@ class SponsorController extends MasterController
                 ['name' => 'contact_person', 'label' => 'Contact person', 'span' => 'half'],
                 ['name' => 'contact_phone', 'label' => 'Contact phone', 'span' => 'half'],
                 ['name' => 'contact_email', 'label' => 'Contact email', 'type' => 'email', 'span' => 'half'],
+                ['name' => 'requires_preauth', 'label' => 'Claims need pre-authorization', 'type' => 'checkbox',
+                    'hint' => 'When armed, claim submission refuses without a covering approved pre-auth (B11.1)'],
             ],
-            'importColumns' => 'code, name, sponsor_type, contact_person, contact_phone, contact_email, price_list, description, display_order, active, facilities',
+            'importColumns' => 'code, name, sponsor_type, requires_preauth, contact_person, contact_phone, contact_email, price_list, description, display_order, active, facilities',
         ];
     }
 }

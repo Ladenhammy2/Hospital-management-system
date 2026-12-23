@@ -6,6 +6,7 @@ use App\Models\AuditEntry;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Drug;
+use App\Models\PharmacyStockMovement;
 use App\Models\Role;
 use App\Models\RolePermission;
 use App\Models\StockAdjustmentReason;
@@ -266,5 +267,31 @@ class StoreAccessTest extends TestCase
         ])->assertSessionHasErrors('store_ids.0');
 
         $this->assertSame([], $target->fresh()->assignedStores->pluck('id')->all());
+    }
+
+    /** The movement ledger takes an optional from/to window on the
+     *  movement timestamp — unset shows the latest 150. */
+    public function test_movement_ledger_honours_a_date_range(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B8.6' => ['view', 'create']]);
+        $store = $this->pharmacyStore($user);
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        TenantContext::set($user->company_id, $user->branch_id);
+        app(PharmacyStockService::class)->receive($store, $drug,
+            ['quantity' => 5, 'batch_no' => 'B1'], $user);
+        $mov = PharmacyStockMovement::where('drug_id', $drug->id)->firstOrFail();
+        $mov->created_at = now()->subDays(6);
+        $mov->save();
+
+        $from = now()->subDays(7)->toDateString();
+        $to = now()->subDays(5)->toDateString();
+
+        $this->actingAs($user)->get('/pharmacy/stock')
+            ->assertInertia(fn ($p) => $p->has('movements', 1));
+        $this->actingAs($user)->get('/pharmacy/stock?from='.now()->toDateString())
+            ->assertInertia(fn ($p) => $p->has('movements', 0));
+        $this->actingAs($user)->get("/pharmacy/stock?from={$from}&to={$to}")
+            ->assertInertia(fn ($p) => $p->has('movements', 1)->where('filters.from', $from));
     }
 }

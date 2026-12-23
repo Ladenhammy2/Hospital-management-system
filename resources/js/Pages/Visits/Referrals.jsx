@@ -16,7 +16,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
-import { Input, Textarea } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -42,7 +42,7 @@ function Stat({ label, value, tone }) {
 /** B3.6 — the referral registry: who we sent out, who arrived sent to
  *  us, and what came back. The letter itself is B5.10 — this is the
  *  tracking record with a D-9 status workflow. */
-export default function Referrals({ rows, stats, direction, referrerOptions, specialtyOptions, urgencies }) {
+export default function Referrals({ rows, stats, direction, referrerOptions, specialtyOptions, urgencies, filters }) {
         const { can } = usePermissions();
 
     const [creating, setCreating] = useState(false);
@@ -100,8 +100,15 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
             onSuccess: () => { setCancelling(null); cancelForm.reset(); },
         });
 
-    const setDirection = (d) =>
-        router.get(url('visits/referrals'), d === 'all' ? {} : { direction: d }, { preserveState: false });
+    // Direction + date window travel together: 'from' in over = an
+    // explicit picker change (clearing included → unbounded again).
+    const apply = (over = {}) => router.get(url('visits/referrals'), {
+        direction: (over.direction ?? direction ?? 'all') === 'all' ? undefined : (over.direction ?? direction),
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const setDirection = (d) => apply({ direction: d });
 
     const rowActions = (r) => {
         const act = (label, action, Icon) => (
@@ -227,18 +234,23 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
                 <Stat label="Drafts" value={stats.drafts} />
             </div>
 
-            <div className="mb-4 flex gap-1">
-                {[['all', 'All'], ['out', 'Outgoing'], ['in', 'Incoming']].map(([key, label]) => (
-                    <button key={key} onClick={() => setDirection(key)}
-                        className={cn(
-                            'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
-                            (direction ?? 'all') === key
-                                ? 'bg-[#0d4f43] text-white'
-                                : 'bg-white text-muted-foreground hover:bg-muted',
-                        )}>
-                        {label}
-                    </button>
-                ))}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex gap-1">
+                    {[['all', 'All'], ['out', 'Outgoing'], ['in', 'Incoming']].map(([key, label]) => (
+                        <button key={key} onClick={() => setDirection(key)}
+                            className={cn(
+                                'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
+                                (direction ?? 'all') === key
+                                    ? 'bg-[#0d4f43] text-white'
+                                    : 'bg-white text-muted-foreground hover:bg-muted',
+                            )}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
+                <DateRangePicker className="w-72"
+                    value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                    onChange={(r) => apply({ from: r.from, to: r.to })} />
             </div>
 
             <Section>

@@ -18,7 +18,9 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
+import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
@@ -30,13 +32,25 @@ const FLAG_LABEL = { critical_low: 'CRIT LOW', critical_high: 'CRIT HIGH', panic
  *  oldest first, until a human acknowledges it with a note — the
  *  note is the proof the ward was told. Restricted alerts keep their
  *  severity but hide the analyte and the value without B6.R (S-9). */
-export default function Alerts({ open, acknowledged, stats }) {
+export default function Alerts({ open, acknowledged, stats, filters }) {
         const { can } = usePermissions();
 
 
 
     const [ackTarget, setAckTarget] = useState(null);
     const [note, setNote] = useState('');
+
+    // The range scopes the acknowledged lane only — open alerts are
+    // live state, not a dated list.
+    const apply = (over = {}) => router.get(url('laboratory/alerts'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const ranged = Boolean(filters?.from || filters?.to);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const submitAck = () => router.post(
         url(`laboratory/alerts/${ackTarget.id}/acknowledge`), { note }, {
@@ -200,9 +214,16 @@ export default function Alerts({ open, acknowledged, stats }) {
                 )}
             </Section>
 
-            <Section title="Recently acknowledged" className="mt-6">
+            <Section title={ranged ? `Recently acknowledged — ${rangeLabel}` : 'Recently acknowledged'} className="mt-6"
+                actions={(
+                    <DateRangePicker className="w-72"
+                        value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                )}>
                 {acknowledged.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No acknowledgements yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {ranged ? 'No acknowledgements in this window.' : 'No acknowledgements yet.'}
+                    </p>
                 ) : (
                     <DataTable columns={ackColumns} data={acknowledged} pageSize={10}
                         searchPlaceholder="Search…" />

@@ -40,7 +40,7 @@ class BillingController extends Controller
         $to = $request->date('to')?->toDateString();
 
         $rows = Invoice::with(['patient:id,mrn,first_name,middle_name,last_name',
-            'patientSponsor.sponsor:id,name', 'claim:id,invoice_id,status'])
+            'patientSponsor.sponsor:id,name', 'claim:id,claim_number,status'])
             // OP invoices = registered-patient bills (the outpatient
             // pathway); anonymous counter sales carry no patient_id.
             ->when($scope === 'op', fn ($s) => $s->whereNotNull('patient_id'))
@@ -104,6 +104,7 @@ class BillingController extends Controller
         'visit' => 'Consultation & visit charges',
         'lab_order' => 'Laboratory',
         'imaging_order' => 'Radiology',
+        'procedure_order' => 'Procedures',
         'prescription' => 'Prescriptions',
         'dispensation' => 'Pharmacy',
         'manual' => 'Other charges',
@@ -307,6 +308,21 @@ class BillingController extends Controller
                 ])->all()
             : [];
 
+        // B11.1 — armed sponsor: surface the covering pre-auth (or its
+        // absence) so the operator sees the gate before submitting.
+        $preauth = null;
+        if ($invoice->patientSponsor && $invoice->patientSponsor->sponsor?->requires_preauth) {
+            $p = app(\App\Services\ClaimService::class)
+                ->coveringPreauth($invoice->patientSponsor, $invoice->balanceDue());
+            $preauth = [
+                'required' => true,
+                'number' => $preauth?->preauth_number,
+                'status' => $preauth?->status,
+                'remaining' => $preauth?->remainingApproved(),
+                'valid_to' => $preauth?->valid_to?->toDateString(),
+            ];
+        }
+
         // B9.11 — open deposits with money left feed the apply card.
         $deposits = $invoice->patient
             ? PatientDeposit::with('applications')->where('patient_id', $invoice->patient_id)
@@ -391,6 +407,7 @@ class BillingController extends Controller
                     'applied_at' => $a->applied_at?->toDateTimeString(),
                 ])->all(),
             'coverages' => $coverages,
+            'preauth' => $preauth,
             'deposits' => $deposits,
             'serviceOptions' => ServiceItem::forBranch($user->branch_id)
                 ->where('active', true)->orderBy('name')

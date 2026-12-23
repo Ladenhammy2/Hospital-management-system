@@ -23,10 +23,17 @@ class IndentController extends Controller
         $user = $request->user();
         $deptIds = $user->departmentAccess()->pluck('departments.id');
         $storeIds = $user->assignedStores()->pluck('stores.id');
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
 
         $indents = DepartmentIndent::with(['store:id,code,name', 'department:id,code,name',
             'items:id,department_indent_id,drug_id,qty_requested,qty_issued', 'createdBy:id,name'])
             ->where(fn ($q) => $q->whereIn('department_id', $deptIds)->orWhereIn('store_id', $storeIds))
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')->limit(200)->get()
             ->map(fn (DepartmentIndent $i) => [
                 'id' => $i->id,
@@ -43,7 +50,10 @@ class IndentController extends Controller
                     ? 'dept' : 'store',
             ]);
 
-        return Inertia::render('Indents/Index', ['indents' => $indents]);
+        return Inertia::render('Indents/Index', [
+            'indents' => $indents,
+            'filters' => ['from' => $from, 'to' => $to],
+        ]);
     }
 
     public function create(Request $request): Response

@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { ClipboardList, FilePlus2, Inbox, Send } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -7,6 +7,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -18,8 +19,13 @@ const statusVariant = {
 
 /** B10.8 — the indent worklist. 'dept' rows are from MY departments;
  *  'store' rows land on MY stores' fulfilment queue. */
-export default function Index({ indents }) {
+export default function Index({ indents, filters }) {
     const { can } = usePermissions();
+
+    const apply = (over = {}) => router.get(url('indents'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
     const pendingStore = indents.filter((i) => i.side === 'store' && i.status === 'submitted').length;
 
     const columns = [
@@ -89,6 +95,14 @@ export default function Index({ indents }) {
                         <Link href={url('indents/new')}><FilePlus2 className="h-4 w-4" /> New indent</Link>
                     </Button>
                 )}>
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                    {(filters?.from || filters?.to) && (
+                        <span className="text-xs text-muted-foreground">Scoped to the picked window — clear it for the latest 200.</span>
+                    )}
+                </div>
+
                 {indents.length === 0 ? (
                     <EmptyState icon={ClipboardList} title="No indents"
                         description="Departments you're a member of raise stock requests here." />

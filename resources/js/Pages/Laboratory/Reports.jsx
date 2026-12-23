@@ -13,6 +13,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -25,12 +26,24 @@ const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'out
 /** B6.7 — the release gate (C-6): validated results sit here until a
  *  releaser stamps them — only then are they chart-visible and
  *  printable. The released lane is the print shelf. */
-export default function Reports({ releasable, released, stats }) {
+export default function Reports({ releasable, released, stats, filters }) {
         const { can } = usePermissions();
 
 
 
     const [glassTarget, setGlassTarget] = useState(null);
+
+    // The range scopes the released shelf only — the release queue is
+    // live state, not a dated list.
+    const apply = (over = {}) => router.get(url('laboratory/reports'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const ranged = Boolean(filters?.from || filters?.to);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const baseColumns = (withRelease) => [
         {
@@ -171,9 +184,16 @@ export default function Reports({ releasable, released, stats }) {
                 )}
             </Section>
 
-            <Section title="Released — printable" className="mt-6">
+            <Section title={ranged ? `Released — ${rangeLabel}` : 'Released — printable'} className="mt-6"
+                actions={(
+                    <DateRangePicker className="w-72"
+                        value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                )}>
                 {released.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No released reports yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {ranged ? 'No released reports in this window.' : 'No released reports yet.'}
+                    </p>
                 ) : (
                     <DataTable columns={releasedColumns} data={released} pageSize={10}
                         searchPlaceholder="Search…" />

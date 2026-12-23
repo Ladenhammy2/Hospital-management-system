@@ -163,9 +163,19 @@ class LabWorklistController extends Controller
             ->get()
             ->map($sampleRow)->all();
 
+        // The rejects lane defaults to today; a picked range widens
+        // it. The order backlog and the bench are live lanes — a
+        // range never filters them.
+        $from = $request->date('from')?->toDateString() ?? now()->toDateString();
+        $to = $request->date('to')?->toDateString() ?? $from;
+        if ($to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $rejectedToday = LabSample::query()
             ->where('status', 'rejected')
-            ->whereDate('rejected_at', now()->toDateString())
+            ->whereDate('rejected_at', '>=', $from)
+            ->whereDate('rejected_at', '<=', $to)
             ->with(['items.test:id,name,restricted', 'specimenType:id,name', 'container:id,name,colour',
                 'collectionMethod:id,name', 'collectedBy:id,name', 'rejectedBy:id,name',
                 'rejectionReason:id,name',
@@ -190,6 +200,7 @@ class LabWorklistController extends Controller
                 'rejected' => count($rejectedToday),
             ],
             'section' => $sectionId,
+            'filters' => ['from' => $from, 'to' => $to],
             'sectionOptions' => LabSection::query()->where('active', true)->orderBy('name')->get(['id', 'name']),
             'methodOptions' => CollectionMethod::query()->where('active', true)->orderBy('name')->get(['id', 'name']),
             'containerOptions' => SpecimenContainer::query()->where('active', true)->orderBy('name')->get(['id', 'name', 'colour']),

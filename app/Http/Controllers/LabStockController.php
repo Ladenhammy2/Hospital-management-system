@@ -57,7 +57,17 @@ class LabStockController extends Controller
                 ];
             })->all();
 
+        // The movement ledger takes an optional window; no dates =
+        // the latest 100. The reagent list is current state.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $movements = LabStockMovement::query()
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
             ->with(['reagent:id,name,code,unit_of_measure_id', 'reagent.unit:id,name', 'createdBy:id,name'])
             ->orderByDesc('id')
             ->limit(100)
@@ -85,6 +95,7 @@ class LabStockController extends Controller
                 'low' => collect($reagents)->where('low', true)->count(),
                 'moves_today' => LabStockMovement::query()->whereDate('created_at', now()->toDateString())->count(),
             ],
+            'filters' => ['from' => $from, 'to' => $to],
         ]);
     }
 

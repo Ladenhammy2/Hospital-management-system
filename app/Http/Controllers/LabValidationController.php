@@ -86,11 +86,22 @@ class LabValidationController extends Controller
             ->values()
             ->map($row)->all();
 
+        // The verified lane takes an optional validated-on window; no
+        // dates = the latest few, unchanged. The pending queue is live
+        // state — a range never filters it.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $verified = LabResult::query()
             ->where('status', 'final')
+            ->when($from, fn ($q) => $q->whereDate('validated_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('validated_at', '<=', $to))
             ->with(array_merge($with, ['validatedBy:id,name', 'releasedBy:id,name']))
             ->orderByDesc('validated_at')
-            ->limit(15)
+            ->limit($from || $to ? 200 : 15)
             ->get()
             ->map($row)->all();
 
@@ -103,6 +114,7 @@ class LabValidationController extends Controller
                 'verified_today' => LabResult::query()->whereNotNull('validated_at')
                     ->whereDate('validated_at', now()->toDateString())->count(),
             ],
+            'filters' => ['from' => $from, 'to' => $to],
         ]);
     }
 

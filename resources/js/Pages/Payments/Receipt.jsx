@@ -27,7 +27,7 @@ export default function Receipt({ copy, receipt, items }) {
                 </Button>
             </div>
 
-            <div className="relative mx-auto max-w-lg rounded-lg border bg-white p-8 shadow-sm print:border-0 print:shadow-none">
+            <div className="relative mx-auto max-w-lg rounded-lg border bg-white p-8 shadow-sm print:block print:border-0 print:shadow-none">
                 {copy && (
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                         <span className="rotate-[-25deg] text-6xl font-black tracking-widest text-red-500/15 select-none">

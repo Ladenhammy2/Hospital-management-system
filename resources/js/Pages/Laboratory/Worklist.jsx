@@ -22,6 +22,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -35,7 +36,7 @@ const STATUS_VARIANT = { collected: 'warning', received: 'success', rejected: 'd
  *  flight, today's rejects. Collect → accession + label → receive
  *  (scan or button) → reject with a reason. */
 export default function Worklist({
-    orders, bench, rejectedToday, stats, section,
+    orders, bench, rejectedToday, stats, section, filters,
     sectionOptions, methodOptions, containerOptions, rejectionReasonOptions,
 }) {
         const { can } = usePermissions();
@@ -87,8 +88,23 @@ export default function Worklist({
         });
     };
 
-    const setSection = (v) =>
-        router.get(url('laboratory'), v ? { section: v } : {}, { preserveState: true, preserveScroll: true });
+    // Section filter + rejects window travel together: 'from' in
+    // over = an explicit picker change (clearing → back to today).
+    // The orders backlog and the bench are live lanes — only the
+    // rejects lane dates.
+    const apply = (over = {}) => router.get(url('laboratory'), {
+        section: 'section' in over ? (over.section || undefined) : (section || undefined),
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const setSection = (v) => apply({ section: v });
+
+    const isToday = (filters?.from ?? '') !== '' && filters.from === filters.to
+        && filters.from === new Date().toISOString().slice(0, 10);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const benchColumns = useMemo(() => [
         {
@@ -206,7 +222,7 @@ export default function Worklist({
                     <StatCard title="Awaiting collection" value={stats.to_collect} icon={TestTube} />
                     <StatCard title="Drawn — in transit" value={stats.drawn} icon={FlaskConical} />
                     <StatCard title="Received" value={stats.received} icon={PackageCheck} />
-                    <StatCard title="Rejected today" value={stats.rejected} icon={CircleSlash} />
+                    <StatCard title={isToday ? 'Rejected today' : 'Rejected'} value={stats.rejected} icon={CircleSlash} />
                 </div>
                 <SearchableSelect
                     value={section ?? ''}
@@ -294,9 +310,16 @@ export default function Worklist({
                         </div>
                     </Section>
 
-                    <Section title={`Rejected today (${rejectedToday.length})`}>
+                    <Section title={`Rejected ${isToday ? 'today' : `— ${rangeLabel}`} (${rejectedToday.length})`}
+                        actions={(
+                            <DateRangePicker className="w-72"
+                                value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                                onChange={(r) => apply({ from: r.from, to: r.to })} />
+                        )}>
                         {rejectedToday.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">No rejects today.</p>
+                            <p className="text-sm text-muted-foreground">
+                                {isToday ? 'No rejects today.' : 'No rejects in this window.'}
+                            </p>
                         ) : (
                             <DataTable columns={rejectColumns} data={rejectedToday} pageSize={5}
                                 searchPlaceholder="Search accession…" />

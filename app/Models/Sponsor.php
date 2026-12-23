@@ -24,6 +24,7 @@ class Sponsor extends Model
 
     protected $casts = [
         'active' => 'boolean',
+        'requires_preauth' => 'boolean',
         'display_order' => 'integer',
     ];
 

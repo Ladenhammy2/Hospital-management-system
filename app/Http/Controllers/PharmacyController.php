@@ -84,13 +84,21 @@ class PharmacyController extends Controller
         ]);
 
         // B8.5 — recent completed dispensations this branch can return against.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $recent = Dispensation::where('branch_id', $user->branch_id)
             ->where('status', 'completed')
             ->with(['patient:id,mrn,first_name,middle_name,last_name', 'items.drug:id,name,strength,dosage_form_id',
                 'items.drug.dosageForm:id,name', 'pharmacist:id,name',
                 'invoice:id,source_id,source_type,invoice_number,status,total',
                 'prescription.invoice:id,source_id,source_type,invoice_number,status,total'])
-            ->orderByDesc('id')->limit(50)->get()
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
+            ->orderByDesc('id')->limit(($from || $to) ? 200 : 50)->get()
             ->map(fn (Dispensation $d) => [
                 'id' => $d->id,
                 'number' => $d->dispensation_number,
@@ -113,6 +121,7 @@ class PharmacyController extends Controller
         return Inertia::render('Pharmacy/Queue', [
             'rows' => $rows,
             'recent' => $recent,
+            'filters' => ['from' => $from, 'to' => $to],
             'returnReasons' => StockReturnReason::forBranch($user->branch_id)
                 ->where('active', true)->orderBy('name')->get(['id', 'name', 'restock']),
             'hasStore' => Store::pharmacyForUser($user) !== null,
@@ -448,11 +457,19 @@ class PharmacyController extends Controller
                 ];
             })->filter(fn ($d) => $d['balance'] > 0 || $d['batches']->isNotEmpty())->values();
 
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $movementRows = PharmacyStockMovement::where('store_id', $store->id)
             ->with(['drug:id,name,strength,dosage_form_id', 'drug.dosageForm:id,name',
                 'batch:id,batch_no', 'createdBy:id,name',
                 'adjustmentReason:id,name', 'returnReason:id,name'])
-            ->orderByDesc('id')->limit(150)->get();
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
+            ->orderByDesc('id')->limit(($from || $to) ? 300 : 150)->get();
 
         // Provenance (I-7): shared resolver — grn_item → PO, transfer
         // legs → TRN, indent items → IND, dispense legs → dispensation.
@@ -478,6 +495,7 @@ class PharmacyController extends Controller
             'store' => ['id' => $store->id, 'name' => $store->name],
             'drugs' => $drugs,
             'movements' => $movements,
+            'filters' => ['from' => $from, 'to' => $to],
             'drugOptions' => Drug::forBranch($request->user()->branch_id)->where('active', true)
                 ->orderBy('name')->get(['id', 'name', 'strength', 'dosage_form_id'])
                 ->map(fn (Drug $d) => ['value' => $d->id, 'label' => $d->label()]),

@@ -29,12 +29,19 @@ class ProcurementController extends Controller
     {
         $status = $request->string('status')->toString();
         $q = trim($request->string('q')->toString());
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
 
         $rows = PurchaseRequisition::with(['store:id,code,name', 'requestedBy:id,name', 'supplier:id,name'])
             ->withCount('items')
             ->when($status && in_array($status, PurchaseRequisition::STATUSES, true),
                 fn ($s) => $s->where('status', $status))
             ->when($q !== '', fn ($s) => $s->where('requisition_number', 'like', "%{$q}%"))
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')->limit(200)->get()
             ->map(fn (PurchaseRequisition $r) => [
                 'id' => $r->id,
@@ -51,7 +58,7 @@ class ProcurementController extends Controller
 
         return Inertia::render('Procurement/Requisitions', [
             'rows' => $rows,
-            'filters' => ['status' => $status, 'q' => $q],
+            'filters' => ['status' => $status, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
                 'submitted' => PurchaseRequisition::where('status', 'submitted')->count(),
                 'draft' => PurchaseRequisition::where('status', 'draft')->count(),
@@ -246,6 +253,12 @@ class ProcurementController extends Controller
         $status = $request->string('status')->toString();
         $q = trim($request->string('q')->toString());
 
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $rows = PurchaseOrder::with(['supplier:id,name', 'store:id,code', 'approvedBy:id,name'])
             ->withCount('items')
             ->when($status && in_array($status, PurchaseOrder::STATUSES, true),
@@ -253,6 +266,8 @@ class ProcurementController extends Controller
             ->when($q !== '', fn ($s) => $s->where(fn ($w) => $w
                 ->where('po_number', 'like', "%{$q}%")
                 ->orWhereHas('supplier', fn ($p) => $p->where('name', 'like', "%{$q}%"))))
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')->limit(200)->get()
             ->map(fn (PurchaseOrder $po) => [
                 'id' => $po->id,
@@ -268,7 +283,7 @@ class ProcurementController extends Controller
 
         return Inertia::render('Procurement/Orders', [
             'rows' => $rows,
-            'filters' => ['status' => $status, 'q' => $q],
+            'filters' => ['status' => $status, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
                 'awaiting_approval' => PurchaseOrder::where('status', 'pending_approval')->count(),
                 'receivable' => PurchaseOrder::whereIn('status', PurchaseOrder::RECEIVABLE)->count(),
@@ -626,6 +641,11 @@ class ProcurementController extends Controller
     {
         $status = $request->string('status')->toString();
         $q = trim($request->string('q')->toString());
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
 
         $rows = SupplierInvoice::with(['supplier:id,name', 'order:id,po_number', 'confirmedBy:id,name'])
             ->withCount('items')
@@ -635,6 +655,8 @@ class ProcurementController extends Controller
                 ->where('sinv_number', 'like', "%{$q}%")
                 ->orWhere('invoice_no', 'like', "%{$q}%")
                 ->orWhereHas('supplier', fn ($p) => $p->where('name', 'like', "%{$q}%"))))
+            ->when($from, fn ($s) => $s->whereDate('invoice_date', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('invoice_date', '<=', $to))
             ->orderByDesc('id')->limit(200)->get()
             ->map(fn (SupplierInvoice $inv) => [
                 'id' => $inv->id,
@@ -659,7 +681,7 @@ class ProcurementController extends Controller
 
         return Inertia::render('Procurement/SupplierInvoices', [
             'rows' => $rows,
-            'filters' => ['status' => $status, 'q' => $q],
+            'filters' => ['status' => $status, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
                 'variance' => SupplierInvoice::where('status', 'variance')->count(),
                 'matched' => SupplierInvoice::where('status', 'matched')->count(),

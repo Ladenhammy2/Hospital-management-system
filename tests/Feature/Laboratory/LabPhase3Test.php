@@ -809,4 +809,77 @@ class LabPhase3Test extends TestCase
             $this->assertDatabaseHas('audit_entries', ['action' => 'denied', 'page_key' => $key]);
         }
     }
+
+    public function test_closed_lanes_take_a_date_range(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B6.8' => ['view'], 'B6.9' => ['view'], 'B6.12' => ['view']]);
+
+        $item = $this->receivedItem($user);
+
+        TenantContext::set($user->company_id, $user->branch_id);
+        $value = LabResultValue::factory()->create([
+            'value' => '1.5', 'flag' => 'critical_low',
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+        $ack = function ($at) use ($user, $item, $value) {
+            LabCriticalAlert::create([
+                'lab_result_value_id' => $value->id,
+                'flag' => 'critical_low', 'parameter_name' => 'WBC',
+                'result_value' => '1.5', 'unit_name' => 'x10^9/L',
+                'raised_at' => now()->subDay(),
+                'acknowledged_at' => $at, 'acknowledged_by' => $user->id,
+                'lab_order_item_id' => $item->id,
+                'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+            ]);
+        };
+        $ack(now()->subDays(6));
+        $ack(now());
+
+        // Acknowledged lane — unbounded by default, bounded by
+        // acknowledged_at when a window is picked.
+        $this->actingAs($user)->get('/laboratory/alerts')
+            ->assertInertia(fn ($page) => $page->has('acknowledged', 2));
+        $this->actingAs($user)->get('/laboratory/alerts'
+            .'?from='.now()->subDays(3)->toDateString().'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page->has('acknowledged', 1));
+
+        // QC register bounds by performed_at.
+        LabQcRecord::factory()->create([
+            'performed_at' => now()->subDays(6),
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+        LabQcRecord::factory()->create([
+            'performed_at' => now(),
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+
+        $this->actingAs($user)->get('/laboratory/qc')
+            ->assertInertia(fn ($page) => $page->has('records', 2));
+        $this->actingAs($user)->get('/laboratory/qc'
+            .'?from='.now()->subDays(3)->toDateString().'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('records', 1)
+                ->where('filters.from', now()->subDays(3)->toDateString()));
+
+        // Movement ledger bounds by created_at.
+        $reagent = LabReagent::factory()->create([
+            'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+        ]);
+        $movement = function ($at) use ($reagent, $user) {
+            $m = LabStockMovement::create([
+                'lab_reagent_id' => $reagent->id, 'type' => 'receipt',
+                'quantity' => 5, 'reason' => 'restock',
+            ]);
+            $m->forceFill(['created_at' => $at, 'created_by' => $user->id])->save();
+        };
+        $movement(now()->subDays(6));
+        $movement(now());
+
+        $this->actingAs($user)->get('/laboratory/stock')
+            ->assertInertia(fn ($page) => $page->has('movements', 2));
+        $this->actingAs($user)->get('/laboratory/stock'
+            .'?from='.now()->subDays(3)->toDateString().'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page->has('movements', 1));
+    }
 }

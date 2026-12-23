@@ -13,6 +13,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
@@ -22,10 +23,16 @@ const statusVariant = { open: 'success', closed: 'warning', approved: 'secondary
 
 /** B9.8 — cashier shifts (F-6). Cashiers open/close their own till;
  *  supervisors see all branch shifts and approve closed ones. */
-export default function ShiftsIndex({ rows, ownOpenShift, supervisor, stats }) {
+export default function ShiftsIndex({ rows, filters, ownOpenShift, supervisor, stats }) {
     const { can } = usePermissions();
     const [openDialog, setOpenDialog] = useState(false);
     const [form, setForm] = useState({ opening_float: '0', counter: '', note: '' });
+
+    const apply = (over = {}) => router.get(url('shifts'), {
+        status: over.status ?? filters?.status ?? undefined,
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
 
     const openShift = () => router.post(url('shifts'), {
         opening_float: parseFloat(form.opening_float) || 0,
@@ -91,6 +98,19 @@ export default function ShiftsIndex({ rows, ownOpenShift, supervisor, stats }) {
             )}
 
             <Section title="Shifts" description={supervisor ? 'All branch shifts — you can approve closed ones.' : 'Your till sessions.'}>
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                    {['', 'open', 'closed', 'approved'].map((s) => (
+                        <Button key={s || 'all'} size="sm" variant={(filters?.status ?? '') === s ? 'default' : 'outline'}
+                            onClick={() => apply({ status: s || undefined })}>
+                            {s || 'all'}
+                        </Button>
+                    ))}
+                    <div className="ml-auto">
+                        <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                            onChange={(r) => apply({ from: r.from, to: r.to })} />
+                    </div>
+                </div>
+
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search shifts…"
                     empty={<EmptyState icon={DoorOpen} title="No shifts yet" description="Open a shift before collecting payments (F-6)." />} />

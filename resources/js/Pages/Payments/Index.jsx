@@ -121,7 +121,7 @@ export default function PaymentsIndex({ rows, filters, stats }) {
             </div>
 
             <Section title="Invoice worklist"
-                description="Unpaid and part-paid invoices from dispensing, counter sales and other charge sources.">
+                description="Unpaid and part-paid self-pay invoices. Sponsor-papered bills settle under Billing → Later Billing.">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                     <input value={q} onChange={(e) => setQ(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && applyFilters()}

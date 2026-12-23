@@ -244,6 +244,24 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > from phase-1: blank `display_order` on shared-master saves coalesces
 > to the column default.
 >
+> **Pay-before-procedure gate (B5.9↔B9).** Ordering a procedure
+> requisition raises THE procedure bill in the same transaction —
+> `source_type='procedure_order'` invoice, one
+> `procedure_order_item` line per procedure at the catalogue
+> `procedures.price` snapshot (D-8; unresolved → 0.00 flagged,
+> never blocking; a zero-total bill self-settles; the line
+> description carries the site). The procedure room's pipeline
+> (scheduled → in_progress → done) is gated on it:
+> `assertProcedureBillSettled` requires a patient-papered bill
+> fully paid — sponsor-papered settles by claim, missing/cancelled
+> bills never block. An unbilled (legacy) order gets its bill
+> raised lazily at the first room action — outside the room
+> transaction so the payable invoice survives the refusal. The
+> consult chart shows `unpaid — cashier first` while the gate
+> holds. F-3: cancelling the order voids an untouched bill
+> (paid/claimed ride to B9.7/B9.4); cancelling one procedure posts
+> a `procedure_order_item_credit` reversal at the billed price.
+>
 > **Pharmacy module status (Dec 2026).** Full dispensing pipeline
 > live: B8.1 queue (branch-signed Rxs, allergy/pregnancy/controlled
 > flags) → B8.2 desk (per-line partial issue against remaining
@@ -583,6 +601,23 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > gate is entry-only — a reversed receipt doesn't pull a queued
 > patient back out.
 >
+> All the day's-queue surfaces — check-in desk (B3.1), queue desk
+> (B3.2), triage lane (B3.4), doctor worklist (B5.1), the lab
+> worklist's rejects lane (B6.1) — default to today and take a
+> shared `from`/`to` range (inverted ranges swap); registers and
+> closed lanes — B3.6 referrals, B6.5 recently-released, B6.6
+> verified, B6.7 released, B6.8 acknowledged, B6.9 QC log, B6.10
+> analyzer log, B6.11 referral history, B6.12 movement ledger —
+> take the same range optionally, unset meaning latest-first. The
+> same optional range rides the finance/supply registers — B8.1
+> recent dispensations, B8.6 movement ledger, B9.4 claims, B9.8
+> shifts (opened_at), B9.11 deposits (received_at), B10.1
+> requisitions, B10.2 orders, B10.4 supplier invoices (the document's
+> invoice_date), B10.7 transfers, B10.8 indents — each bounded by the
+> date the page actually displays. The range never touches a live
+> lane (backlogs, open queues, current stock) — hiding pending work
+> by date is not a filter, it's a trap.
+>
 > **B9.5 — credit/sponsor billing.** `assignPayer` re-papers an
 > UNTOUCHED bill to the patient's in-force `patient_sponsors` coverage
 > (or back); locked once `paid_total > 0` or a claim exists. A
@@ -620,6 +655,67 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > held; debtors ages open balances by raised date (0-30/31-60/61-90/
 > 90+) with patient-vs-sponsor splits. Both audit their views; CSV
 > rides `…-export` routes under the page's export cap.
+>
+> **B11 closeout — the insurance-claim lifecycle is complete.**
+> `ClaimService` owns everything after B9.4's `submitted`; every
+> transition funnels through `postClaimEvent` — the append-only
+> `insurance_claim_events` feed is the B11.3 trail and stamps
+> `last_event_at`. A claim covers a SET of invoices
+> (`invoices.insurance_claim_id` — B9.12 Later Billing groups one
+> coverage per paper); `amount` snapshots at send (D-8),
+> `amountPaid()`/`liveTotal()` derive from legs and live bills
+> (F-10). Status machine: `draft → submitted → queried →
+> resubmitted → part_paid → paid | rejected | cancelled`.
+>
+> **B11.1 — pre-authorization.** `insurance_preauths` (`PAU-*`,
+> draft → submitted → approved|rejected|expired|exhausted) anchor to
+> a coverage link; `recordVerdict` is the approve-cap act — approval
+> needs a positive granted amount (partials allowed), rejection the
+> insurer's reason. `sponsors.requires_preauth` ARMS the gate:
+> `assertPreauthFor` hard-refuses `submitClaim`/`resubmitClaim`/
+> `answerQuery` without a covering pre-auth (approved, in-window,
+> `remainingApproved` headroom ≥ amount — the claim excludes itself
+> from its own reservation), denied-audited OUTSIDE the tx; unarmed
+> = advisory chips on InvoiceShow + LaterBillingGroup.
+>
+> **B11.2/3 — lifecycle & tracking.** `queryClaim` pauses live paper
+> (the note IS the insurer's question, F-4); `answerQuery` returns it
+> `resubmitted` (attempt++, amount re-derives, pre-auth re-gates).
+> `cancelClaim` frees the bill set — Z-4: the sender can't kill their
+> own sent paper (`resubmitted_by ?? submitted_by`), denied-audited;
+> refuses once money landed (F-1 — reverse remittances first). The
+> tracking page `Billing/ClaimShow` carries the bill set, remittance
+> legs, pre-auth, paper card and the event timeline; `ClaimPrint` is
+> the insurer paper.
+>
+> **B11.4 — remittance engine.** `insurance_remittances` (`RMT-*`,
+> posted|reversed) are finance-desk money — NO cashier shift binds
+> (D1, supplier_payments precedent) and they mint no `RCP-*` receipts;
+> own method vocabulary (cash|bank|cheque|mobile, instrument ref
+> mandatory for non-cash) — deliberately not `Payment::METHODS`.
+> `insurance_remittance_allocations` legs (deposit_applications shape)
+> stamp `paid_total` and roll invoice status; explicit legs are
+> honored, default fills oldest-bill-first, legs MUST sum to the
+> remittance — sponsor paper leaves no unapplied remainder;
+> over-remittance refused; `client_ref` replays per claim (V-8).
+> `syncClaimStatus` derives part_paid/paid (paid INCLUDED — a
+> reversal draining legs re-opens the paper). `reverseRemittance` is
+> Z-4 second-user with NO override (the leak case); legs unwind,
+> statuses re-roll, claim re-opens.
+>
+> **B11.5 — rejection & resubmission.** `rejectClaim` records an
+> insurer FACT (edit cap, no Z-4): mandatory reason + their ref;
+> part-paid rejection keeps its money legs — the paper dies, the
+> money doesn't. `resubmitClaim` sends rejected|queried paper back
+> out on the SAME claim number (attempt++), re-derives amount from
+> live bills, re-runs the armed pre-auth gate — a window may have
+> lapsed while rejected. Correction is cancel → re-prepare (B9.4),
+> never a new `CLM-*`.
+>
+> **Caps:** pre-auth create/submit B11.1.create, verdict B11.1.approve;
+> query/answer B11.2.edit, cancel B11.2.void; tracking/print B11.3.view;
+> remit B11.4.create, reverse B11.4.void; reject B11.5.edit, resubmit
+> B11.5.create. Register verbs stay B9.4; `ClaimShow` gates B11.3.view.
 >
 > **Built:** B10.10 stock take — `stock_takes` + `stock_take_items`,
 > `STK-*` sequence; snapshot expected balances at creation, count →

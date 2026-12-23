@@ -19,10 +19,17 @@ class CashierShiftController extends Controller
         $user = $request->user();
         $supervisor = $user->hasPermission('B9.8', 'approve');
         $status = $request->string('status')->toString();
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
 
         $query = CashierShift::with('cashier:id,name')
             ->when(! $supervisor, fn ($q) => $q->where('cashier_id', $user->id))
             ->when(in_array($status, CashierShift::STATUSES, true), fn ($q) => $q->where('status', $status))
+            ->when($from, fn ($q) => $q->whereDate('opened_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('opened_at', '<=', $to))
             ->orderByDesc('id')->limit(200);
 
         $rows = $query->get()->map(fn (CashierShift $s) => [
@@ -41,7 +48,7 @@ class CashierShiftController extends Controller
 
         return Inertia::render('Shifts/Index', [
             'rows' => $rows,
-            'filters' => ['status' => $status],
+            'filters' => ['status' => $status, 'from' => $from, 'to' => $to],
             'ownOpenShift' => fn () => $svc->openShiftFor($user)?->only('id', 'shift_number', 'counter', 'opened_at'),
             'supervisor' => $supervisor,
             'stats' => [

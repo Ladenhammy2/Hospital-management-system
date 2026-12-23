@@ -47,7 +47,7 @@ export default function OpInvoice({ patient, sections, totals }) {
                 <StatCard title="Bills" value={totals.invoices} icon={ReceiptText} />
             </div>
 
-            <div className="rounded-lg border bg-white shadow-sm print:border-0 print:shadow-none">
+            <div className="rounded-lg border bg-white shadow-sm print:block print:border-0 print:shadow-none">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b p-6">
                     <div>
                         <div className="text-lg font-bold tracking-wide">OUTPATIENT INVOICE</div>

@@ -74,7 +74,7 @@ class ConsultationController extends Controller
             'encounters.procedureOrders' => fn ($q) => $q->orderByDesc('id')
                 ->with(['orderedBy:id,name', 'cancelledBy:id,name']),
             'encounters.procedureOrders.items' => fn ($q) => $q->orderBy('id')
-                ->with(['procedure:id,name,code,category,theatre_required,consent_required,duration_minutes',
+                ->with(['procedure:id,name,code,category,theatre_required,consent_required,duration_minutes,price',
                     'diagnosis:id,diagnosis_code_id,other_diagnosis', 'diagnosis.code:id,code,name']),
             'encounters.referralLetters' => fn ($q) => $q->orderByDesc('id')
                 ->with(['referrer:id,name,facility_level', 'specialty:id,name',
@@ -154,6 +154,14 @@ class ConsultationController extends Controller
         $imagingBills = $encounter
             ? \App\Models\Invoice::where('source_type', 'imaging_order')
                 ->whereIn('source_id', $encounter->imagingOrders->pluck('id')->all())
+                ->get()->keyBy('source_id')
+            : collect();
+
+        // B5.9↔B9 — same gate for procedures: the chart shows each
+        // requisition's bill status until the room's gate can hold it.
+        $procedureBills = $encounter
+            ? \App\Models\Invoice::where('source_type', 'procedure_order')
+                ->whereIn('source_id', $encounter->procedureOrders->pluck('id')->all())
                 ->get()->keyBy('source_id')
             : collect();
 
@@ -423,6 +431,11 @@ class ConsultationController extends Controller
                     'ordered_by' => $o->orderedBy?->name,
                     'ordered_at' => $o->ordered_at?->toIso8601String(),
                     'clinical_note' => $o->clinical_note,
+                    'bill' => ($b = $procedureBills[$o->id] ?? null) ? [
+                        'invoice' => $b->invoice_number,
+                        'status' => $b->status,
+                        'total' => (float) $b->total,
+                    ] : null,
                     'cancelled_by' => $o->cancelledBy?->name,
                     'cancelled_reason' => $o->cancelled_reason,
                     'items' => $o->items->map(fn ($i) => [
@@ -432,6 +445,9 @@ class ConsultationController extends Controller
                         'category' => $i->procedure?->category,
                         'theatre' => (bool) $i->procedure?->theatre_required,
                         'consent' => (bool) $i->procedure?->consent_required,
+                        // The catalogue list price — same flat-column
+                        // read as the lab/imaging lines (F-3 analogue).
+                        'price' => $i->procedure?->price !== null ? (float) $i->procedure->price : null,
                         'site' => $i->site,
                         'anesthesia' => $i->anesthesia,
                         'status' => $i->status,

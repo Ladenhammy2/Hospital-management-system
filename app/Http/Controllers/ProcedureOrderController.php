@@ -40,7 +40,7 @@ class ProcedureOrderController extends Controller
                 ->orWhere('description', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(15)
-            ->get(['id', 'name', 'code', 'category', 'theatre_required', 'consent_required', 'duration_minutes']);
+            ->get(['id', 'name', 'code', 'category', 'theatre_required', 'consent_required', 'duration_minutes', 'price']);
 
         return response()->json($rows->map(fn ($p) => [
             'id' => $p->id,
@@ -50,6 +50,7 @@ class ProcedureOrderController extends Controller
             'theatre' => $p->theatre_required,
             'consent' => $p->consent_required,
             'duration' => $p->duration_minutes,
+            'price' => $p->price !== null ? (float) $p->price : null,
         ])->all());
     }
 

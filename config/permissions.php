@@ -172,7 +172,7 @@ return [
             'B9.7' => 'Refunds', 'B9.8' => 'Cashier Shift Opening / Closing and Reconciliation',
             'B9.8S' => 'Shift Self-Approval (override SoD)',
             'B9.9' => 'Daily Collection Report', 'B9.10' => 'Outstanding / Debtors List',
-            'B9.11' => 'Deposit / Advance Management',
+            'B9.11' => 'Deposit / Advance Management', 'B9.12' => 'Later Billing / Corporate Bills',
         ]],
         'B10' => ['label' => 'Inventory', 'pages' => [
             'B10.1' => 'Purchase Requisition', 'B10.1S' => 'Requisition Self-Approval (override SoD)',

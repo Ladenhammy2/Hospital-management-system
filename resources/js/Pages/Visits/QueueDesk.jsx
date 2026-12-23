@@ -22,6 +22,7 @@ import {
     TooltipTrigger,
 } from '@/src/components/ui/tooltips';
 import { usePermissions } from '@/src/hooks/use-permissions';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
@@ -58,8 +59,22 @@ function TokenCard({ token, tone, children }) {
 /** B3.2 — the queue desk: announce waiting tokens, park no-answers,
  *  recall them. The desk NEVER serves — call hands the patient to
  *  the next lane; start/done live on the lanes (triage, consult). */
-export default function QueueDesk({ servicePoint, servicePoints, waiting, called, inService, noAnswer, stats }) {
+export default function QueueDesk({ servicePoint, servicePoints, waiting, called, inService, noAnswer, stats, filters }) {
         const { can } = usePermissions();
+
+    // Point + date window travel together: 'from' in over = an
+    // explicit picker change (clearing included → back to today).
+    const apply = (over = {}) => router.get(url('visits/queue'), {
+        point: over.point ?? servicePoint,
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const isToday = (filters?.from ?? '') !== '' && filters.from === filters.to
+        && filters.from === new Date().toISOString().slice(0, 10);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const act = (token, action) =>
         router.post(url(`visits/queue/tokens/${token.id}/${action}`), {}, { preserveScroll: true });
@@ -140,7 +155,7 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
     return (
         <AppLayout
             title="Queue desk"
-            description={`${formatDate(new Date())} — ${servicePoints.find((p) => p.key === servicePoint)?.label ?? servicePoint} queue · ${stats.waiting} waiting.`}
+            description={`${rangeLabel} — ${servicePoints.find((p) => p.key === servicePoint)?.label ?? servicePoint} queue · ${stats.waiting} waiting.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Queue desk' }]}
         >
 
@@ -149,9 +164,10 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
             {/* Service-point tabs — the desk is generic over points. */}
             <div className="mb-4 flex flex-wrap items-center gap-2">
                 {servicePoints.map((p) => (
-                    <Link
+                    <button
                         key={p.key}
-                        href={url(`visits/queue?point=${p.key}`)}
+                        type="button"
+                        onClick={() => apply({ point: p.key })}
                         className={cn(
                             'rounded-md border px-3 py-1.5 text-sm font-medium transition-colors',
                             p.key === servicePoint
@@ -160,8 +176,11 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                         )}
                     >
                         {p.label}
-                    </Link>
+                    </button>
                 ))}
+                <DateRangePicker className="w-72"
+                    value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                    onChange={(r) => apply({ from: r.from, to: r.to })} />
                 {can('B3.2.edit') && (
                     <Button className="ml-auto" onClick={callNext} disabled={stats.waiting === 0}>
                         <Megaphone className="h-4 w-4" /> Call next
@@ -174,7 +193,7 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                 <StatCard title="Called" value={stats.called} icon={BellRing} />
                 <StatCard title="In service" value={stats.in_service} icon={Ticket} />
                 <StatCard title="No answer" value={stats.no_answer} icon={PhoneOff} />
-                <StatCard title="Served today" value={stats.done} icon={CheckCircle2} />
+                <StatCard title={isToday ? 'Served today' : 'Served'} value={stats.done} icon={CheckCircle2} />
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

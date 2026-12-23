@@ -26,6 +26,11 @@ class DepositController extends Controller
     {
         $status = $request->string('status')->toString() ?: 'open';
         $q = trim($request->string('q')->toString());
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
 
         $rows = PatientDeposit::with([
             'patient:id,mrn,first_name,middle_name,last_name',
@@ -40,6 +45,8 @@ class DepositController extends Controller
                     ->orWhere('first_name', 'like', "%{$q}%")
                     ->orWhere('last_name', 'like', "%{$q}%"))
             ))
+            ->when($from, fn ($s) => $s->whereDate('received_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('received_at', '<=', $to))
             ->orderByDesc('id')->limit(300)->get()
             ->map(fn (PatientDeposit $d) => [
                 'id' => $d->id,
@@ -63,7 +70,7 @@ class DepositController extends Controller
 
         return Inertia::render('Billing/Deposits', [
             'rows' => $rows,
-            'filters' => ['status' => $status, 'q' => $q],
+            'filters' => ['status' => $status, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
                 'open' => PatientDeposit::where('status', 'posted')->count(),
                 'held' => round((float) $held, 2),

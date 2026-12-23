@@ -24,7 +24,16 @@ class LabQcController extends Controller
         AuditLogger::record('view', null, module: 'laboratory', pageKey: 'B6.9',
             reason: 'QC log viewed');
 
+        // Optional performed-on window; no dates = the latest 200.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $rows = LabQcRecord::query()
+            ->when($from, fn ($q) => $q->whereDate('performed_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('performed_at', '<=', $to))
             ->with(['test:id,name,code', 'parameter:id,name,code', 'performedBy:id,name', 'voidedBy:id,name'])
             ->orderByDesc('performed_at')
             ->limit(200)
@@ -61,6 +70,7 @@ class LabQcController extends Controller
                 'pass_rate_week' => ($total = (clone $thisWeek)->count()) > 0
                     ? round((clone $thisWeek)->where('passed', true)->count() * 100 / $total) : null,
             ],
+            'filters' => ['from' => $from, 'to' => $to],
             'testOptions' => LabTest::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name', 'code']),
             'parameterOptions' => LabTestParameter::query()->where('active', true)

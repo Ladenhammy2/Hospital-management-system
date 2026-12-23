@@ -951,6 +951,59 @@ Route::middleware('auth')->group(function () {
     Route::post('/billing/claims/{claim}/submit', [\App\Http\Controllers\BillingClaimController::class, 'submit'])
         ->middleware('permission:B9.4,edit')->name('billing.claims.submit');
 
+    // B11.2/B11.3 — claim lifecycle after submission: the tracking page
+    // (events feed, bill set, remittance legs), insurer query/answer,
+    // withdrawal (Z-4 second user once sent), and the printable paper.
+    Route::get('/billing/claims/{claim}', [\App\Http\Controllers\BillingClaimController::class, 'show'])
+        ->middleware('permission:B11.3,view')->name('billing.claims.show');
+    Route::get('/billing/claims/{claim}/print', [\App\Http\Controllers\BillingClaimController::class, 'print'])
+        ->middleware('permission:B11.3,view')->name('billing.claims.print');
+    Route::post('/billing/claims/{claim}/query', [\App\Http\Controllers\BillingClaimController::class, 'query'])
+        ->middleware('permission:B11.2,edit')->name('billing.claims.query');
+    Route::post('/billing/claims/{claim}/answer', [\App\Http\Controllers\BillingClaimController::class, 'answer'])
+        ->middleware('permission:B11.2,edit')->name('billing.claims.answer');
+    Route::post('/billing/claims/{claim}/cancel', [\App\Http\Controllers\BillingClaimController::class, 'cancel'])
+        ->middleware('permission:B11.2,void')->name('billing.claims.cancel');
+
+    // B11.4 — sponsor settlement: remittance legs stamp paid_total and
+    // roll both invoice and claim status; reversal is second-user Z-4
+    // with no override (corporate money unwinding is the leak case).
+    Route::post('/billing/claims/{claim}/remittances', [\App\Http\Controllers\BillingClaimController::class, 'remit'])
+        ->middleware('permission:B11.4,create')->name('billing.claims.remit');
+    Route::post('/billing/remittances/{remittance}/reverse', [\App\Http\Controllers\BillingClaimController::class, 'reverseRemittance'])
+        ->middleware('permission:B11.4,void')->name('billing.remittances.reverse');
+
+    // B11.5 — rejection is an insurer fact we record (edit cap, not
+    // Z-4); resubmission re-issues the same paper, attempt++ (create).
+    Route::post('/billing/claims/{claim}/reject', [\App\Http\Controllers\BillingClaimController::class, 'reject'])
+        ->middleware('permission:B11.5,edit')->name('billing.claims.reject');
+    Route::post('/billing/claims/{claim}/resubmit', [\App\Http\Controllers\BillingClaimController::class, 'resubmit'])
+        ->middleware('permission:B11.5,create')->name('billing.claims.resubmit');
+
+    // B9.12 — later billing: sponsor-papered bills queue here (the till
+    // worklist excludes them); settlement runs through B9.4 claims —
+    // one claim paper per patient coverage group.
+    Route::get('/billing/later-billing', [\App\Http\Controllers\LaterBillingController::class, 'index'])
+        ->middleware('permission:B9.12,view')->name('billing.later-billing');
+    Route::get('/billing/later-billing/{patientSponsor}', [\App\Http\Controllers\LaterBillingController::class, 'show'])
+        ->middleware('permission:B9.12,view')->name('billing.later-billing.show');
+    Route::post('/billing/later-billing/{patientSponsor}/claim', [\App\Http\Controllers\LaterBillingController::class, 'prepareClaim'])
+        ->middleware('permission:B9.4,create')->name('billing.later-billing.claim');
+
+    // B11.1 — pre-authorization register: requests ride coverage links;
+    // the insurer's verdict lands under approve-cap (it unlocks claim
+    // money). Armed sponsors gate claim submission on coverage here.
+    Route::get('/billing/preauths', [\App\Http\Controllers\InsurancePreauthController::class, 'index'])
+        ->middleware('permission:B11.1,view')->name('billing.preauths.index');
+    Route::post('/billing/preauths', [\App\Http\Controllers\InsurancePreauthController::class, 'store'])
+        ->middleware('permission:B11.1,create')->name('billing.preauths.store');
+    Route::get('/billing/preauths/{preauth}', [\App\Http\Controllers\InsurancePreauthController::class, 'show'])
+        ->middleware('permission:B11.1,view')->name('billing.preauths.show');
+    Route::post('/billing/preauths/{preauth}/submit', [\App\Http\Controllers\InsurancePreauthController::class, 'submit'])
+        ->middleware('permission:B11.1,create')->name('billing.preauths.submit');
+    Route::post('/billing/preauths/{preauth}/verdict', [\App\Http\Controllers\InsurancePreauthController::class, 'verdict'])
+        ->middleware('permission:B11.1,approve')->name('billing.preauths.verdict');
+
     // B9.11 — deposits / advances (F-6 shift-bound, F-5 idempotent,
     // F-10 derived balance); applying mints a 'deposit' RCP receipt.
     Route::get('/billing/deposits', [\App\Http\Controllers\DepositController::class, 'index'])

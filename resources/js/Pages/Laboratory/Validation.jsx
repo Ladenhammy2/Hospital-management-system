@@ -15,6 +15,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -29,12 +30,24 @@ const FLAG_TEXT = { low: 'text-amber-700', high: 'text-amber-700', critical_low:
  *  signature that is NOT the entrant's (SoD). Your own drafts show
  *  greyed-out — the service refuses them too. Verified results carry
  *  an Amend action that writes a new version (C-5). */
-export default function Validation({ pending, verified, stats }) {
+export default function Validation({ pending, verified, stats, filters }) {
     const { auth } = usePage().props;
     const { can } = usePermissions();
 
 
     const myId = auth?.user?.id;
+
+    // The range scopes the verified lane only — the pending queue is
+    // live state, not a dated list.
+    const apply = (over = {}) => router.get(url('laboratory/validation'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const ranged = Boolean(filters?.from || filters?.to);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     // {kind:'item'|'result', id, dest} — the S-10 dialog and where it leads.
     const [glass, setGlass] = useState(null);
@@ -238,9 +251,16 @@ export default function Validation({ pending, verified, stats }) {
                 )}
             </Section>
 
-            <Section title="Verified — amendable" className="mt-6">
+            <Section title={ranged ? `Verified — amendable — ${rangeLabel}` : 'Verified — amendable'} className="mt-6"
+                actions={(
+                    <DateRangePicker className="w-72"
+                        value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                )}>
                 {verified.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No validated results yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {ranged ? 'No validated results in this window.' : 'No validated results yet.'}
+                    </p>
                 ) : (
                     <DataTable columns={verifiedColumns} data={verified} pageSize={10}
                         searchPlaceholder="Search…" />

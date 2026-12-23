@@ -753,4 +753,53 @@ class LabResultEngineTest extends TestCase
             'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
         ]);
     }
+
+    public function test_released_and_verified_lanes_take_a_date_range(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B6.5' => ['view'], 'B6.6' => ['view'], 'B6.7' => ['view']]);
+
+        $released = function ($validatedAt, $releasedAt) use ($user) {
+            $item = $this->receivedItem($user);
+
+            TenantContext::set($user->company_id, $user->branch_id);
+
+            return LabResult::factory()->create([
+                'lab_order_item_id' => $item->id,
+                'status' => 'final',
+                'entered_by' => $user->id,
+                'validated_by' => $user->id, 'validated_at' => $validatedAt,
+                'released_by' => $user->id, 'released_at' => $releasedAt,
+                'company_id' => $user->company_id, 'branch_id' => $user->branch_id,
+            ]);
+        };
+        $released(now()->subDays(6), now()->subDays(5));
+        $recent = $released(now(), now());
+
+        // No range — the lanes show their latest rows.
+        $this->actingAs($user)->get('/laboratory/results')
+            ->assertInertia(fn ($page) => $page->has('recentReleased', 2));
+        $this->actingAs($user)->get('/laboratory/validation')
+            ->assertInertia(fn ($page) => $page->has('verified', 2));
+        $this->actingAs($user)->get('/laboratory/reports')
+            ->assertInertia(fn ($page) => $page->has('released', 2));
+
+        // A picked window bounds each dated lane by its own date —
+        // released_at on results/reports, validated_at on validation.
+        $range = '?from='.now()->subDays(3)->toDateString().'&to='.now()->toDateString();
+
+        $this->actingAs($user)->get('/laboratory/results'.$range)
+            ->assertInertia(fn ($page) => $page
+                ->has('recentReleased', 1)
+                ->where('recentReleased.0.id', $recent->id));
+        $this->actingAs($user)->get('/laboratory/validation'.$range)
+            ->assertInertia(fn ($page) => $page
+                ->has('verified', 1)
+                ->where('verified.0.id', $recent->id));
+        $this->actingAs($user)->get('/laboratory/reports'.$range)
+            ->assertInertia(fn ($page) => $page
+                ->has('released', 1)
+                ->where('released.0.id', $recent->id)
+                ->where('filters.from', now()->subDays(3)->toDateString()));
+    }
 }

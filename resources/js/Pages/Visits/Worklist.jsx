@@ -24,6 +24,7 @@ import {
 } from '@/src/components/ui/tooltips';
 import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
@@ -71,7 +72,7 @@ function ConsultCard({ token, tone, children }) {
  *  from the chair. Clinical priority order (emergencies first), the
  *  mine/unassigned scope, and the one-click Start that opens the
  *  encounter and lands on the chart. */
-export default function Worklist({ waiting, called, inService, noAnswer, seenToday, stats, scope, hasProfile }) {
+export default function Worklist({ waiting, called, inService, noAnswer, seenToday, stats, scope, filters, hasProfile }) {
         const { can } = usePermissions();
     const notifications = useNotifications();
 
@@ -83,8 +84,21 @@ export default function Worklist({ waiting, called, inService, noAnswer, seenTod
     const start = (t) =>
         router.post(url(`consultations/tokens/${t.id}/start`), {}, { preserveScroll: false });
 
-    const setScope = (s) =>
-        router.get(url('consultations'), { scope: s }, { preserveState: true, preserveScroll: true });
+    // Scope + date window travel together: 'from' in over = an
+    // explicit picker change (clearing included → back to today).
+    const apply = (over = {}) => router.get(url('consultations'), {
+        scope: over.scope ?? scope,
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const setScope = (s) => apply({ scope: s });
+
+    const isToday = (filters?.from ?? '') !== '' && filters.from === filters.to
+        && filters.from === new Date().toISOString().slice(0, 10);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
 
 
@@ -201,7 +215,7 @@ export default function Worklist({ waiting, called, inService, noAnswer, seenTod
     return (
         <AppLayout
             title="Doctor worklist"
-            description={`${formatDate(new Date())} — ${stats.waiting} waiting · ${stats.in_service} in consultation · ${stats.done} seen.`}
+            description={`${rangeLabel} — ${stats.waiting} waiting · ${stats.in_service} in consultation · ${stats.done} seen.`}
             breadcrumbs={[{ label: 'Consultations' }, { label: 'Worklist' }]}
         >
 
@@ -213,8 +227,11 @@ export default function Worklist({ waiting, called, inService, noAnswer, seenTod
                     <StatCard title="Called" value={stats.called} icon={BellRing} />
                     <StatCard title="In consultation" value={stats.in_service} icon={Stethoscope} />
                     <StatCard title="No answer" value={stats.no_answer} icon={PhoneOff} />
-                    <StatCard title="Seen today" value={stats.done} icon={CheckCircle2} />
+                    <StatCard title={isToday ? 'Seen today' : 'Seen'} value={stats.done} icon={CheckCircle2} />
                 </div>
+                <DateRangePicker className="w-72"
+                    value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                    onChange={(r) => apply({ from: r.from, to: r.to })} />
                 <div className="flex items-center gap-1 rounded-lg border bg-white p-1 shadow-sm">
                     <Button
                         size="sm"
@@ -246,7 +263,7 @@ export default function Worklist({ waiting, called, inService, noAnswer, seenTod
                         />
                     </Section>
 
-                    <Section title={`Seen today (${seenToday.length})`}>
+                    <Section title={`${isToday ? 'Seen today' : 'Seen in period'} (${seenToday.length})`}>
                         <DataTable
                             columns={seenColumns}
                             data={seenToday}

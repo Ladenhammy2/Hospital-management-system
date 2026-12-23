@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import {
     Ban,
@@ -60,6 +60,7 @@ export default function WalkIn({ orders, genders = [] }) {
     const [query, setQuery] = useState('');
     const [options, setOptions] = useState([]);
     const [picked, setPicked] = useState([]);
+    const lineKey = useRef(0);
     const [cancelTarget, setCancelTarget] = useState(null);
     const [cancelReason, setCancelReason] = useState('');
 
@@ -82,19 +83,35 @@ export default function WalkIn({ orders, genders = [] }) {
     };
 
     const pickStudy = (t) => {
-        if (picked.some((p) => p.id === t.id)) return;
-        setPicked((p) => [...p, { ...t, side: '' }]);
+        // Every pick is its own line — the same study can repeat on a
+        // different side (left + right wrist), matching the server's
+        // (test, side) uniqueness rule. Lines key off a uid, not the
+        // test id, so repeats coexist.
+        setPicked((p) => [...p, { ...t, side: '', key: ++lineKey.current }]);
         setQuery('');
         setOptions([]);
     };
-    const studyField = (id, k, v) => setPicked((p) => p.map((t) => (t.id === id ? { ...t, [k]: v } : t)));
-    const dropStudy = (id) => setPicked((p) => p.filter((t) => t.id !== id));
+    const studyField = (key, k, v) => setPicked((p) => p.map((t) => (t.key === key ? { ...t, [k]: v } : t)));
+    const dropStudy = (key) => setPicked((p) => p.filter((t) => t.key !== key));
+
+    // Two lines carrying the same study AND the same side would fail
+    // the server's uniqueness check — flag them before the round-trip.
+    const seenKeys = new Set();
+    const dupKeys = new Set();
+    picked.forEach((t) => {
+        const k = `${t.id}:${t.side || ''}`;
+        if (seenKeys.has(k)) dupKeys.add(k);
+        seenKeys.add(k);
+    });
+    const hasDupes = dupKeys.size > 0;
+    const isDup = (t) => dupKeys.has(`${t.id}:${t.side || ''}`);
 
     const buyerValid = buyerType === 'patient'
         ? !!patient
         : !!(buyer.first_name.trim() && buyer.last_name.trim() && buyer.gender_id);
 
     const submit = () => {
+        if (hasDupes) return;
         form.setData({
             ...form.data,
             buyer_type: buyerType,
@@ -308,40 +325,58 @@ export default function WalkIn({ orders, genders = [] }) {
                                 />
                                 {options.length > 0 && (
                                     <ul className="mt-1 max-h-44 overflow-y-auto rounded border bg-white">
-                                        {options.map((t) => (
-                                            <li key={t.id}>
-                                                <button type="button" onClick={() => pickStudy(t)}
-                                                    className="w-full px-3 py-1.5 text-left text-sm hover:bg-accent">
-                                                    {t.name}
-                                                    <span className="ml-1 font-mono text-[10px] text-muted-foreground">{t.code}</span>
-                                                    <span className="ml-1 text-[10px] text-muted-foreground">
-                                                        {t.modality}{t.region ? ` · ${t.region}` : ''}
-                                                        {t.duration ? ` · ${t.duration} min` : ''}
-                                                        {t.uses_contrast ? ' · contrast' : ''}
-                                                    </span>
-                                                    {t.price != null
-                                                        ? <span className="ml-2 text-xs text-muted-foreground">· {formatCurrency(t.price)}</span>
-                                                        : <span className="ml-2 text-[10px] text-amber-700">· unpriced</span>}
-                                                </button>
-                                            </li>
-                                        ))}
+                                        {options.map((t) => {
+                                            const times = picked.filter((p) => p.id === t.id).length;
+                                            return (
+                                                <li key={t.id}>
+                                                    <button type="button" onClick={() => pickStudy(t)}
+                                                        className="w-full px-3 py-1.5 text-left text-sm hover:bg-accent">
+                                                        {t.name}
+                                                        <span className="ml-1 font-mono text-[10px] text-muted-foreground">{t.code}</span>
+                                                        <span className="ml-1 text-[10px] text-muted-foreground">
+                                                            {t.modality}{t.region ? ` · ${t.region}` : ''}
+                                                            {t.duration ? ` · ${t.duration} min` : ''}
+                                                            {t.uses_contrast ? ' · contrast' : ''}
+                                                        </span>
+                                                        {t.price != null
+                                                            ? <span className="ml-2 text-xs text-muted-foreground">· {formatCurrency(t.price)}</span>
+                                                            : <span className="ml-2 text-[10px] text-amber-700">· unpriced</span>}
+                                                        {times > 0 && (
+                                                            <Badge variant="success" className="ml-2 px-1 text-[9px]">
+                                                                on list{times > 1 ? ` ×${times}` : ''} — click to add again
+                                                            </Badge>
+                                                        )}
+                                                    </button>
+                                                </li>
+                                            );
+                                        })}
                                     </ul>
                                 )}
                             </div>
 
                             {picked.length > 0 && (
                                 <div className="space-y-1">
+                                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                                        Studies ({picked.length}) — search again to add more;
+                                        the same study can repeat on a different side.
+                                    </p>
                                     {picked.map((t) => (
-                                        <div key={t.id} className="flex items-center gap-2 rounded border bg-white px-2.5 py-1.5">
+                                        <div key={t.key} className={cn(
+                                            'flex items-center gap-2 rounded border bg-white px-2.5 py-1.5',
+                                            isDup(t) && 'border-red-400 bg-red-50/60',
+                                        )}>
                                             <Badge variant="secondary" className="gap-1 text-xs">{t.name}</Badge>
                                             {t.price != null
                                                 ? <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(t.price)}</Badge>
                                                 : <Badge variant="warning" className="text-[10px]">no price</Badge>}
                                             <SearchableSelect className="h-7 w-28 text-xs" value={t.side}
                                                 placeholder="side…"
-                                                onChange={(v) => studyField(t.id, 'side', v)}
+                                                onChange={(v) => studyField(t.key, 'side', v)}
                                                 options={['left', 'right', 'bilateral']} />
-                                            <button type="button" onClick={() => dropStudy(t.id)}
+                                            {isDup(t) && (
+                                                <span className="text-[10px] text-red-600">same study + side</span>
+                                            )}
+                                            <button type="button" onClick={() => dropStudy(t.key)}
                                                 className="ml-auto text-muted-foreground hover:text-foreground">
                                                 <X className="h-3.5 w-3.5" />
                                             </button>
@@ -361,12 +396,16 @@ export default function WalkIn({ orders, genders = [] }) {
                                 </div>
                             </div>
 
-                            {(form.errors.tests || form.errors.priority) && (
-                                <p className="text-xs text-red-600">{form.errors.tests ?? form.errors.priority}</p>
+                            {(form.errors.tests || form.errors.priority || hasDupes) && (
+                                <p className="text-xs text-red-600">
+                                    {hasDupes
+                                        ? 'Two lines carry the same study and side — set different sides or remove a line.'
+                                        : (form.errors.tests ?? form.errors.priority)}
+                                </p>
                             )}
                             <div className="flex items-center gap-2">
                                 <Button size="sm" onClick={submit}
-                                    disabled={form.processing || !buyerValid || picked.length === 0}>
+                                    disabled={form.processing || !buyerValid || picked.length === 0 || hasDupes}>
                                     <ScanLine className="h-4 w-4" /> Create request ({picked.length})
                                 </Button>
                                 {picked.length > 0 && (

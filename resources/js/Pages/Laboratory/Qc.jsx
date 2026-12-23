@@ -19,7 +19,9 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
+import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
 
@@ -36,7 +38,7 @@ const EMPTY = {
  *  + observed; when the band is numeric the server decides pass/fail
  *  (the "verdict" select only matters for non-numeric reads). Wrong
  *  entries are voided with a reason — never edited (D-7). */
-export default function Qc({ records, stats, testOptions, parameterOptions }) {
+export default function Qc({ records, stats, testOptions, parameterOptions, filters }) {
         const { can } = usePermissions();
 
 
@@ -45,6 +47,17 @@ export default function Qc({ records, stats, testOptions, parameterOptions }) {
     const [form, setForm] = useState(EMPTY);
     const [voidTarget, setVoidTarget] = useState(null);
     const [voidReason, setVoidReason] = useState('');
+
+    // The register bounds by performed-on date; unset = latest 200.
+    const apply = (over = {}) => router.get(url('laboratory/qc'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const ranged = Boolean(filters?.from || filters?.to);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target?.value ?? e }));
 
@@ -159,7 +172,7 @@ export default function Qc({ records, stats, testOptions, parameterOptions }) {
             <Section
                 title={
                     <div className="flex items-center justify-between">
-                        <span>Control runs ({records.length})</span>
+                        <span>Control runs{ranged ? ` — ${rangeLabel}` : ''} ({records.length})</span>
                         {can('B6.9.create') && (
                             <Button size="sm" onClick={() => { setForm(EMPTY); setRecordOpen(true); }}>
                                 <Plus className="h-4 w-4" /> Record QC
@@ -167,6 +180,11 @@ export default function Qc({ records, stats, testOptions, parameterOptions }) {
                         )}
                     </div>
                 }
+                actions={(
+                    <DateRangePicker className="w-72"
+                        value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                )}
             >
                 {records.length === 0 ? (
                     <p className="text-sm text-muted-foreground">No control runs recorded yet.</p>

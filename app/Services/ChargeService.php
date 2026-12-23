@@ -20,6 +20,8 @@ use App\Models\LabOrderItem;
 use App\Models\NumberSequence;
 use App\Models\PatientDeposit;
 use App\Models\Payment;
+use App\Models\ProcedureOrder;
+use App\Models\ProcedureOrderItem;
 use App\Models\Refund;
 use App\Models\User;
 use App\Models\Visit;
@@ -527,6 +529,152 @@ class ChargeService
             'total' => (float) $credit->total, 'status' => $invoice->status,
         ], module: 'billing', pageKey: 'B5.8',
             reason: 'Imaging charge reversed — study withdrawn', user: $actor);
+
+        return $credit;
+    }
+
+    // ---------- B5.9↔B9 — the procedure bill (pay-before-room) ----------
+
+    /** The procedure order's bill — posted when the requisition lands:
+     *  one line per procedure at the catalogue list price snapshot
+     *  (D-8, the flat procedures.price column — no pricebook).
+     *  Unpriced procedures post at 0 flagged `price_unresolved` —
+     *  ordering is never blocked by missing pricing. One bill per
+     *  order (idempotent); a zero-total bill self-settles. Caller
+     *  MUST hold the order-create transaction (I-4). */
+    public function billProcedureOrder(ProcedureOrder $order, User $actor): ?Invoice
+    {
+        $patient = $order->encounter?->visit?->patient;
+        if ($existing = $this->procedureBill($order)) {
+            return $existing;
+        }
+
+        // Owns its transaction so a lazy bill raised before the room
+        // gate survives the refusal — the patient must be able to
+        // pay it.
+        return DB::transaction(function () use ($order, $patient, $actor) {
+            $invoice = Invoice::create([
+                'patient_id' => $patient?->id,
+                'encounter_id' => $order->encounter_id,
+                'invoice_number' => NumberSequence::next($order->company_id, 'INV'),
+                'status' => 'unpaid',
+                'total' => 0,
+                'paid_total' => 0,
+                'source_type' => 'procedure_order',
+                'source_id' => $order->id,
+            ]);
+
+            // Cancelled lines never charge — a lazy bill raised at a
+            // legacy order's first room action only covers live
+            // procedures.
+            foreach ($order->items()->with('procedure')->where('status', '!=', 'cancelled')->get() as $item) {
+                // The site keeps a left and right wrist suture readable
+                // as two distinct lines on the cashier's screen.
+                $description = ($item->procedure?->name ?? 'Procedure')
+                    .($item->site ? " ({$item->site})" : '');
+                $price = $item->procedure?->price !== null ? (float) $item->procedure->price : null;
+                $lineTotal = $price ?? 0.0;
+                InvoiceItem::create([
+                    'invoice_id' => $invoice->id,
+                    'description' => $description,
+                    'quantity' => 1,
+                    'unit_price' => $price ?? 0,
+                    'total' => $lineTotal,
+                    'source_type' => 'procedure_order_item',
+                    'source_id' => $item->id,
+                    'price_unresolved' => $price === null,
+                ]);
+                $invoice->increment('total', $lineTotal);
+            }
+
+            $invoice = $invoice->fresh();
+            if ((float) $invoice->total <= 0) {
+                $invoice->forceFill(['status' => 'paid'])->save();
+            }
+
+            AuditLogger::record('create', $invoice, new: [
+                'invoice' => $invoice->invoice_number, 'order' => $order->id,
+                'lines' => $order->items()->where('status', '!=', 'cancelled')->count(),
+                'total' => (float) $invoice->total,
+                'patient' => $patient?->mrn,
+            ], module: 'billing', pageKey: 'B5.9',
+                reason: "Procedure bill {$invoice->invoice_number} posted on ordering");
+
+            return $invoice;
+        });
+    }
+
+    /** The order's procedure bill, if one exists. */
+    public function procedureBill(ProcedureOrder $order): ?Invoice
+    {
+        return Invoice::where('source_type', 'procedure_order')
+            ->where('source_id', $order->id)->first();
+    }
+
+    /** Pay-before-room gate: a patient-papered bill must be fully paid
+     *  before the room schedules or starts a procedure. Sponsor-
+     *  papered = settled; missing or cancelled bills never block —
+     *  same semantics as the imaging gate (assertImagingBillSettled). */
+    public function assertProcedureBillSettled(ProcedureOrder $order): void
+    {
+        $invoice = $this->procedureBill($order);
+        if (! $invoice || $invoice->status === 'cancelled') {
+            return;
+        }
+        if ($invoice->payer !== 'patient') {
+            return;
+        }
+        if ($invoice->status !== 'paid') {
+            throw ValidationException::withMessages([
+                'payment' => "Procedure bill {$invoice->invoice_number} is {$invoice->status} — "
+                    .'the patient must settle it at Payments before the room can proceed.',
+            ]);
+        }
+    }
+
+    /** F-3 — a withdrawn procedure's charge reverses on the order's
+     *  bill: a negative line at the BILLED price (never re-resolved —
+     *  D-8). Same rule as the lab/imaging credits. */
+    public function creditProcedureItem(Invoice $invoice, ProcedureOrderItem $item, User $actor): ?InvoiceItem
+    {
+        $charge = InvoiceItem::where('invoice_id', $invoice->id)
+            ->where('source_type', 'procedure_order_item')
+            ->where('source_id', $item->id)->orderBy('id')->first();
+        if (! $charge) {
+            return null;
+        }
+        // A retried cancel can't double-credit the same line.
+        if (InvoiceItem::where('invoice_id', $invoice->id)
+            ->where('source_type', 'procedure_order_item_credit')
+            ->where('source_id', $item->id)->exists()) {
+            return null;
+        }
+
+        $credit = InvoiceItem::create([
+            'invoice_id' => $invoice->id,
+            'description' => "Withdrawn — {$charge->description}",
+            'quantity' => -(float) $charge->quantity,
+            'unit_price' => (float) $charge->unit_price,
+            'total' => -(float) $charge->total,
+            'source_type' => 'procedure_order_item_credit',
+            'source_id' => $item->id,
+            'price_unresolved' => false,
+        ]);
+        $invoice->increment('total', (float) $credit->total);
+
+        $invoice = $invoice->fresh();
+        $status = (float) $invoice->paid_total + 0.005 >= (float) $invoice->total
+            ? 'paid'
+            : ((float) $invoice->paid_total > 0 ? 'part_paid' : 'unpaid');
+        if ($invoice->status !== $status) {
+            $invoice->forceFill(['status' => $status])->save();
+        }
+
+        AuditLogger::record('create', $credit, new: [
+            'invoice' => $invoice->invoice_number, 'line' => $credit->description,
+            'total' => (float) $credit->total, 'status' => $invoice->status,
+        ], module: 'billing', pageKey: 'B5.9',
+            reason: 'Procedure charge reversed — procedure withdrawn', user: $actor);
 
         return $credit;
     }
@@ -1347,38 +1495,72 @@ class ChargeService
 
     // ---------- B9.4 — claim preparation ----------
 
-    /** Prepare the claim shell on a sponsor-billed invoice. One claim
-     *  per invoice (unique) — B11 takes it from `submitted`. */
-    public function prepareClaim(Invoice $invoice, ?string $notes, User $actor): InsuranceClaim
+    /** Prepare the claim shell over a set of sponsor-billed invoices —
+     *  one paper per coverage link (B9.12). Accepts a single Invoice or
+     *  an iterable of ids/invoices; every bill must ride the SAME
+     *  patient_sponsor coverage and be claim-free. */
+    public function prepareClaim(Invoice|iterable $invoices, ?string $notes, User $actor): InsuranceClaim
     {
-        return DB::transaction(function () use ($invoice, $notes, $actor) {
-            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
-            if (! $invoice->isSponsorBilled()) {
+        return DB::transaction(function () use ($invoices, $notes, $actor) {
+            $ids = $invoices instanceof Invoice
+                ? [$invoices->id]
+                : collect($invoices)->map(fn ($i) => $i instanceof Invoice ? $i->id : $i)->all();
+
+            $set = Invoice::whereIn('id', $ids)->lockForUpdate()->orderBy('id')->get();
+            if ($set->isEmpty()) {
+                throw ValidationException::withMessages(['invoices' => 'Nothing to claim.']);
+            }
+            foreach ($set as $invoice) {
+                if (! $invoice->isSponsorBilled()) {
+                    throw ValidationException::withMessages([
+                        'invoice' => "Only sponsor-billed invoices can be claimed — {$invoice->invoice_number} is patient-papered (B9.5).",
+                    ]);
+                }
+                if ($invoice->status === 'cancelled') {
+                    throw ValidationException::withMessages(['invoice' => "Invoice {$invoice->invoice_number} is cancelled."]);
+                }
+                if ($invoice->claim()->exists()) {
+                    throw ValidationException::withMessages(['invoice' => "A claim already covers {$invoice->invoice_number}."]);
+                }
+            }
+            if ($set->pluck('patient_sponsor_id')->unique()->count() !== 1) {
                 throw ValidationException::withMessages([
-                    'invoice' => 'Only a sponsor-billed invoice can be claimed — assign the payer first (B9.5).',
+                    'invoices' => 'One claim paper covers one coverage link — this set mixes sponsors.',
                 ]);
             }
-            if ($invoice->status === 'cancelled') {
-                throw ValidationException::withMessages(['invoice' => 'Invoice is cancelled.']);
-            }
-            if ($invoice->claim()->exists()) {
-                throw ValidationException::withMessages(['invoice' => 'A claim already exists for this invoice.']);
-            }
 
-            $link = $invoice->patientSponsor;
+            $link = $set->first()->patientSponsor;
+            $total = (float) $set->sum('total');
+
+            // B11.1 — an armed sponsor carries its covering pre-auth
+            // onto the paper; the gate itself holds at submission.
+            $claims = app(ClaimService::class);
+            $preauth = $link?->sponsor?->requires_preauth && $link
+                ? $claims->coveringPreauth($link, $total) : null;
+
             $claim = InsuranceClaim::create([
-                'claim_number' => NumberSequence::next($invoice->company_id, 'CLM'),
-                'invoice_id' => $invoice->id,
+                'claim_number' => NumberSequence::next($set->first()->company_id, 'CLM'),
+                'patient_id' => $set->first()->patient_id,
                 'patient_sponsor_id' => $link?->id,
                 'sponsor_id' => $link?->sponsor_id,
-                'amount' => (float) $invoice->total,
+                'preauth_id' => $preauth?->id,
+                'amount' => $total,
+                // D5 — advisory flag: the set runs past the coverage
+                // limit. It never blocks; B11 records it.
+                'exceeds_limit' => $link?->coverage_limit !== null
+                    && $total > (float) $link->coverage_limit,
                 'status' => 'draft', 'prepared_by' => $actor->id,
                 'notes' => $notes ? mb_substr(trim($notes), 0, 500) : null,
             ]);
+            $set->each(fn (Invoice $i) => $i->forceFill(['insurance_claim_id' => $claim->id])->save());
+
+            $claims->postClaimEvent($claim, 'prepared',
+                'Drafted over '.$set->count().' bill(s)', $actor);
 
             AuditLogger::record('create', $claim, new: [
-                'claim' => $claim->claim_number, 'invoice' => $invoice->invoice_number,
-                'sponsor' => $link?->sponsor?->name, 'amount' => (float) $invoice->total,
+                'claim' => $claim->claim_number,
+                'invoices' => $set->pluck('invoice_number')->all(),
+                'sponsor' => $link?->sponsor?->name, 'amount' => (float) $claim->amount,
             ], module: 'billing', pageKey: 'B9.4', reason: 'Claim prepared', user: $actor);
 
             return $claim;
@@ -1387,23 +1569,53 @@ class ChargeService
 
     public function submitClaim(InsuranceClaim $claim, User $actor): InsuranceClaim
     {
-        return DB::transaction(function () use ($claim, $actor) {
+        $claims = app(ClaimService::class);
+
+        // B11.1 — the pre-auth gate runs BEFORE the transaction so the
+        // denied audit survives the rollback. Live amount, unlocked
+        // estimate — the tx re-derives and re-verifies under locks.
+        $estimate = (float) $claim->invoices()->where('status', '!=', 'cancelled')->sum('total');
+        $gate = $claims->assertPreauthFor($claim, $estimate, $actor);
+
+        return DB::transaction(function () use ($claim, $actor, $claims, $gate) {
             $claim = InsuranceClaim::whereKey($claim->id)->lockForUpdate()->firstOrFail();
             if (! $claim->isDraft()) {
                 throw ValidationException::withMessages(['claim' => "This claim is already {$claim->status}."]);
             }
-            // Amount re-derives at submission — discounts since drafting
-            // are honest (F-10, never the typed figure).
-            $invoice = $claim->invoice()->lockForUpdate()->first();
-            $amount = (float) $invoice->total;
+            // Amount re-derives at submission from the live bills riding
+            // the claim — discounts since drafting are honest (F-10,
+            // never the typed figure); cancelled bills drop out.
+            $amount = (float) $claim->invoices()->where('status', '!=', 'cancelled')
+                ->lockForUpdate()->sum('total');
+            if ($amount <= 0) {
+                throw ValidationException::withMessages(['claim' => 'No live bills ride on this claim.']);
+            }
+
+            // B11.1 — re-verify inside the tx: headroom may have moved
+            // between the pre-check and the lock. Re-checks the gate
+            // when the sponsor is armed; stamps the covering pre-auth.
+            if ($gate) {
+                $preauth = $claims->coveringPreauth($claim->patientSponsor, $amount, $claim->id);
+                if (! $preauth) {
+                    throw ValidationException::withMessages([
+                        'preauth' => 'The covering pre-auth no longer has headroom for this amount.',
+                    ]);
+                }
+                $claim->forceFill(['preauth_id' => $preauth->id]);
+            }
 
             $claim->forceFill([
                 'status' => 'submitted', 'amount' => $amount,
                 'submitted_by' => $actor->id, 'submitted_at' => now(),
             ])->save();
 
+            $claims->postClaimEvent($claim, 'submitted',
+                "Submitted to {$claim->sponsor?->name}".($claim->preauth_id ? " under pre-auth {$claim->preauth?->preauth_number}" : ''),
+                $actor);
+
             AuditLogger::record('update', $claim, old: ['status' => 'draft'], new: [
                 'status' => 'submitted', 'amount' => $amount,
+                'preauth' => $claim->preauth?->preauth_number,
             ], module: 'billing', pageKey: 'B9.4',
                 reason: "Claim {$claim->claim_number} submitted to {$claim->sponsor?->name}", user: $actor);
 

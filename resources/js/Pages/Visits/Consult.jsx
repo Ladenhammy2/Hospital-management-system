@@ -472,6 +472,12 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
     const procCancelForm = useForm({ reason: '' });
 
     const procedureOrders = encounter?.procedure_orders ?? [];
+    // What the requisitions will bill — cancelled orders/lines drop
+    // out like the lab/imaging totals above.
+    const procGrandTotal = procedureOrders
+        .filter((o) => o.status !== 'cancelled')
+        .flatMap((o) => o.items)
+        .reduce((s, i) => s + (i.status === 'cancelled' ? 0 : (i.price ?? 0)), 0);
 
     useEffect(() => {
         const q = procQuery.trim();
@@ -2224,6 +2230,11 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     </Badge>
                                                     <Badge variant={o.priority === 'stat' ? 'destructive' : o.priority === 'urgent' ? 'warning' : 'secondary'}
                                                         className="text-[10px]">{o.priority}</Badge>
+                                                    {o.bill && !['paid', 'cancelled'].includes(o.bill.status) && (
+                                                        <Badge variant="warning" className="text-[10px]">
+                                                            {o.bill.status === 'part_paid' ? 'part paid' : 'unpaid'} — cashier first
+                                                        </Badge>
+                                                    )}
                                                     <span className="text-xs font-medium">Order #{o.id}</span>
                                                     <span className="text-[10px] text-muted-foreground">
                                                         {o.ordered_by} · {formatDateTime(o.ordered_at)}
@@ -2259,6 +2270,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                 <span className="font-mono text-[10px] text-muted-foreground">{i.code}</span>
                                                                 <Badge variant={i.status === 'ordered' ? 'warning' : i.status === 'cancelled' ? 'destructive' : 'success'}
                                                                     className="text-[10px]">{i.status}</Badge>
+                                                                {i.price != null && (
+                                                                    <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(i.price)}</Badge>
+                                                                )}
                                                                 {i.consent && (
                                                                     <Badge variant="destructive" className="text-[10px]">consent required</Badge>
                                                                 )}
@@ -2269,6 +2283,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             <div className="text-[10px] text-muted-foreground">
                                                                 {[i.site && `site: ${i.site}`, i.anesthesia && `${i.anesthesia} anaesthesia`,
                                                                     i.indication && `for ${i.indication}`].filter(Boolean).join(' · ')}
+                                                                {i.price == null && i.status !== 'cancelled' && (
+                                                                    <span className="font-medium text-amber-700"> · unpriced</span>
+                                                                )}
                                                             </div>
                                                             {i.cancelled_reason && (
                                                                 <div className="text-[10px] text-red-700">withdrawn: {i.cancelled_reason}</div>
@@ -2283,6 +2300,15 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     </div>
                                                 ))}
                                             </div>
+
+                                            {o.status !== 'cancelled' && o.items.some((i) => i.status !== 'cancelled') && (
+                                                <div className="mt-2 flex justify-end border-t pt-2 text-xs">
+                                                    <span className="text-muted-foreground">Order total:</span>
+                                                    <span className="ml-1 font-semibold tabular-nums">
+                                                        {formatCurrency(o.items.reduce((s, i) => s + (i.status === 'cancelled' ? 0 : (i.price ?? 0)), 0))}
+                                                    </span>
+                                                </div>
+                                            )}
 
                                             {cancelFor === `procorder-${o.id}` && (
                                                 <CancelBox form={procCancelForm} onConfirm={() => cancelProcOrder(o.id)} onClose={() => setCancelFor(null)} />
@@ -2327,6 +2353,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                     {p.category?.replace('_', ' ')}{p.duration ? ` · ${p.duration} min` : ''}
                                                                     {p.theatre ? ' · theatre' : ''}{p.consent ? ' · consent' : ''}
                                                                 </span>
+                                                                {p.price != null
+                                                                    ? <span className="ml-2 text-xs text-muted-foreground">· {formatCurrency(p.price)}</span>
+                                                                    : <span className="ml-2 text-[10px] text-amber-700">· unpriced</span>}
                                                             </button>
                                                         </li>
                                                     ))}
@@ -2339,6 +2368,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 {pickedProcs.map((p) => (
                                                     <div key={p.id} className="flex items-center gap-2 rounded border bg-white px-2.5 py-1.5">
                                                         <Badge variant="secondary" className="gap-1 text-xs">{p.name}</Badge>
+                                                        {p.price != null
+                                                            ? <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(p.price)}</Badge>
+                                                            : <Badge variant="warning" className="text-[10px]">no price</Badge>}
                                                         <Input className="h-7 w-28 text-xs" placeholder="site…"
                                                             value={p.site}
                                                             onChange={(e) => procField(p.id, 'site', e.target.value)} />
@@ -2378,7 +2410,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 {procForm.errors.procedures ?? procForm.errors.priority ?? procForm.errors.requested_for}
                                             </p>
                                         )}
-                                        <div className="flex gap-2">
+                                        <div className="flex items-center gap-2">
                                             <Button size="sm" onClick={submitProc}
                                                 disabled={procForm.processing || pickedProcs.length === 0}>
                                                 Send order ({pickedProcs.length})
@@ -2387,11 +2419,28 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 onClick={() => { setProcComposerOpen(false); setPickedProcs([]); procForm.reset(); procForm.clearErrors(); }}>
                                                 Cancel
                                             </Button>
+                                            {pickedProcs.length > 0 && (
+                                                <span className="ml-auto text-xs text-muted-foreground">
+                                                    Order total:
+                                                    <span className="ml-1 font-semibold tabular-nums text-foreground">
+                                                        {formatCurrency(pickedProcs.reduce((s, p) => s + (p.price ?? 0), 0))}
+                                                    </span>
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
                                 )}
                                 {!encounterOpen && procedureOrders.length === 0 && (
                                     <p className="text-xs text-muted-foreground">Encounter closed.</p>
+                                )}
+
+                                {procGrandTotal > 0 && (
+                                    <div className="flex items-center justify-end gap-6 rounded-md border bg-muted/40 px-4 py-2.5">
+                                        <span className="text-sm text-muted-foreground">
+                                            Total across procedure orders — the catalogue list price per procedure.
+                                        </span>
+                                        <span className="text-base font-semibold tabular-nums">{formatCurrency(procGrandTotal)}</span>
+                                    </div>
                                 )}
                             </div>
                         )}
