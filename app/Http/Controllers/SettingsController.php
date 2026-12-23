@@ -41,6 +41,7 @@ class SettingsController extends Controller
         'general.date_format' => 'string',
         'general.datetime_format' => 'string',
         'finance.year_start' => 'date',
+        'finance.default_margin_percent' => 'decimal',
     ];
 
     public function edit(): Response

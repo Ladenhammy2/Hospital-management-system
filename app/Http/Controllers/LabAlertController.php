@@ -77,11 +77,22 @@ class LabAlertController extends Controller
             ->get()
             ->map($row)->all();
 
+        // The acknowledged lane takes an optional ack window; no
+        // dates = the latest few, unchanged. Open alerts are live
+        // state — a range never filters them.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $acknowledged = LabCriticalAlert::query()
             ->whereNotNull('acknowledged_at')
+            ->when($from, fn ($q) => $q->whereDate('acknowledged_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('acknowledged_at', '<=', $to))
             ->with($with)
             ->orderByDesc('acknowledged_at')
-            ->limit(20)
+            ->limit($from || $to ? 200 : 20)
             ->get()
             ->map($row)->all();
 
@@ -94,6 +105,7 @@ class LabAlertController extends Controller
                 'ack_today' => LabCriticalAlert::query()->whereNotNull('acknowledged_at')
                     ->whereDate('acknowledged_at', now()->toDateString())->count(),
             ],
+            'filters' => ['from' => $from, 'to' => $to],
         ]);
     }
 

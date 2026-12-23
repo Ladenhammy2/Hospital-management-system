@@ -26,6 +26,10 @@ class DrugPriceController extends Controller
 
     public function index(): Response
     {
+        // I-8 — cost and the margins that reveal it ship only to users
+        // allowed to see cost data; everyone else gets a plain form.
+        $canSeeCost = (bool) request()->user()?->hasPermission('B8.6', 'edit');
+
         $rows = DrugPrice::with(['drug:id,name,strength,dosage_form_id', 'drug.dosageForm:id,name',
             'patientCategory:id,name', 'createdBy:id,name', 'approvedBy:id,name'])
             ->orderByDesc('id')
@@ -36,6 +40,7 @@ class DrugPriceController extends Controller
                 'drug' => $p->drug?->label(),
                 'drug_id' => $p->drug_id,
                 'patient_category' => $p->patientCategory?->name,
+                'patient_category_id' => $p->patient_category_id,
                 'price' => (float) $p->price,
                 'effective_from' => $p->effective_from?->toDateString(),
                 'status' => $p->status,
@@ -46,16 +51,35 @@ class DrugPriceController extends Controller
                 'created_at' => $p->created_at?->toDateTimeString(),
             ]);
 
+        // Company fallback — blank means "no default", not "0% markup".
+        $rawDefault = \App\Models\Setting::query()
+            ->where('key', 'finance.default_margin_percent')
+            ->whereNull('company_id')->value('value');
+        $defaultMargin = ($rawDefault === null || $rawDefault === '') ? null : (float) $rawDefault;
+
         return Inertia::render('Pharmacy/Prices', [
             'rows' => $rows,
             'drugOptions' => Drug::where('active', true)->orderBy('name')
-                ->get(['id', 'name', 'strength', 'dosage_form_id'])
-                ->map(fn (Drug $d) => ['value' => $d->id, 'label' => $d->label()]),
+                ->get(['id', 'name', 'strength', 'dosage_form_id', 'cost_price', 'margin_percent'])
+                ->map(fn (Drug $d) => [
+                    'value' => $d->id, 'label' => $d->label(),
+                    ...($canSeeCost ? [
+                        'cost_price' => $d->cost_price !== null ? (float) $d->cost_price : null,
+                        'margin_percent' => $d->margin_percent !== null ? (float) $d->margin_percent : null,
+                    ] : []),
+                ]),
             'categoryOptions' => PatientCategory::where('active', true)->orderBy('name')
-                ->get(['id', 'name'])
-                ->map(fn (PatientCategory $c) => ['value' => $c->id, 'label' => $c->name]),
+                ->get(['id', 'name', 'margin_percent'])
+                ->map(fn (PatientCategory $c) => [
+                    'value' => $c->id, 'label' => $c->name,
+                    ...($canSeeCost ? [
+                        'margin_percent' => $c->margin_percent !== null ? (float) $c->margin_percent : null,
+                    ] : []),
+                ]),
+            'defaultMargin' => $canSeeCost ? $defaultMargin : null,
             'routes' => [
                 'store' => route('pharmacy.prices.store'),
+                'update' => route('pharmacy.prices.update', '__ID__'),
                 'approve' => route('pharmacy.prices.approve', '__ID__'),
                 'destroy' => route('pharmacy.prices.destroy', '__ID__'),
             ],
@@ -64,21 +88,55 @@ class DrugPriceController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $user = $request->user();
-        $data = $request->validate([
+        $data = $request->validate($this->priceRules($request->user()));
+
+        $price = DrugPrice::create($data + ['status' => 'pending']);
+        AuditLogger::record('create', $price, new: $this->rowSnapshot($price),
+            module: $this->module, pageKey: 'A8.24', reason: 'Drug price row created — pending approval (M-6)');
+
+        return back()->with('success', 'Price saved as pending — a second user must approve it before it is chargeable.');
+    }
+
+    /** Edit a PENDING row in place — it is not chargeable yet, so the
+     *  corrected values still ride the same second-user approval.
+     *  Approved/superseded rows are history (D-7): "revising" a live
+     *  price is a new pending row through store(), never a mutation. */
+    public function update(Request $request, int $id): RedirectResponse
+    {
+        $price = DrugPrice::findOrFail($id);
+
+        if (! $price->isPending()) {
+            AuditLogger::record('denied', $price, module: $this->module, pageKey: 'A8.24',
+                reason: 'Attempt to edit non-pending price row blocked (D-7)');
+            return back()->with('error', 'Only pending rows can be edited — revise an approved price by posting a new row.');
+        }
+
+        $data = $request->validate($this->priceRules($request->user()));
+
+        $old = $this->rowSnapshot($price);
+        $price->update($data + ['updated_by' => $request->user()->id]);
+        AuditLogger::record('update', $price, old: $old, new: $this->rowSnapshot($price),
+            module: $this->module, pageKey: 'A8.24', reason: 'Pending drug price row edited — still awaiting approval');
+
+        return back()->with('success', 'Pending price updated — a second user must still approve it before it is chargeable.');
+    }
+
+    protected function priceRules($user): array
+    {
+        return [
             'drug_id' => ['required', 'integer', Rule::exists('drugs', 'id')->where('company_id', $user->company_id)],
             'patient_category_id' => ['nullable', 'integer', Rule::exists('patient_categories', 'id')->where('company_id', $user->company_id)],
             'price' => ['required', 'numeric', 'min:0', 'max:999999999'],
             'effective_from' => ['required', 'date'],
-        ]);
+        ];
+    }
 
-        $price = DrugPrice::create($data + ['status' => 'pending']);
-        AuditLogger::record('create', $price, new: [
+    protected function rowSnapshot(DrugPrice $price): array
+    {
+        return [
             'drug_id' => $price->drug_id, 'patient_category_id' => $price->patient_category_id,
             'price' => (float) $price->price, 'effective_from' => $price->effective_from->toDateString(),
-        ], module: $this->module, pageKey: 'A8.24', reason: 'Drug price row created — pending approval (M-6)');
-
-        return back()->with('success', 'Price saved as pending — a second user must approve it before it is chargeable.');
+        ];
     }
 
     /** M-6/Z-4: approver MUST differ from the row creator, unless the

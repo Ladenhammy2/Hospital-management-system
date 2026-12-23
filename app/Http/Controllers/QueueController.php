@@ -31,8 +31,16 @@ class QueueController extends Controller
             $point = 'reception';
         }
 
+        // The desk defaults to today; a picked range widens the window.
+        $from = $request->date('from')?->toDateString() ?? now()->toDateString();
+        $to = $request->date('to')?->toDateString() ?? $from;
+        if ($to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $tokens = QueueToken::query()
-            ->whereDate('queue_date', now()->toDateString())
+            ->whereDate('queue_date', '>=', $from)
+            ->whereDate('queue_date', '<=', $to)
             ->where('service_point', $point)
             ->with([
                 'visit:id,visit_number,patient_id,doctor_profile_id,visit_type,status,arrived_at,priority',
@@ -80,6 +88,7 @@ class QueueController extends Controller
                 'no_answer' => $byStatus->get('no_answer', collect())->count(),
                 'done' => $byStatus->get('done', collect())->count(),
             ],
+            'filters' => ['from' => $from, 'to' => $to],
         ]);
     }
 

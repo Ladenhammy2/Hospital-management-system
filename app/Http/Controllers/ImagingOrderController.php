@@ -41,7 +41,7 @@ class ImagingOrderController extends Controller
             ->limit(15)
             ->with(['modality:id,name,ionizing', 'bodyRegion:id,name'])
             ->get(['id', 'name', 'code', 'imaging_modality_id', 'body_region_id',
-                'uses_contrast', 'duration_minutes']);
+                'uses_contrast', 'duration_minutes', 'price']);
 
         return response()->json($rows->map(fn ($t) => [
             'id' => $t->id,
@@ -52,6 +52,9 @@ class ImagingOrderController extends Controller
             'region' => $t->bodyRegion?->name,
             'uses_contrast' => $t->uses_contrast,
             'duration' => $t->duration_minutes,
+            // The catalogue list price the imaging charge seeds from —
+            // same flat-column contract as lab_tests.price (F-3).
+            'price' => $t->price !== null ? (float) $t->price : null,
         ])->all());
     }
 

@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { Download, ShieldCheck } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -5,6 +6,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime, formatNumber } from '@/src/lib/formatters';
@@ -15,7 +17,7 @@ import { cn } from '@/src/lib/utils';
  *  posts a row with a running per-batch balance (reconciliation
  *  target). No edit UI exists by design — corrections go through
  *  counter-movements. */
-export default function ControlledRegister({ store, rows }) {
+export default function ControlledRegister({ store, rows, filters }) {
     const { can } = usePermissions();
 
     const columns = [
@@ -77,6 +79,13 @@ export default function ControlledRegister({ store, rows }) {
                 <StatCard title="Register rows" value={rows.length} icon={ShieldCheck} />
                 <StatCard title="Drugs involved"
                     value={new Set(rows.map((r) => r.drug)).size} icon={ShieldCheck} />
+            </div>
+
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+                <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                    onChange={(r) => router.get(url('pharmacy/controlled-register'), {
+                        from: r.from || undefined, to: r.to || undefined,
+                    }, { preserveState: true, preserveScroll: true })} />
             </div>
 
             <Section

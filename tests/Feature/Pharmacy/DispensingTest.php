@@ -542,8 +542,10 @@ class DispensingTest extends TestCase
         $lines = [['drug_id' => $drug->id, 'quantity' => 2]];
 
         // Phase 1 — the sale bills; nothing leaves the shelf.
-        $disp = $svc->counterSale($store, $lines, null, 'Walk-in buyer', [], $user);
+        $disp = $svc->counterSale($store, $lines, null,
+            ['first_name' => 'Walk-in', 'last_name' => 'Buyer'], [], $user);
         $this->assertSame('pending', $disp->status);
+        $this->assertSame('Walk-in Buyer', $disp->buyer_name); // composed display string
         $this->assertSame(0, $disp->items()->sole()->batchPicks()->count());
         $invoice = $disp->invoice()->first();
         $this->assertSame('unpaid', $invoice->status);
@@ -642,7 +644,8 @@ class DispensingTest extends TestCase
         $svc = app(DispensingService::class);
 
         $disp = $svc->counterSale($batch->store,
-            [['drug_id' => $drug->id, 'quantity' => 2]], null, 'Walk-in buyer', [], $user);
+            [['drug_id' => $drug->id, 'quantity' => 2]], null,
+            ['first_name' => 'Walk-in', 'last_name' => 'Buyer'], [], $user);
 
         $invoice = $disp->invoice()->first();
         $this->assertSame(0.0, (float) $invoice->total);
@@ -1023,5 +1026,31 @@ class DispensingTest extends TestCase
         ], $user);
         $mov = PharmacyStockMovement::where('drug_id', $drug->id)->where('type', 'adjustment')->firstOrFail();
         $this->assertSame($approver->id, $mov->approved_by);
+    }
+
+    /** The completed-dispensations lane takes an optional from/to
+     *  window on the dispense timestamp — unset shows the latest 50. */
+    public function test_queue_recent_lane_honours_a_date_range(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B8.1' => ['view']]);
+
+        $drug = Drug::factory()->create(['company_id' => $user->company_id, 'active' => true]);
+        $this->stock($user, $drug, 20);
+        $rxItem = $this->signedRx($user, $drug, 5);
+        $disp = app(DispensingService::class)->dispensePrescription($rxItem->prescription,
+            [['rx_item_id' => $rxItem->id, 'quantity' => 5]], [], $user);
+        $disp->created_at = now()->subDays(6);
+        $disp->save();
+
+        $from = now()->subDays(7)->toDateString();
+        $to = now()->subDays(5)->toDateString();
+
+        $this->actingAs($user)->get('/pharmacy')
+            ->assertInertia(fn ($p) => $p->has('recent', 1));
+        $this->actingAs($user)->get('/pharmacy?from='.now()->toDateString())
+            ->assertInertia(fn ($p) => $p->has('recent', 0));
+        $this->actingAs($user)->get("/pharmacy?from={$from}&to={$to}")
+            ->assertInertia(fn ($p) => $p->has('recent', 1)->where('filters.from', $from));
     }
 }

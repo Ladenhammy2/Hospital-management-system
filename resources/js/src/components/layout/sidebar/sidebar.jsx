@@ -74,6 +74,7 @@ import {
     Share2,
     ShieldCheck,
     ShieldAlert,
+    ShieldPlus,
     ShoppingCart,
     Stamp,
     Stethoscope,
@@ -128,6 +129,7 @@ const MAIN_MENU = [
     ] },
     { label: 'Radiology', href: 'radiology', icon: Radiation, children: [
         { label: 'Worklist', href: 'radiology', icon: ScanLine, permission: 'B7.1.view' },
+        { label: 'Walk-in Request', href: 'radiology/walk-in', icon: UserPlus, permission: 'B7.6.view' },
     ] },
     { label: 'Pharmacy', href: 'pharmacy', icon: Pill, children: [
         { label: 'Queue & Returns', href: 'pharmacy', icon: ListOrdered, permission: 'B8.1.view' },
@@ -148,9 +150,12 @@ const MAIN_MENU = [
         { label: 'Suppliers', href: 'masters/suppliers', icon: Package, permission: 'A8.14.view' },
     ] },
     { label: 'Billing', href: 'billing/invoices', icon: CreditCard, children: [
-        { label: 'Invoices', href: 'billing/invoices', icon: FileText, permission: 'B9.1.view' },
+        { label: 'Receipts', href: 'billing/invoices', icon: ReceiptText, permission: 'B9.1.view' },
+        { label: 'OP Invoices', href: 'billing/op-invoice', icon: FileText, permission: 'B9.1.view' },
         { label: 'Payments', href: 'payments', icon: CreditCard, permission: 'B9.3.view' },
         { label: 'Claims', href: 'billing/claims', icon: ShieldCheck, permission: 'B9.4.view' },
+        { label: 'Pre-authorizations', href: 'billing/preauths', icon: ShieldPlus, permission: 'B11.1.view' },
+        { label: 'Later Billing', href: 'billing/later-billing', icon: Building2, permission: 'B9.12.view' },
         { label: 'Deposits', href: 'billing/deposits', icon: Wallet, permission: 'B9.11.view' },
         { label: 'Cashier Shifts', href: 'shifts', icon: DoorOpen, permission: 'B9.8.view' },
         { label: 'Service Tariffs', href: 'billing/service-prices', icon: Tag, permission: 'A9.4.view' },

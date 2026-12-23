@@ -28,7 +28,7 @@ export default function OrderPrint({ copy, order, items }) {
                 </Button>
             </div>
 
-            <div className="relative mx-auto max-w-3xl rounded-lg border bg-white p-10 shadow-sm print:border-0 print:shadow-none">
+            <div className="relative mx-auto max-w-3xl rounded-lg border bg-white p-10 shadow-sm print:block print:border-0 print:shadow-none">
                 {copy && (
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                         <span className="rotate-[-25deg] text-7xl font-black tracking-widest text-red-500/15 select-none">

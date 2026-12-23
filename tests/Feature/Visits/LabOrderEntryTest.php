@@ -362,4 +362,37 @@ class LabOrderEntryTest extends TestCase
                 ->has('encounter.lab_orders.0.items', 1)
                 ->where('encounter.lab_orders.0.items.0.status', 'ordered'));
     }
+
+    /** The composer prices each pick like the Rx drug feed — the
+     *  catalogue list price (the F-3 seed) ships in the JSON. */
+    public function test_search_feed_ships_the_catalogue_price(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B5.7' => ['view']]);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        $this->test($user, ['name' => 'Blood film — unpriced', 'price' => null]);
+        $this->test($user, ['name' => 'Full Blood Count', 'price' => 350.50]);
+
+        // Name-ordered: the unpriced film sorts first.
+        $this->actingAs($user)->get('/lab-tests/search?q=blood')
+            ->assertOk()
+            ->assertJsonCount(2)
+            ->assertJsonPath('0.price', null)
+            ->assertJsonPath('1.price', 350.5);
+    }
+
+    /** The ordered line carries the price onto the chart so the
+     *  requisition reads like the priced Rx list. */
+    public function test_chart_payload_carries_item_prices(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B5.2' => ['view'], 'B5.7' => ['create', 'view']]);
+        $visit = $this->consulting($user);
+        $this->orderOn($visit, $user, [$this->test($user, ['price' => 1500.75])->id]);
+
+        $this->actingAs($user)->get("/visits/{$visit->id}/consult")
+            ->assertInertia(fn ($page) => $page
+                ->where('encounter.lab_orders.0.items.0.price', 1500.75));
+    }
 }

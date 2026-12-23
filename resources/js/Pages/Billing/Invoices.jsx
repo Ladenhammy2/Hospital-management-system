@@ -7,6 +7,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -25,9 +26,14 @@ export default function InvoicesIndex({ rows, filters, stats }) {
     const [q, setQ] = useState(filters.q || '');
     const [status, setStatus] = useState(filters.status || 'all');
     const [payer, setPayer] = useState(filters.payer || 'all');
+    const scoped = filters.scope === 'op';
 
     const apply = (over = {}) => router.get(url('billing/invoices'), {
         q: over.q ?? q, status: over.status ?? status, payer: over.payer ?? payer,
+        scope: scoped ? 'op' : undefined,
+        // 'from' present in over = an explicit change (clearing included).
+        from: 'from' in over ? (over.from || undefined) : (filters.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters.to || undefined),
     }, { preserveState: true, preserveScroll: true });
 
     const columns = [
@@ -83,9 +89,11 @@ export default function InvoicesIndex({ rows, filters, stats }) {
 
     return (
         <AppLayout
-            title="Billing — invoices"
-            description="Every bill in one ledger — manual bills, visit auto-charges, dispensations. Collection happens at the cashier desk (B9.3)."
-            breadcrumbs={[{ label: 'Billing' }, { label: 'Invoices' }]}
+            title={scoped ? 'Billing — OP invoices' : 'Billing — receipts'}
+            description={scoped
+                ? 'Outpatient invoices — bills on registered patients (visits, labs, imaging, pharmacy). Counter sales to unregistered buyers live on the Receipts register.'
+                : 'Every bill in one ledger — manual bills, visit auto-charges, dispensations. Collection happens at the cashier desk (B9.3).'}
+            breadcrumbs={[{ label: 'Billing' }, { label: scoped ? 'OP Invoices' : 'Receipts' }]}
         >
             <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <StatCard title="Open bills" value={stats.open} icon={FileText} />
@@ -109,6 +117,8 @@ export default function InvoicesIndex({ rows, filters, stats }) {
                     </Button>
                 ))}
                 <div className="ml-auto flex items-center gap-2">
+                    <DateRangePicker className="w-72" value={{ from: filters.from ?? '', to: filters.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
                     <input value={q} onChange={(e) => setQ(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && apply()}
                         placeholder="Invoice # / MRN / name…"

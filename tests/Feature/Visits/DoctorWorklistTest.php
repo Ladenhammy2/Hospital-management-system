@@ -120,6 +120,37 @@ class DoctorWorklistTest extends TestCase
                 ->where('stats.waiting', 2));
     }
 
+    public function test_date_range_widens_the_lane_beyond_today(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B5.1' => ['view']]);
+
+        $old = $this->consultationReady($user);
+        $old->currentToken('consultation')
+            ->forceFill(['queue_date' => now()->subDays(3)->toDateString()])->save();
+        $this->consultationReady($user); // today's token
+
+        // Default — today only.
+        $this->actingAs($user)->get('/consultations')
+            ->assertInertia(fn ($page) => $page->has('waiting', 1));
+
+        // A picked window covers both — and an inverted range swaps.
+        $this->actingAs($user)->get('/consultations?scope=all'
+            .'&from='.now()->subDays(3)->toDateString()
+            .'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('waiting', 2)
+                ->where('filters.from', now()->subDays(3)->toDateString())
+                ->where('filters.to', now()->toDateString()));
+
+        $this->actingAs($user)->get('/consultations?scope=all'
+            .'&from='.now()->toDateString()
+            .'&to='.now()->subDays(3)->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('waiting', 2)
+                ->where('filters.from', now()->subDays(3)->toDateString()));
+    }
+
     public function test_mine_scope_shows_unassigned_plus_my_visits_only(): void
     {
         $user = $this->makeUser();

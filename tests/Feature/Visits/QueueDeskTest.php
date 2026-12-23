@@ -336,4 +336,30 @@ class QueueDeskTest extends TestCase
                 ->where('servicePoint', 'reception')
                 ->where('stats.waiting', 1));
     }
+
+    public function test_date_range_widens_the_queue_beyond_today(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['view']);
+
+        $old = $this->checkedIn($user);
+        $old->currentToken('reception')
+            ->forceFill(['queue_date' => now()->subDays(3)->toDateString()])->save();
+        $this->checkedIn($user); // today's token
+
+        // Default — today only.
+        $this->actingAs($user)->get('/visits/queue')
+            ->assertInertia(fn ($page) => $page
+                ->component('Visits/QueueDesk')
+                ->has('waiting', 1));
+
+        // A picked window covers both tokens — point + range travel.
+        $this->actingAs($user)->get('/visits/queue?point=reception'
+            .'&from='.now()->subDays(3)->toDateString()
+            .'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('waiting', 2)
+                ->where('filters.from', now()->subDays(3)->toDateString())
+                ->where('filters.to', now()->toDateString()));
+    }
 }

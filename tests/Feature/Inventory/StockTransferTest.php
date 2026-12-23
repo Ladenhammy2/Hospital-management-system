@@ -540,4 +540,32 @@ class StockTransferTest extends TestCase
         $this->assertSame('received', $t->fresh()->status);
         $this->assertSame(4.0, $this->balance($dst, $drug));
     }
+
+    /** The register takes an optional from/to window on entry date —
+     *  unset stays latest-first. */
+    public function test_index_honours_a_date_range(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B10.7' => ['view']]);
+        $src = $this->store($user);
+        $dst = $this->store($user, 'DST');
+        $drug = $this->drug($user);
+        TenantContext::set($user->company_id, $user->branch_id);
+
+        $t = $this->svc->createTransfer($src, $dst, [
+            ['drug_id' => $drug->id, 'quantity' => 4],
+        ], 'old top-up', $user);
+        $t->created_at = now()->subDays(6);
+        $t->save();
+
+        $from = now()->subDays(7)->toDateString();
+        $to = now()->subDays(5)->toDateString();
+
+        $this->actingAs($user)->get('/transfers')
+            ->assertInertia(fn ($p) => $p->has('transfers', 1));
+        $this->actingAs($user)->get('/transfers?from='.now()->toDateString())
+            ->assertInertia(fn ($p) => $p->has('transfers', 0));
+        $this->actingAs($user)->get("/transfers?from={$from}&to={$to}")
+            ->assertInertia(fn ($p) => $p->has('transfers', 1)->where('filters.from', $from));
+    }
 }

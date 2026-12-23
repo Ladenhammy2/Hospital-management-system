@@ -13,6 +13,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -26,7 +27,7 @@ const EMPTY_ADJUST = { drug_id: '', pharmacy_batch_id: '', type: 'adjustment', d
  *  append-only movement ledger (I-1), batches in FEFO order with
  *  expiry/quarantine state, plus receive + reasoned adjustments.
  *  Unit costs render only for B8.6.edit holders (I-8). */
-export default function Stock({ store, drugs, movements, drugOptions, supplierOptions, adjustmentReasons, approverOptions, canCost }) {
+export default function Stock({ store, drugs, movements, filters, drugOptions, supplierOptions, adjustmentReasons, approverOptions, canCost }) {
     const { can } = usePermissions();
     const [receiveOpen, setReceiveOpen] = useState(false);
     const [receiveForm, setReceiveForm] = useState(EMPTY_RECEIVE);
@@ -197,9 +198,17 @@ export default function Stock({ store, drugs, movements, drugOptions, supplierOp
                 )}
             </Section>
 
-            <Section title={`Movement ledger (${movements.length})`} className="mt-6">
+            <Section title={`Movement ledger (${movements.length})`} className="mt-6"
+                actions={(
+                    <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => router.get(url('pharmacy/stock'), {
+                            from: r.from || undefined, to: r.to || undefined,
+                        }, { preserveState: true, preserveScroll: true })} />
+                )}>
                 {movements.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No movements yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {filters?.from || filters?.to ? 'No movements in the picked window.' : 'No movements yet.'}
+                    </p>
                 ) : (
                     <DataTable columns={movementColumns} data={movements} pageSize={15}
                         searchPlaceholder="Search drug, batch or reason…" />

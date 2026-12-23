@@ -35,8 +35,17 @@ class ConsultationWorklistController extends Controller
         $myProfileId = Staff::where('user_id', $request->user()->id)->first()?->doctorProfile?->id;
         $scope = $request->input('scope') === 'all' ? 'all' : 'mine';
 
+        // The lane defaults to today; a picked range widens the window
+        // (yesterday's no-answers, last week's seen list).
+        $from = $request->date('from')?->toDateString() ?? now()->toDateString();
+        $to = $request->date('to')?->toDateString() ?? $from;
+        if ($to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $tokens = QueueToken::query()
-            ->whereDate('queue_date', now()->toDateString())
+            ->whereDate('queue_date', '>=', $from)
+            ->whereDate('queue_date', '<=', $to)
             ->where('service_point', self::POINT)
             ->when($scope === 'mine', function ($q) use ($myProfileId) {
                 $q->whereHas('visit', fn ($v) => $v
@@ -106,6 +115,7 @@ class ConsultationWorklistController extends Controller
                 'done' => $byStatus->get('done', collect())->count(),
             ],
             'scope' => $scope,
+            'filters' => ['from' => $from, 'to' => $to],
             'hasProfile' => $myProfileId !== null,
         ]);
     }

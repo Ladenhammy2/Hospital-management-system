@@ -283,4 +283,29 @@ class ReferralTest extends TestCase
         $this->assertCount(1, $rows);
         $this->assertSame($live->visit_number, $rows[0]['visit_number']);
     }
+
+    public function test_date_range_bounds_the_register(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user);
+
+        $old = $this->referral($user);
+        $old->forceFill(['created_at' => now()->subDays(10)])->save();
+        $recent = $this->referral($user);
+
+        // No range — the register shows both (latest-first).
+        $this->actingAs($user)->get('/visits/referrals')
+            ->assertInertia(fn ($page) => $page
+                ->component('Visits/Referrals')
+                ->has('rows', 2));
+
+        // A picked window bounds by referral date; direction survives.
+        $this->actingAs($user)->get('/visits/referrals'
+            .'?from='.now()->subDays(3)->toDateString()
+            .'&to='.now()->toDateString())
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 1)
+                ->where('rows.0.referral_number', $recent->referral_number)
+                ->where('filters.from', now()->subDays(3)->toDateString()));
+    }
 }

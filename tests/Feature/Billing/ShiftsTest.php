@@ -487,4 +487,25 @@ class ShiftsTest extends TestCase
                 ->where('shift.id', $myShift->id)
                 ->where('shift.own', false));
     }
+
+    /** The register takes an optional from/to window on opened_at. */
+    public function test_index_honours_a_date_range(): void
+    {
+        $cashier = $this->makeUser();
+        $this->grant($cashier, ['B9.8' => ['view', 'create']]);
+        TenantContext::set($cashier->company_id, $cashier->branch_id);
+        $shift = $this->till($cashier, 0);
+        $shift->opened_at = now()->subDays(6);
+        $shift->save();
+
+        $from = now()->subDays(7)->toDateString();
+        $to = now()->subDays(5)->toDateString();
+
+        $this->actingAs($cashier)->get('/shifts')
+            ->assertInertia(fn ($p) => $p->has('rows', 1));
+        $this->actingAs($cashier)->get('/shifts?from='.now()->toDateString())
+            ->assertInertia(fn ($p) => $p->has('rows', 0));
+        $this->actingAs($cashier)->get("/shifts?from={$from}&to={$to}")
+            ->assertInertia(fn ($p) => $p->has('rows', 1)->where('filters.from', $from));
+    }
 }

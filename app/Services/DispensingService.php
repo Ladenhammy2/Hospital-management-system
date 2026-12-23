@@ -134,25 +134,36 @@ class DispensingService
         });
     }
 
-    /** B8.3 — counter sale, PHASE 1 (bill only): no prescription,
-     *  optional patient, free-text buyer name. Posts the pending
+    /** B8.3 — counter sale, PHASE 1 (bill only): no prescription;
+     *  the buyer is a registered patient OR a structured walk-in
+     *  identity (first/second/last name + age + gender — `buyer_name`
+     *  stays as the composed display string). Posts the pending
      *  dispensation + priced items + invoice — NO stock moves. The
      *  buyer settles the bill at B9.3 Payments, then `dispenseSale`
      *  hands the goods over. */
-    public function counterSale(Store $store, array $lines, ?Patient $patient, ?string $buyerName, array $opts, User $actor): Dispensation
+    public function counterSale(Store $store, array $lines, ?Patient $patient, array $buyer, array $opts, User $actor): Dispensation
     {
         if (empty($lines)) {
             throw ValidationException::withMessages(['lines' => 'Sale needs at least one line.']);
         }
 
-        return DB::transaction(function () use ($store, $lines, $patient, $buyerName, $actor) {
+        $buyerName = mb_substr(trim(implode(' ', array_filter([
+            $buyer['first_name'] ?? null, $buyer['middle_name'] ?? null, $buyer['last_name'] ?? null,
+        ], fn ($v) => $v !== null && trim((string) $v) !== ''))), 0, 150) ?: null;
+
+        return DB::transaction(function () use ($store, $lines, $patient, $buyer, $buyerName, $actor) {
             $store = Store::whereKey($store->id)->lockForUpdate()->firstOrFail(); // V-9
 
             $disp = Dispensation::create([
                 'store_id' => $store->id,
                 'dispensation_number' => NumberSequence::next($store->company_id, 'DSP'),
                 'patient_id' => $patient?->id,
-                'buyer_name' => $patient ? null : ($buyerName ?: null),
+                'buyer_name' => $patient ? null : $buyerName,
+                'buyer_first_name' => $patient ? null : ($buyer['first_name'] ?? null),
+                'buyer_middle_name' => $patient ? null : ($buyer['middle_name'] ?? null),
+                'buyer_last_name' => $patient ? null : ($buyer['last_name'] ?? null),
+                'buyer_age' => $patient ? null : ($buyer['age'] ?? null),
+                'buyer_gender_id' => $patient ? null : ($buyer['gender_id'] ?? null),
                 'pharmacist_id' => $actor->id,
                 'status' => 'pending',
             ]);
@@ -168,8 +179,13 @@ class DispensingService
                 $item = $disp->items()->create([
                     'drug_id' => $drug?->id,
                     'other_drug' => $drug ? null : (trim((string) ($line['other_drug'] ?? '')) ?: null),
+                    'dose_amount' => $line['dose_amount'] ?? null,
+                    'dose_unit' => $line['dose_unit'] ?? null,
+                    'frequency_id' => $line['frequency_id'] ?? null,
+                    'duration_days' => $line['duration_days'] ?? null,
                     'quantity' => $qty,
                     'quantity_unit' => $line['quantity_unit'] ?? 'unit',
+                    'route_id' => $line['route_id'] ?? null,
                     'counselling_note' => $line['counselling_note'] ?? null,
                     'counselled_by' => ! empty($line['counselling_note']) ? $actor->id : null,
                     'counselled_at' => ! empty($line['counselling_note']) ? now() : null,
@@ -473,11 +489,13 @@ class DispensingService
     }
 
     /** The controlled-drug register for one store — I-10 view feed. */
-    public function controlledRegister(Store $store)
+    public function controlledRegister(Store $store, ?string $from = null, ?string $to = null)
     {
         return ControlledDrugRegister::where('store_id', $store->id)
             ->with(['drug:id,name,strength,dosage_form_id', 'patient:id,mrn,first_name,middle_name,last_name',
                 'prescriber:id,name', 'pharmacist:id,name', 'witness:id,name'])
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')
             ->limit(1000)
             ->get();

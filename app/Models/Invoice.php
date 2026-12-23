@@ -68,9 +68,10 @@ class Invoice extends Model
         return $this->hasMany(InvoiceDiscount::class);
     }
 
-    public function claim(): \Illuminate\Database\Eloquent\Relations\HasOne
+    /** The claim this bill rides on — at most one, ever (B9.12). */
+    public function claim(): BelongsTo
     {
-        return $this->hasOne(InsuranceClaim::class);
+        return $this->belongsTo(InsuranceClaim::class, 'insurance_claim_id');
     }
 
     public function patientSponsor(): BelongsTo

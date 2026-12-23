@@ -93,8 +93,19 @@ class LabReferralController extends Controller
         $live = LabReferral::query()->where('status', 'sent')->with($with)
             ->orderBy('sent_at')->get()->map($row)->all();
 
+        // History takes an optional send-out window; no dates = the
+        // latest 50, unchanged. The bench and live lanes are current
+        // state — a range never filters them.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $history = LabReferral::query()->whereIn('status', ['received', 'cancelled'])->with($with)
-            ->orderByDesc('id')->limit(50)->get()->map($row)->all();
+            ->when($from, fn ($q) => $q->whereDate('sent_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('sent_at', '<=', $to))
+            ->orderByDesc('id')->limit($from || $to ? 200 : 50)->get()->map($row)->all();
 
         return Inertia::render('Laboratory/Referrals', [
             'sendable' => $sendable,
@@ -106,6 +117,7 @@ class LabReferralController extends Controller
                 'back_today' => LabReferral::query()->where('status', 'received')
                     ->whereDate('received_at', now()->toDateString())->count(),
             ],
+            'filters' => ['from' => $from, 'to' => $to],
         ]);
     }
 

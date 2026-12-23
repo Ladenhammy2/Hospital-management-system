@@ -10,9 +10,13 @@ use Inertia\Response;
 
 /** B7.1 — the radiology desk's worklist: study lines flowing
  *  ordered → scheduled → performed → reported → approved. Four
- *  working lanes (unscheduled, booked, awaiting report, awaiting
+ *  working lanes (to-perform, booked, awaiting report, awaiting
  *  approval) plus today's approved for awareness; STAT lines float
  *  to the top of every lane, then oldest first.
+ *  Consultation-originated `ordered` lines are already "booked" by
+ *  the visit's appointment — the desk performs them directly (the
+ *  walk-in lane is a separate page); `scheduled` rows keep the
+ *  book/drop verbs for genuine slot management.
  *  The modality selector narrows by imaging modality — a UI filter,
  *  not an access rule: the S-9 modality dimension is documented
  *  stored-but-unenforced (same honesty as the lab section filter). */
@@ -24,12 +28,14 @@ class RadiologyWorklistController extends Controller
             reason: 'Radiology worklist viewed');
 
         $modalityId = (int) $request->input('modality') ?: null;
-        $date = $request->input('date');   // booked-lane slot date (optional)
+        $from = $request->input('from');   // booked-lane slot date range (optional)
+        $to = $request->input('to');
 
         $query = ImagingOrderItem::query()
             ->whereIn('status', ['ordered', 'scheduled', 'performed', 'reported', 'approved'])
             ->with([
-                'order:id,encounter_id,ordered_by,ordered_at,status,priority,clinical_note',
+                'order:id,encounter_id,ordered_by,ordered_at,status,priority,clinical_note,buyer_name,buyer_age,buyer_gender_id',
+                'order.buyerGender:id,name',
                 'order.orderedBy:id,name',
                 'order.encounter:id,visit_id,doctor_profile_id',
                 'order.encounter.doctorProfile:id,staff_id',
@@ -49,18 +55,30 @@ class RadiologyWorklistController extends Controller
                     ->with('reportedBy:id,name'),
             ])
             ->when($modalityId, fn ($q) => $q->whereHas('test', fn ($t) => $t->where('imaging_modality_id', $modalityId)))
-            ->when($date, fn ($q) => $q->where(fn ($s) => $s->where('status', '!=', 'scheduled')
-                ->orWhereDate('scheduled_for', $date)))
+            ->when($from || $to, fn ($q) => $q->where(fn ($s) => $s->where('status', '!=', 'scheduled')
+                ->orWhere(fn ($d) => $d
+                    ->when($from, fn ($x) => $x->whereDate('scheduled_for', '>=', $from))
+                    ->when($to, fn ($x) => $x->whereDate('scheduled_for', '<=', $to)))))
             ->get()
             ->sortBy(fn ($i) => ($i->order?->priority === 'stat' ? '0'
                 : ($i->order?->priority === 'urgent' ? '1' : '2'))
                 .$i->order?->ordered_at?->timestamp)
             ->values();
 
-        $row = function (ImagingOrderItem $i) {
+        // Pay-before-imaging — each order's bill in one lookup; a
+        // patient-papered unpaid bill gates booking and performing
+        // (B9, same rule as the lab collect gate).
+        $bills = \App\Models\Invoice::where('source_type', 'imaging_order')
+            ->whereIn('source_id', $query->pluck('imaging_order_id')->unique()->all())
+            ->get()->keyBy('source_id');
+
+        $row = function (ImagingOrderItem $i) use ($bills) {
             $o = $i->order;
             $p = $o?->encounter?->visit?->patient;
             $report = $i->currentReport();
+            $bill = $bills[$o?->id] ?? null;
+            $gated = $bill && $bill->status !== 'cancelled'
+                && $bill->payer === 'patient' && $bill->status !== 'paid';
 
             return [
                 'id' => $i->id,
@@ -79,14 +97,26 @@ class RadiologyWorklistController extends Controller
                 'pregnancy_flag' => (bool) $i->pregnancy_flag,
                 'indication' => $i->diagnosis?->label(),
                 'duration_min' => $i->test?->duration_minutes,
+                // B7.6 — an anonymous walk-in has no file: the order's
+                // captured buyer fields stand in (flagged `walkin`).
                 'patient' => $p ? [
                     'name' => $p->fullName(), 'mrn' => $p->mrn,
                     'sex' => $p->gender?->name, 'age' => $p->ageLabel(),
-                ] : null,
+                ] : ($o?->buyer_name ? [
+                    'name' => $o->buyer_name, 'mrn' => null,
+                    'sex' => $o->buyerGender?->name,
+                    'age' => $o->buyer_age !== null ? "{$o->buyer_age}y" : null,
+                    'walkin' => true,
+                ] : null),
                 'visit_number' => $o?->encounter?->visit?->visit_number,
                 'ordered_by' => $o?->orderedBy?->name,
                 'ordered_at' => $o?->ordered_at?->format('d/m H:i'),
                 'waited_min' => max(0, (int) $o?->ordered_at?->diffInMinutes(now())),
+                'payment_gate' => $gated ? [
+                    'invoice' => $bill->invoice_number,
+                    'status' => $bill->status,
+                    'total' => (float) $bill->total,
+                ] : null,
                 'scheduled_for' => $i->scheduled_for?->format('d/m H:i'),
                 'scheduled_by' => $i->scheduledBy?->name,
                 'room' => $i->room?->name,
@@ -134,7 +164,7 @@ class RadiologyWorklistController extends Controller
                 'awaiting_approval' => count($lanes['awaiting_approval']),
                 'approved_today' => count($lanes['approved_today']),
             ],
-            'filters' => ['modality' => $modalityId, 'date' => $date],
+            'filters' => ['modality' => $modalityId, 'from' => $from, 'to' => $to],
             'modalityOptions' => \App\Models\ImagingModality::query()
                 ->where('active', true)->orderBy('display_order')->orderBy('name')
                 ->get(['id', 'name']),

@@ -30,11 +30,20 @@ class VisitCheckInController extends Controller
 
         $branchId = $request->user()->branch_id;
 
-        // Still expected: today's bookings not yet linked to a visit —
-        // scheduled ones check in; already-checked-in leftovers (e.g.
-        // pre-visit-era walk-ins) get queued with the same action.
+        // The desk defaults to today; a picked range widens both
+        // lists (bookings by appointment_date, arrivals by arrived_at).
+        $from = $request->date('from')?->toDateString() ?? now()->toDateString();
+        $to = $request->date('to')?->toDateString() ?? $from;
+        if ($to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
+        // Still expected: bookings in the window not yet linked to a
+        // visit — scheduled ones check in; already-checked-in leftovers
+        // (e.g. pre-visit-era walk-ins) get queued with the same action.
         $expected = Appointment::query()
-            ->whereDate('appointment_date', now()->toDateString())
+            ->whereDate('appointment_date', '>=', $from)
+            ->whereDate('appointment_date', '<=', $to)
             ->whereIn('status', ['scheduled', 'checked_in'])
             ->whereDoesntHave('visit')
             ->with([
@@ -62,7 +71,8 @@ class VisitCheckInController extends Controller
             ]);
 
         $arrivals = Visit::query()
-            ->whereDate('arrived_at', now()->toDateString())
+            ->whereDate('arrived_at', '>=', $from)
+            ->whereDate('arrived_at', '<=', $to)
             ->with([
                 'patient:id,mrn,first_name,middle_name,last_name',
                 'doctorProfile:id,name',
@@ -99,6 +109,7 @@ class VisitCheckInController extends Controller
                     'name' => $d->name.($d->specialty ? " — {$d->specialty->name}" : ''),
                 ])->all(),
             'visitTypes' => ['walk_in', 'emergency'],
+            'filters' => ['from' => $from, 'to' => $to],
         ]);
     }
 

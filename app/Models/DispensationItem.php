@@ -26,6 +26,7 @@ class DispensationItem extends Model
 
     protected $casts = [
         'quantity' => 'decimal:2',
+        'dose_amount' => 'decimal:2',
         'unit_price' => 'decimal:2',
         'line_total' => 'decimal:2',
         'returned_qty' => 'decimal:2',
@@ -51,6 +52,16 @@ class DispensationItem extends Model
     public function drug(): BelongsTo
     {
         return $this->belongsTo(Drug::class);
+    }
+
+    public function frequency(): BelongsTo
+    {
+        return $this->belongsTo(Frequency::class);
+    }
+
+    public function route(): BelongsTo
+    {
+        return $this->belongsTo(AdministrationRoute::class);
     }
 
     public function substitutedFor(): BelongsTo

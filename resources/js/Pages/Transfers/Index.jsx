@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { ArrowDownLeft, ArrowUpRight, FilePlus2, Repeat } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -7,6 +7,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -19,8 +20,13 @@ const statusVariant = {
 /** B10.7 — the transfer worklist. Rows are scoped to the actor's
  *  assigned stores: 'out' leaves one of mine, 'in' is heading to one
  *  of mine and awaits my custody confirmation. */
-export default function Index({ transfers }) {
+export default function Index({ transfers, filters }) {
     const { can } = usePermissions();
+
+    const apply = (over = {}) => router.get(url('transfers'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
 
     const inTransit = transfers.filter((t) => t.status === 'dispatched' && t.direction === 'in').length;
 
@@ -98,6 +104,14 @@ export default function Index({ transfers }) {
                         <Link href={url('transfers/new')}><FilePlus2 className="h-4 w-4" /> New transfer</Link>
                     </Button>
                 )}>
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                    {(filters?.from || filters?.to) && (
+                        <span className="text-xs text-muted-foreground">Scoped to the picked window — clear it for the latest 200.</span>
+                    )}
+                </div>
+
                 {transfers.length === 0 ? (
                     <EmptyState icon={Repeat} title="No transfers"
                         description="Transfers move stock between stores you're assigned to." />

@@ -20,41 +20,73 @@ class RadiologyImageController extends Controller
 
     private const MAX_KB = 20480; // 20 MB per file
 
+    private const MAX_FILES = 20; // per request — a sane batch cap
+
     private const DISK = 'local'; // storage/app/private — never web-served
 
+    /** B7.4 — attach one or more images in a single request: `image`
+     *  (single, legacy) and `images[]` (batch) both land here. Every
+     *  file passes the allow-list BEFORE anything writes — a bad
+     *  extension aborts the whole batch. */
     public function store(ImagingReport $report, Request $request)
     {
         abort_unless(ImagingReport::whereKey($report->id)->exists(), 404);
 
-        $request->validate(['image' => ['required', 'file', 'max:'.self::MAX_KB]]);
+        $request->validate([
+            'image' => ['nullable', 'file', 'max:'.self::MAX_KB],
+            'images' => ['nullable', 'array', 'max:'.self::MAX_FILES],
+            'images.*' => ['file', 'max:'.self::MAX_KB],
+        ]);
 
-        /** @var UploadedFile $file */
-        $file = $request->file('image');
-        $ext = strtolower($file->getClientOriginalExtension());
-        if (! in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
+        /** @var UploadedFile[] $files */
+        $files = collect($request->file('images', []))
+            ->push($request->file('image'))
+            ->filter()
+            ->values();
+        if ($files->isEmpty()) {
+            throw ValidationException::withMessages(['image' => 'Pick at least one image.']);
+        }
+
+        // Every file must pass the allow-list — the first failure
+        // names it; nothing writes on a bad batch.
+        $bad = $files->filter(
+            fn ($f) => ! in_array(strtolower($f->getClientOriginalExtension()), self::ALLOWED_EXTENSIONS, true)
+        );
+        if ($bad->isNotEmpty()) {
+            // Key the error under the field that carried the bad file so the
+            // form surfaces it in the right place.
+            $key = ($request->file('image') && $bad->contains($request->file('image')))
+                ? 'image' : 'images';
             throw ValidationException::withMessages([
-                'image' => 'Unsupported file type — allowed: '.implode(', ', self::ALLOWED_EXTENSIONS),
+                $key => 'Unsupported file type ('.$bad->map(
+                    fn ($f) => $f->getClientOriginalName())->implode(', ')
+                    .') — allowed: '.implode(', ', self::ALLOWED_EXTENSIONS),
             ]);
         }
 
-        $path = $file->storeAs(
-            "imaging/{$report->id}",
-            \Illuminate\Support\Str::uuid().'.'.$ext,
-            self::DISK,
-        );
+        $count = 0;
+        foreach ($files as $file) {
+            $ext = strtolower($file->getClientOriginalExtension());
+            $path = $file->storeAs(
+                "imaging/{$report->id}",
+                \Illuminate\Support\Str::uuid().'.'.$ext,
+                self::DISK,
+            );
 
-        $image = $report->images()->create([
-            'path' => $path,
-            'original_name' => $file->getClientOriginalName(),
-            'mime' => $file->getClientMimeType(),
-            'size_bytes' => $file->getSize(),
-            'uploaded_by' => $request->user()->id,
-        ]);
+            $image = $report->images()->create([
+                'path' => $path,
+                'original_name' => $file->getClientOriginalName(),
+                'mime' => $file->getClientMimeType(),
+                'size_bytes' => $file->getSize(),
+                'uploaded_by' => $request->user()->id,
+            ]);
 
-        AuditLogger::record('create', $image, module: 'radiology', pageKey: 'B7.4',
-            reason: "Uploaded {$image->original_name} to report v{$report->version}");
+            AuditLogger::record('create', $image, module: 'radiology', pageKey: 'B7.4',
+                reason: "Uploaded {$image->original_name} to report v{$report->version}");
+            $count++;
+        }
 
-        return back()->with('success', 'Image attached.');
+        return back()->with('success', $count === 1 ? 'Image attached.' : "{$count} images attached.");
     }
 
     public function show(ImagingReportImage $image): StreamedResponse

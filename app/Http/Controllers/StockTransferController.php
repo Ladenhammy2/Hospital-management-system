@@ -25,12 +25,19 @@ class StockTransferController extends Controller
     public function index(Request $request): Response
     {
         $storeIds = $request->user()->assignedStores()->pluck('stores.id');
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
 
         $transfers = StockTransfer::with(['sourceStore:id,code,name', 'destinationStore:id,code,name',
             'items:id,stock_transfer_id,drug_id,qty_requested,qty_dispatched,qty_received',
             'createdBy:id,name', 'dispatchedBy:id,name', 'receivedBy:id,name'])
             ->where(fn ($q) => $q->whereIn('source_store_id', $storeIds)
                 ->orWhereIn('destination_store_id', $storeIds))
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')->limit(200)->get()
             ->map(fn (StockTransfer $t) => [
                 'id' => $t->id,
@@ -48,7 +55,10 @@ class StockTransferController extends Controller
                     ? 'in' : 'out',
             ]);
 
-        return Inertia::render('Transfers/Index', ['transfers' => $transfers]);
+        return Inertia::render('Transfers/Index', [
+            'transfers' => $transfers,
+            'filters' => ['from' => $from, 'to' => $to],
+        ]);
     }
 
     public function create(Request $request): Response

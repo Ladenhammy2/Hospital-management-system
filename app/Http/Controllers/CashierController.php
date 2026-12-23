@@ -33,8 +33,13 @@ class CashierController extends Controller
         $user = $request->user();
         $status = $request->string('status')->toString() ?: 'open';
         $q = trim($request->string('q')->toString());
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
 
         $query = Invoice::with(['patient:id,mrn,first_name,middle_name,last_name,dob,gender_id', 'patient.gender:id,name'])
+            // B9.12 — sponsor-papered bills settle through claims on the
+            // Later Billing desk, never at the till (ChargeService).
+            ->where('payer', 'patient')
             ->when($status === 'open', fn ($s) => $s->whereIn('status', ['unpaid', 'part_paid']))
             ->when(in_array($status, Invoice::STATUSES, true), fn ($s) => $s->where('status', $status))
             ->when($q !== '', fn ($s) => $s->where(fn ($w) => $w
@@ -44,6 +49,8 @@ class CashierController extends Controller
                     ->orWhere('first_name', 'like', "%{$q}%")
                     ->orWhere('last_name', 'like', "%{$q}%"))
             ))
+            ->when($from, fn ($s) => $s->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($s) => $s->whereDate('created_at', '<=', $to))
             ->orderByDesc('id')->limit(200);
 
         $invoices = $query->get();
@@ -52,7 +59,9 @@ class CashierController extends Controller
         $rows = $invoices->map(fn (Invoice $inv) => [
             'id' => $inv->id,
             'number' => $inv->invoice_number,
-            'patient' => $inv->patient?->fullName() ?? $buyerNames[$inv->source_id] ?? 'Walk-in sale',
+            'patient' => $inv->patient?->fullName()
+                ?? $buyerNames["{$inv->source_type}:{$inv->source_id}"]
+                ?? 'Walk-in sale',
             'mrn' => $inv->patient?->mrn,
             'source' => $inv->source_type ?? 'manual',
             'raised_at' => $inv->created_at?->toDateTimeString(),
@@ -64,10 +73,12 @@ class CashierController extends Controller
 
         return Inertia::render('Payments/Index', [
             'rows' => $rows,
-            'filters' => ['status' => $status, 'q' => $q],
+            'filters' => ['status' => $status, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
-                'open' => Invoice::whereIn('status', ['unpaid', 'part_paid'])->count(),
-                'outstanding' => (float) Invoice::whereIn('status', ['unpaid', 'part_paid'])
+                'open' => Invoice::where('payer', 'patient')
+                    ->whereIn('status', ['unpaid', 'part_paid'])->count(),
+                'outstanding' => (float) Invoice::where('payer', 'patient')
+                    ->whereIn('status', ['unpaid', 'part_paid'])
                     ->selectRaw('COALESCE(SUM(total - paid_total),0) as due')->value('due'),
                 'today' => (float) Payment::where('status', 'posted')
                     ->whereDate('received_at', today())->sum('amount'),
@@ -100,6 +111,10 @@ class CashierController extends Controller
         if ($invoice->source_type === 'dispensation' && $invoice->source_id) {
             $source = Dispensation::whereKey($invoice->source_id)
                 ->value('dispensation_number');
+        } elseif ($invoice->source_type === 'imaging_order' && $invoice->source_id) {
+            $source = "Imaging order #{$invoice->source_id}";
+        } elseif ($invoice->source_type === 'procedure_order' && $invoice->source_id) {
+            $source = "Procedure order #{$invoice->source_id}";
         }
 
         return Inertia::render('Payments/Show', [
@@ -107,6 +122,7 @@ class CashierController extends Controller
                 'id' => $invoice->id,
                 'number' => $invoice->invoice_number,
                 'status' => $invoice->status,
+                'payer' => $invoice->payer,
                 'total' => (float) $invoice->total,
                 'paid' => (float) $invoice->paid_total,
                 'due' => $invoice->balanceDue(),
@@ -320,15 +336,24 @@ class CashierController extends Controller
         ]);
     }
 
-    /** OTC counter-sale invoices have no patient — the buyer name lives
-     *  on the source dispensation. One lookup for the whole page. */
+    /** Anonymous-buyer invoices have no patient — the buyer name lives
+     *  on the source document (B8.3 dispensation, B7.6 imaging order).
+     *  Keyed `source_type:id` — ids collide across source tables. */
     protected function buyerNames(\Illuminate\Support\Collection $invoices): array
     {
-        $ids = $invoices->where('source_type', 'dispensation')
-            ->whereNull('patient_id')->pluck('source_id')->filter()->all();
+        $anon = $invoices->whereNull('patient_id');
+        $dispIds = $anon->where('source_type', 'dispensation')->pluck('source_id')->filter()->all();
+        $imgIds = $anon->where('source_type', 'imaging_order')->pluck('source_id')->filter()->all();
 
-        return $ids
-            ? Dispensation::whereIn('id', $ids)->pluck('buyer_name', 'id')->all()
-            : [];
+        return array_merge(
+            $dispIds
+                ? Dispensation::whereIn('id', $dispIds)->pluck('buyer_name', 'id')
+                    ->mapWithKeys(fn ($n, $id) => ["dispensation:{$id}" => $n])->all()
+                : [],
+            $imgIds
+                ? \App\Models\ImagingOrder::whereIn('id', $imgIds)->pluck('buyer_name', 'id')
+                    ->mapWithKeys(fn ($n, $id) => ["imaging_order:{$id}" => $n])->all()
+                : [],
+        );
     }
 }

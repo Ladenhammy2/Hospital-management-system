@@ -13,6 +13,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { FormField } from '@/src/components/ui/forms';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime, formatNumber } from '@/src/lib/formatters';
@@ -25,7 +26,7 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text
  *  warnings before the desk opens. Below: counter sales billed and
  *  awaiting payment (B8.3 — collect at Payments first), then recent
  *  dispensations for returns (B8.5) and voids (B8.2 void). */
-export default function Queue({ rows, recent, returnReasons, hasStore, pendingSales = [], staffOptions = [] }) {
+export default function Queue({ rows, recent, filters, returnReasons, hasStore, pendingSales = [], staffOptions = [] }) {
     const { can } = usePermissions();
     const [ret, setRet] = useState(null); // {item, disp}
     const [retForm, setRetForm] = useState({ quantity: '', return_reason_id: '' });
@@ -239,9 +240,17 @@ export default function Queue({ rows, recent, returnReasons, hasStore, pendingSa
             )}
 
             <Section title={`Recent dispensations (${recent.length})`} className="mt-6"
-                description="Completed issues — return stock per line (B8.5) or void the whole document (B8.2).">
+                description="Completed issues — return stock per line (B8.5) or void the whole document (B8.2)."
+                actions={(
+                    <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => router.get(url('pharmacy'), {
+                            from: r.from || undefined, to: r.to || undefined,
+                        }, { preserveState: true, preserveScroll: true })} />
+                )}>
                 {recent.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Nothing dispensed yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {filters?.from || filters?.to ? 'Nothing dispensed in the picked window.' : 'Nothing dispensed yet.'}
+                    </p>
                 ) : (
                     <div className="space-y-2">
                         {recent.map((d) => (

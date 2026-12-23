@@ -15,6 +15,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -27,12 +28,24 @@ const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'out
 /** B6.5 — the result entry bench: every received sample waiting for
  *  numbers, plus the tech's own preliminary drafts (only the author
  *  re-opens a draft — record-ownership). Stat work floats first. */
-export default function ResultEntry({ queue, recentReleased, stats }) {
+export default function ResultEntry({ queue, recentReleased, stats, filters }) {
     const { auth } = usePage().props;
     const { can } = usePermissions();
 
 
     const [glassTarget, setGlassTarget] = useState(null);
+
+    // The range scopes the released feed only — the entry queue is
+    // live state, not a dated list.
+    const apply = (over = {}) => router.get(url('laboratory/results'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const ranged = Boolean(filters?.from || filters?.to);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
 
     const columns = useMemo(() => [
@@ -162,9 +175,16 @@ export default function ResultEntry({ queue, recentReleased, stats }) {
                 )}
             </Section>
 
-            <Section title="Recently released" className="mt-6">
+            <Section title={ranged ? `Recently released — ${rangeLabel}` : 'Recently released'} className="mt-6"
+                actions={(
+                    <DateRangePicker className="w-72"
+                        value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                )}>
                 {recentReleased.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No results released yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {ranged ? 'No results released in this window.' : 'No results released yet.'}
+                    </p>
                 ) : (
                     <div className="space-y-1.5">
                         {recentReleased.map((r) => (

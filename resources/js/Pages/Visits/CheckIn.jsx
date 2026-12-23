@@ -19,7 +19,7 @@ import {
     DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Textarea } from '@/src/components/ui/inputs';
+import { DateRangePicker, Textarea } from '@/src/components/ui/inputs';
 import {
     Tooltip,
     TooltipContent,
@@ -38,11 +38,24 @@ const TYPE_VARIANTS = { appointment: 'secondary', walk_in: 'info', emergency: 'd
 /** B3.1 — the check-in desk: today's expected bookings get queued
  *  with one action; walk-ins/emergencies register without a booking;
  *  arrivals list shows the live queue with triage tokens. */
-export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes }) {
+export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes, filters }) {
         const { can } = usePermissions();
     const [patient, setPatient] = useState(null);
     const [patientResults, setPatientResults] = useState([]);
     const [cancelling, setCancelling] = useState(null);
+
+    // 'from' in over = an explicit picker change (clearing included
+    // → back to today).
+    const apply = (over = {}) => router.get(url('visits/check-in'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const isToday = (filters?.from ?? '') !== '' && filters.from === filters.to
+        && filters.from === new Date().toISOString().slice(0, 10);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const walkIn = useForm({
         patient_id: '', doctor_profile_id: '',
@@ -204,12 +217,18 @@ export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes 
     return (
         <AppLayout
             title="Check-in desk"
-            description={`${formatDate(new Date())} — ${expected.length} expected · ${arrivals.length} arrived at this facility.`}
+            description={`${rangeLabel} — ${expected.length} expected · ${arrivals.length} arrived at this facility.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Check-in desk' }]}
         >
 
+            <div className="mb-4 flex justify-end">
+                <DateRangePicker className="w-72"
+                    value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                    onChange={(r) => apply({ from: r.from, to: r.to })} />
+            </div>
+
             <div className="space-y-6">
-                <Section title="Expected today — booked patients">
+                <Section title={`Expected ${isToday ? 'today' : 'in range'} — booked patients`}>
                     <DataTable
                         columns={expectedColumns}
                         data={expected}
@@ -283,7 +302,7 @@ export default function CheckIn({ expected, arrivals, doctorOptions, visitTypes 
                     </Section>
                 )}
 
-                <Section title="Today's arrivals — visit queue">
+                <Section title={`${isToday ? "Today's" : 'In-range'} arrivals — visit queue`}>
                     <DataTable
                         columns={arrivalColumns}
                         data={arrivals}

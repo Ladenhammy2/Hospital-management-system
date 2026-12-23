@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LoginAudit;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -15,10 +16,15 @@ class LoginAuditController extends Controller
 {
     protected const LIMIT = 500;
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+
         $rows = LoginAudit::query()
             ->with('user:id,name')
+            ->when($from, fn ($q) => $q->whereDate('login_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('login_at', '<=', $to))
             ->orderByDesc('login_at')
             ->limit(self::LIMIT)
             ->get()
@@ -36,6 +42,9 @@ class LoginAuditController extends Controller
                 'result' => $l->result,
             ]);
 
-        return Inertia::render('Audit/LoginAudit', ['entries' => $rows]);
+        return Inertia::render('Audit/LoginAudit', [
+            'entries' => $rows,
+            'filters' => ['from' => $from, 'to' => $to],
+        ]);
     }
 }

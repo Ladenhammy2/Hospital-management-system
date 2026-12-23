@@ -62,19 +62,19 @@ class ConsultationController extends Controller
             'encounters.labOrders' => fn ($q) => $q->orderByDesc('id')
                 ->with(['orderedBy:id,name', 'cancelledBy:id,name']),
             'encounters.labOrders.items' => fn ($q) => $q->orderBy('id')
-                ->with(['test:id,name,code,lab_section_id,specimen_type_id,fasting_required,restricted',
+                ->with(['test:id,name,code,lab_section_id,specimen_type_id,fasting_required,restricted,price',
                     'test.section:id,name', 'test.specimenType:id,name',
                     'diagnosis:id,diagnosis_code_id,other_diagnosis', 'diagnosis.code:id,code,name']),
             'encounters.imagingOrders' => fn ($q) => $q->orderByDesc('id')
                 ->with(['orderedBy:id,name', 'cancelledBy:id,name']),
             'encounters.imagingOrders.items' => fn ($q) => $q->orderBy('id')
-                ->with(['test:id,name,code,imaging_modality_id,body_region_id,uses_contrast',
+                ->with(['test:id,name,code,imaging_modality_id,body_region_id,uses_contrast,price',
                     'test.modality:id,name,ionizing', 'test.bodyRegion:id,name',
                     'diagnosis:id,diagnosis_code_id,other_diagnosis', 'diagnosis.code:id,code,name']),
             'encounters.procedureOrders' => fn ($q) => $q->orderByDesc('id')
                 ->with(['orderedBy:id,name', 'cancelledBy:id,name']),
             'encounters.procedureOrders.items' => fn ($q) => $q->orderBy('id')
-                ->with(['procedure:id,name,code,category,theatre_required,consent_required,duration_minutes',
+                ->with(['procedure:id,name,code,category,theatre_required,consent_required,duration_minutes,price',
                     'diagnosis:id,diagnosis_code_id,other_diagnosis', 'diagnosis.code:id,code,name']),
             'encounters.referralLetters' => fn ($q) => $q->orderByDesc('id')
                 ->with(['referrer:id,name,facility_level', 'specialty:id,name',
@@ -138,6 +138,32 @@ class ConsultationController extends Controller
         $rxPrice = fn (?int $drugId) => $drugId && $catId && isset($byCategory[$drugId][$catId])
             ? $byCategory[$drugId][$catId]
             : ($drugId ? ($generic[$drugId] ?? null) : null);
+
+        // B5.7↔B9 — each lab order's bill status: the chart shows
+        // "awaiting payment" until the cashier settles it (pay-before-
+        // collect, same gate as the Rx meds bill).
+        $labBills = $encounter
+            ? \App\Models\Invoice::where('source_type', 'lab_order')
+                ->whereIn('source_id', $encounter->labOrders->pluck('id')->all())
+                ->get()->keyBy('source_id')
+            : collect();
+
+        // B5.8↔B9 — same gate for imaging: the chart shows each
+        // requisition's bill status until the desk's booking gate
+        // can hold it.
+        $imagingBills = $encounter
+            ? \App\Models\Invoice::where('source_type', 'imaging_order')
+                ->whereIn('source_id', $encounter->imagingOrders->pluck('id')->all())
+                ->get()->keyBy('source_id')
+            : collect();
+
+        // B5.9↔B9 — same gate for procedures: the chart shows each
+        // requisition's bill status until the room's gate can hold it.
+        $procedureBills = $encounter
+            ? \App\Models\Invoice::where('source_type', 'procedure_order')
+                ->whereIn('source_id', $encounter->procedureOrders->pluck('id')->all())
+                ->get()->keyBy('source_id')
+            : collect();
 
         return Inertia::render('Visits/Consult', [
             'visit' => [
@@ -282,6 +308,11 @@ class ConsultationController extends Controller
                     'ordered_by' => $o->orderedBy?->name,
                     'ordered_at' => $o->ordered_at?->toIso8601String(),
                     'clinical_note' => $o->clinical_note,
+                    'bill' => ($b = $labBills[$o->id] ?? null) ? [
+                        'invoice' => $b->invoice_number,
+                        'status' => $b->status,
+                        'total' => (float) $b->total,
+                    ] : null,
                     'cancelled_by' => $o->cancelledBy?->name,
                     'cancelled_reason' => $o->cancelled_reason,
                     'items' => $o->items->map(function ($i) use ($user, $o, $encounter) {
@@ -299,6 +330,10 @@ class ConsultationController extends Controller
                         'id' => $i->id,
                         'test' => $canRestricted ? $i->test?->name : RestrictedLab::MASKED_NAME,
                         'code' => $canRestricted ? $i->test?->code : null,
+                        // The list price billed at F-3 — masked with the
+                        // name for restricted tests (S-9).
+                        'price' => $canRestricted && $i->test?->price !== null
+                            ? (float) $i->test->price : null,
                         'restricted' => $restricted,
                         'consent_obtained' => (bool) $i->consent_obtained,
                         'section' => $i->test?->section?->name,
@@ -334,6 +369,11 @@ class ConsultationController extends Controller
                     'ordered_by' => $o->orderedBy?->name,
                     'ordered_at' => $o->ordered_at?->toIso8601String(),
                     'clinical_note' => $o->clinical_note,
+                    'bill' => ($b = $imagingBills[$o->id] ?? null) ? [
+                        'invoice' => $b->invoice_number,
+                        'status' => $b->status,
+                        'total' => (float) $b->total,
+                    ] : null,
                     'cancelled_by' => $o->cancelledBy?->name,
                     'cancelled_reason' => $o->cancelled_reason,
                     'items' => $o->items->map(fn ($i) => [
@@ -343,12 +383,19 @@ class ConsultationController extends Controller
                         'modality' => $i->test?->modality?->name,
                         'region' => $i->test?->bodyRegion?->name,
                         'uses_contrast' => (bool) $i->test?->uses_contrast,
+                        // The list price the imaging charge seeds from
+                        // (F-3 analogue — flat catalogue column).
+                        'price' => $i->test?->price !== null ? (float) $i->test->price : null,
                         'side' => $i->side,
                         'contrast_flag' => (bool) $i->contrast_flag,
                         'pregnancy_flag' => (bool) $i->pregnancy_flag,
                         'status' => $i->status,
                         'indication' => $i->diagnosis?->label(),
                         'cancelled_reason' => $i->cancelled_reason,
+                        // The PACS viewer link — the desk pushes it via
+                        // B7.4; the clinician opens the study in the
+                        // imaging node's own viewer.
+                        'pacs_url' => $i->pacs_url,
                         // C-6 analogue — only the approved report version
                         // is clinician-visible; earlier statuses show the
                         // pipeline position, never report body.
@@ -361,6 +408,16 @@ class ConsultationController extends Controller
                             'technique' => $r->technique,
                             'findings' => $r->findings,
                             'impression' => $r->impression,
+                            // B7.4↔chart — attached images read back for
+                            // viewers holding the image permission
+                            // (filenames + ids only; the binary still
+                            // rides the scoped B7.4 download route).
+                            'images' => $user->hasPermission('B7.4', 'view')
+                                ? $r->images->map(fn ($im) => [
+                                    'id' => $im->id,
+                                    'name' => $im->original_name,
+                                ])->all()
+                                : [],
                         ] : null,
                     ])->all(),
                 ])->all(),
@@ -374,6 +431,11 @@ class ConsultationController extends Controller
                     'ordered_by' => $o->orderedBy?->name,
                     'ordered_at' => $o->ordered_at?->toIso8601String(),
                     'clinical_note' => $o->clinical_note,
+                    'bill' => ($b = $procedureBills[$o->id] ?? null) ? [
+                        'invoice' => $b->invoice_number,
+                        'status' => $b->status,
+                        'total' => (float) $b->total,
+                    ] : null,
                     'cancelled_by' => $o->cancelledBy?->name,
                     'cancelled_reason' => $o->cancelled_reason,
                     'items' => $o->items->map(fn ($i) => [
@@ -383,6 +445,9 @@ class ConsultationController extends Controller
                         'category' => $i->procedure?->category,
                         'theatre' => (bool) $i->procedure?->theatre_required,
                         'consent' => (bool) $i->procedure?->consent_required,
+                        // The catalogue list price — same flat-column
+                        // read as the lab/imaging lines (F-3 analogue).
+                        'price' => $i->procedure?->price !== null ? (float) $i->procedure->price : null,
                         'site' => $i->site,
                         'anesthesia' => $i->anesthesia,
                         'status' => $i->status,

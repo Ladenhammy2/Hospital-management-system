@@ -55,7 +55,7 @@ export default function ReportForm({ item, report, versions, templates }) {
     const [rejectReason, setRejectReason] = useState('');
     const [amendOpen, setAmendOpen] = useState(false);
     const [amendReason, setAmendReason] = useState('');
-    const [imageFile, setImageFile] = useState(null);
+    const [imageFiles, setImageFiles] = useState([]);
     const [uploading, setUploading] = useState(false);
     const [pacsUid, setPacsUid] = useState(item.pacs_study_uid ?? '');
     const [pacsUrl, setPacsUrl] = useState(item.pacs_url ?? '');
@@ -98,11 +98,11 @@ export default function ReportForm({ item, report, versions, templates }) {
         url(`radiology/reports/${report.id}/amend`), { reason: amendReason },
         { preserveScroll: true });
     const uploadImage = () => {
-        if (!imageFile) return;
+        if (imageFiles.length === 0) return;
         setUploading(true);
-        router.post(url(`radiology/reports/${report.id}/images`), { image: imageFile }, {
+        router.post(url(`radiology/reports/${report.id}/images`), { images: imageFiles }, {
             forceFormData: true, preserveScroll: true,
-            onFinish: () => { setUploading(false); setImageFile(null); },
+            onFinish: () => { setUploading(false); setImageFiles([]); },
         });
     };
     const removeImage = (id) => router.delete(
@@ -373,13 +373,21 @@ export default function ReportForm({ item, report, versions, templates }) {
                                 </div>
                             )}
                             {can('B7.4.create') && (
-                                <div className="mt-3 flex items-center gap-2 border-t pt-3">
-                                    <input type="file" accept=".jpg,.jpeg,.png,.webp,.dcm,.pdf"
-                                        onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-                                        className="w-full text-xs file:mr-2 file:rounded file:border-0 file:bg-teal-50 file:px-2 file:py-1 file:text-xs file:text-teal-700" />
-                                    <Button size="sm" variant="outline" disabled={!imageFile || uploading} onClick={uploadImage}>
-                                        <Upload className="h-3.5 w-3.5" /> Attach
-                                    </Button>
+                                <div className="mt-3 space-y-2 border-t pt-3">
+                                    <div className="flex items-center gap-2">
+                                        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.dcm,.pdf"
+                                            onChange={(e) => setImageFiles(Array.from(e.target.files ?? []))}
+                                            className="w-full text-xs file:mr-2 file:rounded file:border-0 file:bg-teal-50 file:px-2 file:py-1 file:text-xs file:text-teal-700" />
+                                        <Button size="sm" variant="outline" disabled={imageFiles.length === 0 || uploading} onClick={uploadImage}>
+                                            <Upload className="h-3.5 w-3.5" />
+                                            Attach{imageFiles.length > 1 ? ` (${imageFiles.length})` : ''}
+                                        </Button>
+                                    </div>
+                                    {imageFiles.length > 1 && (
+                                        <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+                                            {imageFiles.map((f, k) => <li key={k} className="truncate">· {f.name}</li>)}
+                                        </ul>
+                                    )}
                                 </div>
                             )}
                         </Section>

@@ -269,9 +269,19 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                     )}
                 </div>
 
-                {/* Collect card — B9.3.create */}
+                {/* Collect card — B9.3.create. Sponsor paper never takes
+                    till money: the bill settles on the Later Billing desk. */}
                 <div>
-                    {can('B9.3.create') && invoice.due > 0 && invoice.status !== 'cancelled' ? (
+                    {invoice.payer === 'sponsor' ? (
+                        <Section title="Sponsor-billed">
+                            <p className="text-sm text-muted-foreground">
+                                This invoice is billed to the patient's sponsor — no till
+                                collection applies. It settles through the claim lifecycle
+                                on <Link href={url('billing/later-billing')}
+                                    className="font-medium text-primary underline">Later Billing</Link>.
+                            </p>
+                        </Section>
+                    ) : can('B9.3.create') && invoice.due > 0 && invoice.status !== 'cancelled' ? (
                         <Section title="Take payment"
                             description="Server recomputes the balance under a row lock — overpayments and stale submissions are rejected.">
                             {!openShift ? (

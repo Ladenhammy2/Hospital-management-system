@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Auth;
  *  status is ordered | cancelled; the radiology pipeline (scheduled →
  *  performed → reported → approved) lives on the items and is owned
  *  by B7. C-9: ordering clinician stamped. */
-#[Fillable(['encounter_id', 'ordered_by', 'ordered_at', 'status', 'priority', 'clinical_note', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
+#[Fillable(['encounter_id', 'ordered_by', 'ordered_at', 'status', 'priority', 'clinical_note', 'buyer_first_name', 'buyer_middle_name', 'buyer_last_name', 'buyer_age', 'buyer_gender_id', 'buyer_name', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
 class ImagingOrder extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
@@ -56,6 +56,13 @@ class ImagingOrder extends Model
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /** B7.6 — the anonymous walk-in's captured gender (buyer_* ride
+     *  the order like the counter sale's dispensations.buyer_*). */
+    public function buyerGender(): BelongsTo
+    {
+        return $this->belongsTo(Gender::class, 'buyer_gender_id');
     }
 
     public function isOrdered(): bool

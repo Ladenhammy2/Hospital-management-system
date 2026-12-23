@@ -34,7 +34,7 @@ import {
     DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Textarea } from '@/src/components/ui/inputs';
+import { DateRangePicker, Textarea } from '@/src/components/ui/inputs';
 import {
     Tooltip,
     TooltipContent,
@@ -92,7 +92,7 @@ function TokenCard({ token, tone, children }) {
 /** B3.4 — the triage lane: the nurse's queue. Call the next arrival,
  *  start the assessment, park no-answers, and send the patient on to
  *  the doctor's queue with routing + a handoff note. */
-export default function Triage({ waiting, called, inService, noAnswer, sentToday, stats, doctorOptions }) {
+export default function Triage({ waiting, called, inService, noAnswer, sentToday, stats, doctorOptions, filters }) {
     const { errors } = usePage().props;
     const { can } = usePermissions();
     const [sending, setSending] = useState(null);
@@ -102,6 +102,19 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
     const sendForm = useForm({ doctor_profile_id: '', triage_notes: '' });
     const leftForm = useForm({ reason: '' });
     const assessForm = useForm({ priority: 'routine', priority_note: '' });
+
+    // 'from' in over = an explicit picker change (clearing included
+    // → back to today).
+    const apply = (over = {}) => router.get(url('visits/triage'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const isToday = (filters?.from ?? '') !== '' && filters.from === filters.to
+        && filters.from === new Date().toISOString().slice(0, 10);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const act = (token, action) =>
         router.post(url(`visits/triage/tokens/${token.id}/${action}`), {}, { preserveScroll: true });
@@ -248,20 +261,23 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
     return (
         <AppLayout
             title="Triage lane"
-            description={`${formatDate(new Date())} — ${stats.waiting} waiting · ${stats.in_service} with the nurse · ${stats.done} sent to doctor.`}
+            description={`${rangeLabel} — ${stats.waiting} waiting · ${stats.in_service} with the nurse · ${stats.done} sent to doctor.`}
             breadcrumbs={[{ label: 'Visits' }, { label: 'Triage lane' }]}
         >
 
 
 
-            <div className="mb-4 flex items-center justify-between gap-4">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-5">
                     <StatCard title="Waiting" value={stats.waiting} icon={Hourglass} />
                     <StatCard title="Called" value={stats.called} icon={BellRing} />
                     <StatCard title="With nurse" value={stats.in_service} icon={Stethoscope} />
                     <StatCard title="No answer" value={stats.no_answer} icon={PhoneOff} />
-                    <StatCard title="Sent today" value={stats.done} icon={CheckCircle2} />
+                    <StatCard title={isToday ? 'Sent today' : 'Sent'} value={stats.done} icon={CheckCircle2} />
                 </div>
+                <DateRangePicker className="w-72"
+                    value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                    onChange={(r) => apply({ from: r.from, to: r.to })} />
                 {can('B3.4.edit') && (
                     <Button onClick={callNext} disabled={stats.waiting === 0}>
                         <Megaphone className="h-4 w-4" /> Call next
@@ -279,7 +295,7 @@ export default function Triage({ waiting, called, inService, noAnswer, sentToday
                         />
                     </Section>
 
-                    <Section title={`Sent to doctor today (${sentToday.length})`}>
+                    <Section title={`Sent to doctor${isToday ? ' today' : ''} (${sentToday.length})`}>
                         <DataTable
                             columns={sentColumns}
                             data={sentToday}

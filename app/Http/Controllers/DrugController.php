@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Allergen;
 use App\Models\DosageForm;
 use App\Models\Drug;
+use App\Models\DrugPrice;
 use App\Models\PatientCategory;
 use App\Models\PharmacyStockMovement;
 use App\Models\Store;
@@ -73,6 +74,7 @@ class DrugController extends MasterController
         // data, so the field silently stays untouched.
         if ($this->canSeeCost()) {
             $rules['cost_price'] = ['nullable', 'numeric', 'min:0', 'max:999999999'];
+            $rules['margin_percent'] = ['nullable', 'numeric', 'min:0', 'max:9999.99'];
         }
 
         return $rules;
@@ -83,6 +85,28 @@ class DrugController extends MasterController
     protected function canSeeCost(): bool
     {
         return (bool) request()->user()?->hasPermission('B8.6', 'edit');
+    }
+
+    private ?float $defaultMargin = null;
+    private bool $defaultMarginLoaded = false;
+
+    /** The company-wide margin fallback — blank means "no default"
+     *  (not "sell at cost"), so the suggestion stays silent. Memoized:
+     *  rowLabels asks once per row. */
+    protected function companyDefaultMargin(): ?float
+    {
+        if (! $this->canSeeCost()) {
+            return null;
+        }
+        if (! $this->defaultMarginLoaded) {
+            $raw = \App\Models\Setting::query()
+                ->where('key', 'finance.default_margin_percent')
+                ->whereNull('company_id')->value('value');
+            $this->defaultMargin = ($raw === null || $raw === '') ? null : (float) $raw;
+            $this->defaultMarginLoaded = true;
+        }
+
+        return $this->defaultMargin;
     }
 
     protected function afterSave(Model $model, array $data): void
@@ -99,6 +123,18 @@ class DrugController extends MasterController
             $user = \Illuminate\Support\Facades\Auth::user();
             $selfApprove = $user?->hasPermission('A8.24S', 'approve');
             $categoryId = $data['price_patient_category_id'] ?? null;
+
+            // The edit form pre-fills the field with the resolved
+            // price — saving it back unchanged must not queue a
+            // duplicate price row. An explicit new effective date or
+            // a different price still posts a fresh row.
+            $resolved = \App\Models\DrugPrice::resolve($model->id, $categoryId);
+            if ($resolved !== null
+                && (float) $data['price'] === (float) $resolved->price
+                && empty($data['price_effective_from'])) {
+                return;
+            }
+
             // Carbon, not a date string — `date` columns serialize as
             // Y-m-d H:i:s through the cast, so the <= comparison must
             // bind the same shape (DrugPrice::resolve does the same).
@@ -151,12 +187,27 @@ class DrugController extends MasterController
 
         // select('drugs.*') first — selectSub alone would REPLACE the
         // default * select and wipe every base column off the grid.
-        return $query->select('drugs.*')->selectSub(
-            PharmacyStockMovement::selectRaw('COALESCE(SUM(quantity), 0)')
-                ->whereColumn('drug_id', 'drugs.id')
-                ->where('store_id', $store?->id ?? 0),
-            'stock_balance'
-        );
+        return $query->select('drugs.*')
+            ->selectSub(
+                PharmacyStockMovement::selectRaw('COALESCE(SUM(quantity), 0)')
+                    ->whereColumn('drug_id', 'drugs.id')
+                    ->where('store_id', $store?->id ?? 0),
+                'stock_balance'
+            )
+            // The chargeable generic price — same rule DrugPrice::resolve
+            // applies: latest approved effective_from <= today, no
+            // category scope (category prices only override per-tier).
+            ->selectSub(
+                DrugPrice::select('price')
+                    ->whereColumn('drug_id', 'drugs.id')
+                    ->whereNull('patient_category_id')
+                    ->where('status', 'approved')
+                    ->where('effective_from', '<=', now()->toDateString())
+                    ->orderByDesc('effective_from')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'selling_price'
+            );
     }
 
     /** A8.3 — the drug's own stock-ledger page (reached from the row
@@ -218,10 +269,40 @@ class DrugController extends MasterController
             'allergens' => $model->allergens->pluck('name')->implode(', '),
             'allergen_ids' => $model->allergens->pluck('id')->all(),
             'stock' => (float) ($model->stock_balance ?? 0),
+            'selling_price' => $model->selling_price !== null ? (float) $model->selling_price : null,
+            // The edit form's Selling price field = the live resolved
+            // generic price — saving an unchanged value posts nothing
+            // (the afterSave no-change guard), changing it posts a
+            // new pending row like before.
+            'price' => $model->selling_price !== null ? (float) $model->selling_price : null,
             // I-8 — the cost never leaves the server for non-cost users.
             'cost_price' => $this->canSeeCost() && $model->cost_price !== null
                 ? (float) $model->cost_price : null,
+            'margin_percent' => $this->canSeeCost() && $model->margin_percent !== null
+                ? (float) $model->margin_percent : null,
+            // The column shows the EFFECTIVE margin — an unset product
+            // inherits the company default, so display it marked as such
+            // (25% vs "50% (default)") instead of a blank that reads as
+            // "no margin".
+            'margin_display' => $this->marginDisplay($model),
         ];
+    }
+
+    protected function marginDisplay(Model $model): ?string
+    {
+        if (! $this->canSeeCost()) {
+            return null;
+        }
+
+        $own = $model->margin_percent !== null ? (float) $model->margin_percent : null;
+        $effective = $own ?? $this->companyDefaultMargin();
+        if ($effective === null) {
+            return null;
+        }
+
+        $pct = rtrim(rtrim(number_format($effective, 2, '.', ''), '0'), '.');
+
+        return $own === null ? $pct.'% (default)' : $pct.'%';
     }
 
     protected function props(): array
@@ -232,7 +313,10 @@ class DrugController extends MasterController
             'allergenOptions' => Allergen::query()->where('active', true)
                 ->where('category', 'drug')->orderBy('name')->get(['id', 'name']),
             'patientCategoryOptions' => PatientCategory::query()->where('active', true)
-                ->orderBy('name')->get(['id', 'name']),
+                ->orderBy('name')->get(['id', 'name', 'margin_percent'])
+                ->map(fn (PatientCategory $c) => $this->canSeeCost()
+                    ? $c->only('id', 'name', 'margin_percent')
+                    : $c->only('id', 'name')),
         ];
     }
 
@@ -240,7 +324,10 @@ class DrugController extends MasterController
      *  see the field — the trail stays complete (U-2). */
     protected function auditExtras(Model $model): array
     {
-        return ['cost_price' => $model->cost_price !== null ? (float) $model->cost_price : null];
+        return [
+            'cost_price' => $model->cost_price !== null ? (float) $model->cost_price : null,
+            'margin_percent' => $model->margin_percent !== null ? (float) $model->margin_percent : null,
+        ];
     }
 
     protected function meta(): array
@@ -257,7 +344,9 @@ class DrugController extends MasterController
                 ['key' => 'controlled', 'header' => 'Controlled', 'type' => 'boolean'],
                 ['key' => 'allergens', 'header' => 'Triggers allergy'],
                 ['key' => 'stock', 'header' => 'Stock (my store)'],
-                ...($canSeeCost ? [['key' => 'cost_price', 'header' => 'Cost', 'type' => 'money']] : []),
+                ...($canSeeCost ? [['key' => 'cost_price', 'header' => 'Cost', 'type' => 'money'],
+                    ['key' => 'margin_display', 'header' => 'Margin %']] : []),
+                ['key' => 'selling_price', 'header' => 'Selling', 'type' => 'money'],
             ],
             'fields' => [
                 ['name' => 'strength', 'label' => 'Strength', 'type' => 'text', 'span' => 'half',
@@ -272,6 +361,10 @@ class DrugController extends MasterController
                 ...($canSeeCost ? [[
                     'name' => 'cost_price', 'label' => 'Cost price', 'type' => 'number', 'step' => 'any', 'span' => 'half',
                     'hint' => 'Reference purchase cost — pre-fills order lines and auto-refreshes to the last received cost (I-8).',
+                ], [
+                    'name' => 'margin_percent', 'label' => 'Margin %', 'type' => 'number', 'step' => 'any', 'span' => 'half',
+                    'default' => $this->companyDefaultMargin(),
+                    'hint' => 'Markup over cost — suggests the selling price. Pre-filled with the company default; clear it to inherit silently, or type a product-specific value.',
                 ]] : []),
                 ['name' => 'price', 'label' => 'Selling price', 'type' => 'number', 'step' => 'any', 'span' => 'half',
                     'hint' => 'Optional — posts an A8.24 price row: approved instantly with the self-approval override, otherwise pending a second user.'],
@@ -284,6 +377,18 @@ class DrugController extends MasterController
                     'optionsKey' => 'allergenOptions', 'span' => 'full',
                     'hint' => 'Prescribing it to an allergic patient demands an override'],
             ],
+            // Selling price derives from cost × (1 + margin%) — MasterPage
+            // re-runs this when either source field changes; a hand-typed
+            // price always wins. Margin precedence mirrors A8.24:
+            // picked category → this drug's margin → company default.
+            'computed' => [[
+                'target' => 'price', 'kind' => 'cost_margin',
+                'sources' => ['cost_price', 'margin_percent', 'price_patient_category_id'],
+                'cost' => 'cost_price', 'margin' => 'margin_percent',
+                'categoryField' => 'price_patient_category_id',
+                'categoryOptionsKey' => 'patientCategoryOptions',
+                'defaultMargin' => $this->companyDefaultMargin(),
+            ]],
             // Row-level links — MasterPage renders an icon button per entry.
             // href is a server-built __ID__ template (same as meta.routes).
             'rowActions' => [

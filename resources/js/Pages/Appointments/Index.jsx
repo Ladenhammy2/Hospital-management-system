@@ -4,7 +4,6 @@ import {
     Ban,
     CalendarDays,
     CalendarPlus,
-    CheckCircle2,
     ClipboardList,
     Clock,
     LogIn,
@@ -29,7 +28,7 @@ import {
     DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Input, Textarea } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import {
     Tooltip,
     TooltipContent,
@@ -44,9 +43,10 @@ import { cn } from '@/src/lib/utils';
 
 
 /** B2.3 — the day's appointments for this facility: filter by date,
- *  doctor, status; act per lifecycle (check-in → consult → complete,
- *  reschedule, cancel, no-show). Other B2.x surfaces open from the
- *  header actions. */
+ *  doctor, status; act per lifecycle (check-in → consult, reschedule,
+ *  cancel, no-show). Completion belongs to the consultation itself —
+ *  finishing the chart mirrors visit.completed onto the booking.
+ *  Other B2.x surfaces open from the header actions. */
 export default function Index({ rows, filters, doctorOptions, statusOptions }) {
     const { can } = usePermissions();
     const [rescheduling, setRescheduling] = useState(null);
@@ -59,10 +59,13 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
 
     const today = new Date().toISOString().slice(0, 10);
 
-    const applyFilters = (patch) => {
-        const next = { date: filters.date, status: filters.status || undefined, doctor_profile_id: filters.doctor_profile_id || undefined, ...patch };
-        router.get(url('appointments'), next, { preserveState: true });
-    };
+    const applyFilters = (over = {}) => router.get(url('appointments'), {
+        status: over.status ?? (filters.status || undefined),
+        doctor_profile_id: over.doctor_profile_id ?? (filters.doctor_profile_id || undefined),
+        // 'from' present in over = an explicit change (clearing included).
+        from: 'from' in over ? (over.from || undefined) : (filters.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters.to || undefined),
+    }, { preserveState: true });
 
     const loadSlots = async (doctorId, date, excludeId) => {
         setSlots(null);
@@ -192,11 +195,6 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
                                 <Play className="h-4 w-4" />
                             </ActionButton>
                         )}
-                        {a.status === 'in_consultation' && canEdit && (
-                            <ActionButton label="Mark completed" onClick={() => act(a, 'complete')}>
-                                <CheckCircle2 className="h-4 w-4" />
-                            </ActionButton>
-                        )}
                         {['scheduled', 'no_show'].includes(a.status) && canEdit && (
                             <ActionButton label="Reschedule" onClick={() => openReschedule(a)}>
                                 <CalendarPlus className="h-4 w-4" />
@@ -221,7 +219,7 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
     return (
         <AppLayout
             title="Appointments"
-            description={`${formatDate(filters.date)} — ${rows.length} appointment${rows.length === 1 ? '' : 's'} at this facility.`}
+            description={`${formatDate(filters.from)} – ${formatDate(filters.to)} — ${rows.length} appointment${rows.length === 1 ? '' : 's'} at this facility.`}
             breadcrumbs={[{ label: 'Appointments' }]}
             actions={
                 <div className="flex items-center gap-2">
@@ -254,12 +252,10 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
             }
         >
             <div className="mb-3 flex flex-wrap items-end gap-3">
-                <FormField label="Date">
-                    <Input
-                        type="date"
-                        value={filters.date}
-                        onChange={(e) => applyFilters({ date: e.target.value })}
-                        className="w-44"
+                <FormField label="Dates">
+                    <DateRangePicker
+                        value={{ from: filters.from, to: filters.to }}
+                        onChange={({ from, to }) => applyFilters({ from, to })}
                     />
                 </FormField>
                 <FormField label="Doctor">

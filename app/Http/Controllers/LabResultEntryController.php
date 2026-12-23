@@ -88,8 +88,19 @@ class LabResultEntryController extends Controller
             ->values()
             ->map($row)->all();
 
+        // The recently-released feed takes an optional release window;
+        // no dates = the latest few, unchanged. The entry queue itself
+        // is live state — a range never filters it.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $recent = LabResult::query()
             ->whereNotNull('released_at')
+            ->when($from, fn ($q) => $q->whereDate('released_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('released_at', '<=', $to))
             ->with(['orderItem.test:id,name,restricted', 'orderItem.order.encounter.visit.patient:id,mrn,first_name,middle_name,last_name',
                 'orderItem.order:id,encounter_id,ordered_by',
                 'orderItem.order.encounter.doctorProfile:id,staff_id',
@@ -97,7 +108,7 @@ class LabResultEntryController extends Controller
                 'orderItem.samples:id,collected_by,received_by',
                 'releasedBy:id,name', 'values'])
             ->orderByDesc('released_at')
-            ->limit(10)
+            ->limit($from || $to ? 200 : 10)
             ->get()
             ->map(fn (LabResult $r) => [
                 'id' => $r->id,
@@ -118,6 +129,7 @@ class LabResultEntryController extends Controller
                 'released_today' => LabResult::query()->whereNotNull('released_at')
                     ->whereDate('released_at', now()->toDateString())->count(),
             ],
+            'filters' => ['from' => $from, 'to' => $to],
         ]);
     }
 

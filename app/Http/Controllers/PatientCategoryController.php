@@ -36,7 +36,7 @@ class PatientCategoryController extends MasterController
     {
         return [
             'default_price_list_id', 'payer_type', 'default_discount_pct',
-            'requires_sponsor', 'requires_approval', 'colour_tag',
+            'margin_percent', 'requires_sponsor', 'requires_approval', 'colour_tag',
         ];
     }
 
@@ -51,6 +51,7 @@ class PatientCategoryController extends MasterController
             'default_price_list_id' => ['nullable', 'integer', $listExists],
             'payer_type' => ['required', Rule::in(PatientCategory::PAYER_TYPES)],
             'default_discount_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'margin_percent' => ['nullable', 'numeric', 'min:0', 'max:9999.99'],
             'requires_sponsor' => ['boolean'],
             'requires_approval' => ['boolean'],
             'colour_tag' => ['nullable', Rule::in(PatientCategory::COLOURS)],
@@ -107,11 +108,13 @@ class PatientCategoryController extends MasterController
         }
 
         $discount = trim((string) ($row['default_discount_pct'] ?? ''));
+        $margin = trim((string) ($row['margin_percent'] ?? ''));
 
         return [
             'default_price_list_id' => $listId,
             'payer_type' => strtolower(trim((string) ($row['payer_type'] ?? ''))) ?: null,
             'default_discount_pct' => $discount === '' ? 0 : $discount,
+            'margin_percent' => $margin === '' ? null : $margin,
             'requires_sponsor' => ! in_array(
                 strtolower(trim((string) ($row['requires_sponsor'] ?? '0'))),
                 ['0', 'no', 'false', ''], true
@@ -134,6 +137,7 @@ class PatientCategoryController extends MasterController
                 ['key' => 'price_list', 'header' => 'Price list'],
                 ['key' => 'payer_type', 'header' => 'Payer', 'type' => 'level'],
                 ['key' => 'default_discount_pct', 'header' => 'Discount %'],
+                ['key' => 'margin_percent', 'header' => 'Margin %'],
                 ['key' => 'requires_sponsor', 'header' => 'Sponsor', 'type' => 'boolean'],
                 ['key' => 'requires_approval', 'header' => 'Approval', 'type' => 'boolean'],
                 ['key' => 'colour_tag', 'header' => 'Banner', 'type' => 'colour'],
@@ -153,6 +157,9 @@ class PatientCategoryController extends MasterController
                     'hint' => 'Bills for this category price from this list'],
                 ['name' => 'default_discount_pct', 'label' => 'Default discount %', 'type' => 'number',
                     'placeholder' => '0 – 100', 'span' => 'half'],
+                ['name' => 'margin_percent', 'label' => 'Drug margin %', 'type' => 'number', 'step' => 'any',
+                    'placeholder' => 'e.g. 15', 'span' => 'half',
+                    'hint' => 'Markup tier for A8.24 drug pricing — overrides a product\'s own margin when pricing for this category'],
                 ['name' => 'colour_tag', 'label' => 'Banner colour', 'type' => 'select',
                     'options' => [
                         ['id' => 'gray', 'name' => 'Gray'],
@@ -169,7 +176,7 @@ class PatientCategoryController extends MasterController
                 ['name' => 'requires_approval', 'label' => 'Requires approval', 'type' => 'checkbox',
                     'hint' => 'Changing a patient into this category needs sign-off', 'span' => 'inline'],
             ],
-            'importColumns' => 'code, name, price_list, payer_type, default_discount_pct, requires_sponsor, requires_approval, colour_tag, description, display_order, active, facilities',
+            'importColumns' => 'code, name, price_list, payer_type, default_discount_pct, margin_percent, requires_sponsor, requires_approval, colour_tag, description, display_order, active, facilities',
         ];
     }
 }

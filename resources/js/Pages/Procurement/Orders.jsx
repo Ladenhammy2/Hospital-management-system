@@ -8,6 +8,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { ActionButton, Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -41,6 +42,8 @@ export default function Orders({ rows, filters, stats }) {
 
     const applyFilters = (over = {}) => router.get(url('procurement/orders'), {
         q: over.q ?? q, status: over.status ?? status,
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
     }, { preserveState: true, preserveScroll: true });
 
     const columns = [
@@ -116,6 +119,8 @@ export default function Orders({ rows, filters, stats }) {
                         className="h-9 w-56 rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
                     <SearchableSelect value={status} onChange={(v) => { setStatus(v); applyFilters({ status: v }); }}
                         options={STATUS_OPTS} className="w-52" />
+                    <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => applyFilters({ from: r.from, to: r.to })} />
                     <Button variant="outline" onClick={() => applyFilters()}>Search</Button>
                 </div>
 

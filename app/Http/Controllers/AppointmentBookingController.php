@@ -98,7 +98,10 @@ class AppointmentBookingController extends Controller
             return back()->withErrors($e->errors())->withInput();
         }
 
-        return redirect()->route('appointments', ['date' => $appointment->appointment_date->toDateString()])
+        return redirect()->route('appointments', [
+            'from' => $appointment->appointment_date->toDateString(),
+            'to' => $appointment->appointment_date->toDateString(),
+        ])
             ->with('success', "{$appointment->appointment_number} booked — {$appointment->appointment_date->format(config('clinic.date_format'))} {$data['start_time']}.");
     }
 

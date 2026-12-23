@@ -73,9 +73,20 @@ class LabResultReportController extends Controller
             ->with($with)->orderBy('validated_at')->get()
             ->map($row)->all();
 
+        // The released shelf takes an optional release window; no
+        // dates = the latest few, unchanged. The releasable queue is
+        // live state — a range never filters it.
+        $from = $request->date('from')?->toDateString();
+        $to = $request->date('to')?->toDateString();
+        if ($from && $to && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+
         $released = LabResult::query()
             ->whereNotNull('released_at')->where('status', 'final')
-            ->with($with)->orderByDesc('released_at')->limit(20)->get()
+            ->when($from, fn ($q) => $q->whereDate('released_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('released_at', '<=', $to))
+            ->with($with)->orderByDesc('released_at')->limit($from || $to ? 200 : 20)->get()
             ->map($row)->all();
 
         return Inertia::render('Laboratory/Reports', [
@@ -86,6 +97,7 @@ class LabResultReportController extends Controller
                 'released_today' => LabResult::query()->whereNotNull('released_at')
                     ->whereDate('released_at', now()->toDateString())->count(),
             ],
+            'filters' => ['from' => $from, 'to' => $to],
         ]);
     }
 

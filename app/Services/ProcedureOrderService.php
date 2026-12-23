@@ -23,6 +23,8 @@ use Illuminate\Validation\ValidationException;
  *  ordering clinician is stamped for C-9. */
 class ProcedureOrderService
 {
+    public function __construct(protected ChargeService $charges) {}
+
     /** Atomic: one requisition + its procedure lines. The same
      *  procedure at the same site can't repeat on one requisition. */
     public function create(Encounter $encounter, User $actor, array $data, string $pageKey = 'B5.9'): ProcedureOrder
@@ -85,6 +87,11 @@ class ProcedureOrderService
                 module: 'consultations', pageKey: $pageKey,
                 reason: "Procedure order #{$order->id}: ".implode(', ', $names));
 
+            // B5.9↔B9 — the procedure bill posts inside the same
+            // transaction (I-4): the patient settles it at Payments,
+            // and the room gate holds every procedure until it clears.
+            $this->charges->billProcedureOrder($order->fresh(), $actor);
+
             return $order;
         });
     }
@@ -114,6 +121,21 @@ class ProcedureOrderService
                 new: ['status' => 'cancelled', 'reason' => $item->cancelled_reason],
                 module: 'consultations', pageKey: $pageKey,
                 reason: "{$item->procedure?->name} removed from procedure order #{$item->procedure_order_id}");
+
+            // F-3 — reverse this line's charge on the order's bill.
+            // The whole order dying here cancels an untouched bill
+            // outright; a paid/claimed bill keeps the credit as
+            // refundable balance for B9.7.
+            $order = $item->order;
+            $bill = $order ? $this->charges->procedureBill($order) : null;
+            if ($bill && $bill->status !== 'cancelled') {
+                if ($order->status === 'cancelled'
+                    && (float) $bill->paid_total <= 0 && ! $bill->claim()->exists()) {
+                    $this->charges->cancelInvoice($bill, "Procedure order #{$order->id} cancelled", $actor);
+                } else {
+                    $this->charges->creditProcedureItem($bill, $item, $actor);
+                }
+            }
 
             return $item;
         });
@@ -159,6 +181,14 @@ class ProcedureOrderService
                 new: ['status' => 'cancelled', 'reason' => $order->cancelled_reason],
                 module: 'consultations', pageKey: $pageKey,
                 reason: "Procedure order #{$order->id} cancelled");
+
+            // An untouched procedure bill dies with the order; a paid
+            // or claimed bill stays — the money path (B9.7 refund /
+            // B9.4 claim) owns it, same as a cancelled lab order.
+            $bill = $this->charges->procedureBill($order);
+            if ($bill && (float) $bill->paid_total <= 0 && ! $bill->claim()->exists()) {
+                $this->charges->cancelInvoice($bill, "Procedure order #{$order->id} cancelled", $actor);
+            }
 
             return $order;
         });

@@ -15,6 +15,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import {
     Dialog, DialogContent, DialogDescription,
     DialogHeader, DialogTitle,
@@ -145,6 +146,10 @@ export default function AnalyzerLogs({ messages, filters, analyzerOptions, stats
                 <SearchableSelect value={filters.analyzer ?? ''} onChange={(v) => applyFilter('analyzer', v)}
                     placeholder="All analyzers" options={analyzerOptions}
                     className="w-40 bg-white" />
+                <DateRangePicker className="w-72" value={{ from: filters.from ?? '', to: filters.to ?? '' }}
+                    onChange={(r) => router.get(url('laboratory/analyzer-logs'),
+                        { ...filters, from: r.from || undefined, to: r.to || undefined },
+                        { preserveState: true, preserveScroll: true })} />
             </div>
 
             <Section title={`Traffic (${messages.length})`}>

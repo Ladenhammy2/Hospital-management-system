@@ -23,23 +23,27 @@ class BillingReportController extends Controller
     /** B9.9 — daily collection: one cashier-day reconciled. */
     public function dailyCollection(Request $request): Response|StreamedResponse
     {
-        $date = $request->date('date')?->toDateString() ?? today()->toDateString();
+        $from = $request->date('from')?->toDateString() ?? today()->toDateString();
+        $to = $request->date('to')?->toDateString() ?? $from;
 
         $payments = Payment::with(['invoice:id,invoice_number,patient_id',
             'invoice.patient:id,mrn,first_name,middle_name,last_name',
             'receivedBy:id,name', 'shift:id,shift_number,counter'])
             ->where('status', 'posted')
-            ->whereDate('received_at', $date)
+            ->whereDate('received_at', '>=', $from)
+            ->whereDate('received_at', '<=', $to)
             ->orderBy('received_at')->get();
         $refunds = Refund::with(['invoice:id,invoice_number',
             'refundedBy:id,name', 'shift:id,shift_number'])
             ->where('status', 'posted')
-            ->whereDate('refunded_at', $date)
+            ->whereDate('refunded_at', '>=', $from)
+            ->whereDate('refunded_at', '<=', $to)
             ->orderBy('refunded_at')->get();
         $deposits = PatientDeposit::with(['patient:id,mrn,first_name,middle_name,last_name',
             'receiver:id,name', 'shift:id,shift_number'])
             ->where('status', 'posted')
-            ->whereDate('received_at', $date)
+            ->whereDate('received_at', '>=', $from)
+            ->whereDate('received_at', '<=', $to)
             ->orderBy('received_at')->get();
 
         $byMethod = $payments->groupBy('method')
@@ -93,9 +97,9 @@ class BillingReportController extends Controller
 
         if ($request->boolean('export')) {
             AuditLogger::record('export', null, module: 'billing', pageKey: 'B9.9',
-                reason: "Daily collection CSV exported for {$date}", user: $request->user());
+                reason: "Collection CSV exported for {$from}–{$to}", user: $request->user());
 
-            return $this->csv("daily-collection-{$date}.csv", [
+            return $this->csv("collection-{$from}_to_{$to}.csv", [
                 ['receipt', 'invoice', 'patient', 'amount', 'method', 'reference', 'cashier', 'shift', 'time'],
                 ...array_map(fn ($r) => [
                     $r['receipt'], $r['invoice'], $r['patient'], $r['amount'],
@@ -105,10 +109,10 @@ class BillingReportController extends Controller
         }
 
         AuditLogger::record('view', null, module: 'billing', pageKey: 'B9.9',
-            reason: "Daily collection viewed for {$date}", user: $request->user());
+            reason: "Collection viewed for {$from}–{$to}", user: $request->user());
 
         return Inertia::render('Billing/DailyCollection', [
-            'date' => $date,
+            'filters' => ['from' => $from, 'to' => $to],
             'rows' => $rows,
             'refunds' => $refundRows,
             'deposits' => $depositRows,
@@ -129,11 +133,13 @@ class BillingReportController extends Controller
     /** B9.10 — outstanding / debtors: open balances aged by raised date. */
     public function debtors(Request $request): Response|StreamedResponse
     {
-        $asOf = $request->date('as_of')?->toDateString() ?? today()->toDateString();
+        $from = $request->date('from')?->toDateString();
+        $asOf = $request->date('to')?->toDateString() ?? today()->toDateString();
 
         $invoices = Invoice::with(['patient:id,mrn,first_name,middle_name,last_name,phone',
             'patientSponsor.sponsor:id,name'])
             ->whereIn('status', ['unpaid', 'part_paid'])
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
             ->whereDate('created_at', '<=', $asOf)
             ->whereRaw('(total - paid_total) > 0.004')
             ->orderBy('created_at')->get();
@@ -190,6 +196,7 @@ class BillingReportController extends Controller
 
         return Inertia::render('Billing/Debtors', [
             'as_of' => $asOf,
+            'filters' => ['from' => $from, 'to' => $asOf],
             'rows' => $rows->all(),
             'stats' => $stats,
         ]);

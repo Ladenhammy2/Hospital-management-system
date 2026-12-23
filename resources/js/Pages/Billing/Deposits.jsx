@@ -14,6 +14,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -37,6 +38,12 @@ export default function DepositsIndex({ rows, filters, stats, paymentMethods, re
     const [form, setForm] = useState({ amount: '', method: 'cash', reference: '' });
     const [reverseTarget, setReverseTarget] = useState(null);
     const [reverseReason, setReverseReason] = useState('');
+
+    const apply = (over = {}) => router.get(url('billing/deposits'), {
+        status: over.status ?? filters?.status ?? 'open',
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
 
     const needsReference = useMemo(() => referenceRequired.includes(form.method), [form.method, referenceRequired]);
     const collectValid = patient && parseFloat(form.amount) > 0 && form.method
@@ -138,10 +145,12 @@ export default function DepositsIndex({ rows, filters, stats, paymentMethods, re
                 <div className="flex gap-2">
                     {['open', 'posted', 'exhausted', 'reversed', 'all'].map((s) => (
                         <Button key={s} size="sm" variant={filters.status === s ? 'default' : 'outline'}
-                            onClick={() => router.get(url('billing/deposits'), { status: s }, { preserveState: true })}>
+                            onClick={() => apply({ status: s })}>
                             {s === 'open' ? 'with money left' : s}
                         </Button>
                     ))}
+                    <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
                 </div>
                 {can('B9.11.create') && (
                     <Button size="sm" onClick={() => setCollectOpen(true)}>

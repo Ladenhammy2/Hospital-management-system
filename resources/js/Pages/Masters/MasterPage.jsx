@@ -73,16 +73,22 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
     const [importRows, setImportRows] = useState(null);
     const [importBusy, setImportBusy] = useState(false);
     const fileRef = useRef(null);
+    // Last value each computed rule wrote — lets a later source change
+    // re-fill the target only while it still holds our suggestion.
+    const lastComputed = useRef({});
 
     const extraFields = meta.fields ?? [];
     // createOnly/editOnly fields render only in the matching dialog mode.
     const visibleFields = extraFields.filter((f) =>
         dialog?.mode === 'edit' ? !f.createOnly : !f.editOnly);
     const tree = meta.tree; // {levels, parentKey, levelField} — hierarchical masters
+    // f.default pre-fills the field on create, and on edit when the
+    // stored value is null — e.g. the company default margin shows as
+    // a real 50 the user can keep or override.
     const extraDefaults = Object.fromEntries(
         extraFields.map((f) => [
             f.name,
-            f.type === 'checkbox' ? Boolean(f.default) : (f.type === 'multiselect' ? [] : ''),
+            f.type === 'checkbox' ? Boolean(f.default) : (f.type === 'multiselect' ? [] : (f.default ?? '')),
         ])
     );
     const emptyForm = {
@@ -101,15 +107,71 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
         ),
     }));
 
+    /** The current suggestion for a computed spec, or null. Margin
+     *  precedence: picked category → the margin field → company default;
+     *  blank margin inherits the fallback, an explicit 0 stays 0. */
+    const suggestionFor = (c, data = form.data) => {
+        if (c.kind !== 'cost_margin') return null;
+        const cost = parseFloat(data[c.cost]);
+        let m = null, src = null;
+        if (c.categoryField && c.categoryOptionsKey) {
+            const cat = (props[c.categoryOptionsKey] ?? [])
+                .find((o) => String(o.id) === String(data[c.categoryField]));
+            if (cat?.margin_percent != null) { m = parseFloat(cat.margin_percent); src = 'category'; }
+        }
+        const raw = data[c.margin];
+        if (m === null && raw !== '' && raw !== null && raw !== undefined) { m = parseFloat(raw); src = 'product'; }
+        if (m === null && c.defaultMargin != null) { m = parseFloat(c.defaultMargin); src = 'company default'; }
+        if (!isFinite(cost) || !isFinite(m)) return null;
+        return { price: +(cost * (1 + m / 100)).toFixed(4), cost, margin: m, src };
+    };
+
+    /** Declarative field derivation — meta.computed: [{target, kind,
+     *  sources, cost, margin}]. Re-runs when a source field changes;
+     *  a hand-edited target is never clobbered — the rule only fills
+     *  an empty target or one still holding its previous suggestion. */
+    /** Fill computed targets once when a dialog opens — e.g. edit a
+     *  cost-bearing drug and the empty price picks up the margin
+     *  suggestion without waiting for a keystroke. */
+    const primeComputed = (data) => {
+        const next = { ...data };
+        (meta.computed ?? []).forEach((c) => {
+            const sugg = suggestionFor(c, next);
+            if (sugg === null) return;
+            const prev = next[c.target];
+            if (prev === '' || prev === null || prev === undefined) {
+                next[c.target] = sugg.price;
+                lastComputed.current[c.target] = sugg.price;
+            }
+        });
+        return next;
+    };
+
+    const setField = (name, value) => {
+        const next = { ...form.data, [name]: value };
+        (meta.computed ?? []).forEach((c) => {
+            if (!c.sources.includes(name)) return;
+            const sugg = suggestionFor(c, next);
+            if (sugg === null) return;
+            const prev = next[c.target];
+            if (prev === '' || prev === null || prev === undefined || +prev === lastComputed.current[c.target]) {
+                next[c.target] = sugg.price;
+                lastComputed.current[c.target] = sugg.price;
+            }
+        });
+        form.setData(next);
+    };
+
     const openCreate = () => {
-        form.setData({ ...emptyForm });
+        form.setData(primeComputed({ ...emptyForm }));
+        lastComputed.current = {};
         setCascadeChain([]);
         form.clearErrors();
         setDialog({ mode: 'create' });
     };
 
     const openEdit = (row) => {
-        form.setData({
+        form.setData(primeComputed({
             ...emptyForm,
             code: row.code, name: row.name,
             description: row.description ?? '',
@@ -120,11 +182,12 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     f.name,
                     f.type === 'checkbox' ? Boolean(row[f.name])
                         : f.type === 'multiselect' ? (row[f.name] ?? [])
-                        : (row[f.name] ?? ''),
+                        : (row[f.name] ?? (f.default ?? '')),
                 ])
             ),
-        });
+        }));
         setCascadeChain((row.ancestors ?? []).map((a) => a.id));
+        lastComputed.current = {};
         form.clearErrors();
         setDialog({ mode: 'edit', row });
     };
@@ -256,7 +319,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                         value={common.value}
                         disabled={common.disabled}
                         onChange={(v) => {
-                            form.setData(f.name, v);
+                            setField(f.name, v);
                             // A changed parent clears stale child selections.
                             meta.fields.forEach((g) => {
                                 if (g.dependsOn === f.name) form.setData(g.name, '');
@@ -341,6 +404,9 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             );
         }
 
+        const computedSpec = (meta.computed ?? []).find((c) => c.target === f.name);
+        const sugg = computedSpec ? suggestionFor(computedSpec) : null;
+
         return (
             <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
                 <Input
@@ -349,8 +415,14 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     step={f.step}
                     value={common.value}
                     placeholder={f.placeholder}
-                    onChange={(e) => form.setData(f.name, e.target.value)}
+                    onChange={(e) => setField(f.name, e.target.value)}
                 />
+                {sugg && (
+                    <p className="text-xs text-muted-foreground">
+                        cost {formatCurrency(sugg.cost)} · {sugg.margin}% {sugg.src} margin
+                        → suggested {formatCurrency(sugg.price)}
+                    </p>
+                )}
             </FormField>
         );
     };

@@ -53,6 +53,7 @@ class SettingsUpdateRequest extends FormRequest
             'general.datetime_format' => ['required', Rule::in(self::DATETIME_FORMATS)],
             // Finance
             'finance.year_start' => ['required', 'date'],
+            'finance.default_margin_percent' => ['nullable', 'numeric', 'min:0', 'max:9999.99'],
         ];
     }
 

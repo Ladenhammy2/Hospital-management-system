@@ -435,4 +435,29 @@ class InvoicesTest extends TestCase
             'reason' => 'x',
         ])->assertForbidden();
     }
+
+    /** The claims register takes an optional from/to window on entry
+     *  date — unset stays latest-first. */
+    public function test_claims_register_honours_a_date_range(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B9.1' => ['view'], 'B9.4' => ['view'], 'B9.5' => ['view', 'edit']]);
+        $patient = $this->patient($user);
+        $invoice = $this->openInvoice($user, 200, $patient);
+        $link = $this->sponsorLink($user, $patient);
+        $this->svc->assignPayer($invoice, 'sponsor', $link, $user);
+        $claim = $this->svc->prepareClaim($invoice->fresh(), 'old claim', $user);
+        $claim->created_at = now()->subDays(6);
+        $claim->save();
+
+        $from = now()->subDays(7)->toDateString();
+        $to = now()->subDays(5)->toDateString();
+
+        $this->actingAs($user)->get('/billing/claims')
+            ->assertInertia(fn ($p) => $p->has('rows', 1));
+        $this->actingAs($user)->get('/billing/claims?from='.now()->toDateString())
+            ->assertInertia(fn ($p) => $p->has('rows', 0));
+        $this->actingAs($user)->get("/billing/claims?from={$from}&to={$to}")
+            ->assertInertia(fn ($p) => $p->has('rows', 1)->where('filters.from', $from));
+    }
 }

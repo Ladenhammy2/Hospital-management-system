@@ -174,6 +174,28 @@ class SettingsPageTest extends TestCase
         $this->assertSame(10, Setting::get('security.password_min_length', 8, 1));
     }
 
+    public function test_default_margin_percent_saves_and_clears(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, 'A1.6', ['view', 'edit']);
+
+        $this->actingAs($user)
+            ->put('/settings', $this->payload([
+                'finance' => ['default_margin_percent' => 22.5],
+            ]))->assertSessionHasNoErrors();
+
+        $this->assertSame(22.5, Setting::get('finance.default_margin_percent'));
+
+        // Blank clears the company fallback — stored as '', not 0%.
+        $this->actingAs($user)
+            ->put('/settings', $this->payload([
+                'finance' => ['default_margin_percent' => ''],
+            ]))->assertSessionHasNoErrors();
+
+        $raw = Setting::query()->where('key', 'finance.default_margin_percent')->value('value');
+        $this->assertSame('', $raw);
+    }
+
     public function test_extra_undeclared_fields_are_dropped(): void
     {
         $user = $this->makeUser();

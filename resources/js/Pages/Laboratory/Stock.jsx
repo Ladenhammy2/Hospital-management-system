@@ -19,8 +19,9 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
+import { DateRangePicker } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
-import { formatNumber } from '@/src/lib/formatters';
+import { formatDate, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
@@ -33,7 +34,7 @@ const EMPTY_MOVE = { lab_reagent_id: '', type: 'receipt', direction: 'in', quant
  *  (I-1): receipts add stock (batch+expiry, I-2), usage draws FEFO
  *  and can never oversell (I-3), adjustments carry a mandatory reason
  *  (I-5). Low rows flag against reorder_level. */
-export default function Stock({ reagents, movements, unitOptions, stats }) {
+export default function Stock({ reagents, movements, unitOptions, stats, filters }) {
         const { can } = usePermissions();
 
 
@@ -42,6 +43,18 @@ export default function Stock({ reagents, movements, unitOptions, stats }) {
     const [reagentForm, setReagentForm] = useState(EMPTY_REAGENT);
     const [moveOpen, setMoveOpen] = useState(false);
     const [moveForm, setMoveForm] = useState(EMPTY_MOVE);
+
+    // The range scopes the movement ledger only — the reagent list is
+    // current state, not a dated list.
+    const apply = (over = {}) => router.get(url('laboratory/stock'), {
+        from: 'from' in over ? (over.from || undefined) : (filters?.from || undefined),
+        to: 'to' in over ? (over.to || undefined) : (filters?.to || undefined),
+    }, { preserveState: true, preserveScroll: true });
+
+    const ranged = Boolean(filters?.from || filters?.to);
+    const rangeLabel = filters?.from === filters?.to
+        ? formatDate(filters?.from)
+        : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const openReagent = (row) => {
         setReagentForm(row ? {
@@ -247,9 +260,16 @@ export default function Stock({ reagents, movements, unitOptions, stats }) {
                 )}
             </Section>
 
-            <Section title={`Movement ledger (${movements.length})`} className="mt-6">
+            <Section title={`Movement ledger${ranged ? ` — ${rangeLabel}` : ''} (${movements.length})`} className="mt-6"
+                actions={(
+                    <DateRangePicker className="w-72"
+                        value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
+                        onChange={(r) => apply({ from: r.from, to: r.to })} />
+                )}>
                 {movements.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No movements yet.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {ranged ? 'No movements in this window.' : 'No movements yet.'}
+                    </p>
                 ) : (
                     <DataTable columns={movementColumns} data={movements} pageSize={15}
                         searchPlaceholder="Search reagent, batch or reason…" />

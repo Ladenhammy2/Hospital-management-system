@@ -21,6 +21,8 @@ use Illuminate\Validation\ValidationException;
  *  ordering clinician is stamped for C-9. */
 class LabOrderService
 {
+    public function __construct(protected ChargeService $charges) {}
+
     /** Atomic: one requisition + its test lines. Duplicate tests on the
      *  same requisition are blocked at validation and by the table's
      *  unique key — belt and braces. */
@@ -91,6 +93,11 @@ class LabOrderService
                 module: 'consultations', pageKey: $pageKey,
                 reason: "Lab order #{$order->id}: ".implode(', ', $names));
 
+            // B5.7↔B9 — the lab bill posts inside the same transaction
+            // (I-4): the patient settles it at Payments, and the
+            // collect gate holds every draw until it clears.
+            $this->charges->billLabOrder($order->fresh(), $actor);
+
             return $order;
         });
     }
@@ -122,6 +129,21 @@ class LabOrderService
                 reason: RestrictedLab::auditName($item->test)." removed from lab order #{$item->lab_order_id}");
 
             $item->order?->syncFromItems($actor, $pageKey);
+
+            // F-3 — reverse this line's charge on the order's bill.
+            // The whole order dying here cancels an untouched bill
+            // outright; a paid/claimed bill keeps the credit as
+            // refundable balance for B9.7.
+            $order = $item->order;
+            $bill = $order ? $this->charges->labBill($order) : null;
+            if ($bill && $bill->status !== 'cancelled') {
+                if ($order->status === 'cancelled'
+                    && (float) $bill->paid_total <= 0 && ! $bill->claim()->exists()) {
+                    $this->charges->cancelInvoice($bill, "Lab order #{$order->id} cancelled", $actor);
+                } else {
+                    $this->charges->creditLabItem($bill, $item, $actor);
+                }
+            }
 
             return $item;
         });
@@ -167,6 +189,14 @@ class LabOrderService
                 new: ['status' => 'cancelled', 'reason' => $order->cancelled_reason],
                 module: 'consultations', pageKey: $pageKey,
                 reason: "Lab order #{$order->id} cancelled");
+
+            // An untouched lab bill dies with the order; a paid or
+            // claimed bill stays — the money path (B9.7 refund /
+            // B9.4 claim) owns it, same as a cancelled signed Rx.
+            $bill = $this->charges->labBill($order);
+            if ($bill && (float) $bill->paid_total <= 0 && ! $bill->claim()->exists()) {
+                $this->charges->cancelInvoice($bill, "Lab order #{$order->id} cancelled", $actor);
+            }
 
             return $order;
         });

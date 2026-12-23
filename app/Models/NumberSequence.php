@@ -36,6 +36,8 @@ class NumberSequence extends Model
         'STK' => ['prefix' => 'STK-', 'pad_length' => 6],
         'CLM' => ['prefix' => 'CLM-', 'pad_length' => 6],
         'DEP' => ['prefix' => 'DEP-', 'pad_length' => 6],
+        'PAU' => ['prefix' => 'PAU-', 'pad_length' => 6],
+        'RMT' => ['prefix' => 'RMT-', 'pad_length' => 6],
     ];
 
     /**

@@ -448,4 +448,33 @@ class DepartmentIndentTest extends TestCase
         $this->assertSame('issued', $ind->fresh()->status);
         $this->assertSame(4.0, $this->stock->balanceFor($store, $drug));
     }
+
+    /** The register takes an optional from/to window on entry date. */
+    public function test_index_honours_a_date_range(): void
+    {
+        $nurse = $this->makeUser();
+        $this->grant($nurse, ['B10.8' => ['view', 'create']]);
+        $dept = $this->dept($nurse);
+        $store = $this->store($nurse);
+        $drug = $this->drug($nurse);
+        TenantContext::set($nurse->company_id, $nurse->branch_id);
+
+        $this->actingAs($nurse)->post('/indents', [
+            'department_id' => $dept->id, 'store_id' => $store->id,
+            'items' => [['drug_id' => $drug->id, 'quantity' => 3]],
+        ])->assertRedirect();
+        $ind = DepartmentIndent::sole();
+        $ind->created_at = now()->subDays(6);
+        $ind->save();
+
+        $from = now()->subDays(7)->toDateString();
+        $to = now()->subDays(5)->toDateString();
+
+        $this->actingAs($nurse)->get('/indents')
+            ->assertInertia(fn ($p) => $p->has('indents', 1));
+        $this->actingAs($nurse)->get('/indents?from='.now()->toDateString())
+            ->assertInertia(fn ($p) => $p->has('indents', 0));
+        $this->actingAs($nurse)->get("/indents?from={$from}&to={$to}")
+            ->assertInertia(fn ($p) => $p->has('indents', 1)->where('filters.from', $from));
+    }
 }
