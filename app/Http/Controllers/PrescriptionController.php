@@ -41,6 +41,7 @@ class PrescriptionController extends Controller
 
         $rows = Drug::query()
             ->where('active', true)
+            ->where('is_consumable', false)   // B4.10 — consumables aren't prescribable
             ->forBranch($request->user()->branch_id)
             ->where(fn ($s) => $s->where('name', 'like', "%{$q}%")
                 ->orWhere('code', 'like', "%{$q}%")

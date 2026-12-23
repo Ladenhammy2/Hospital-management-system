@@ -27,7 +27,7 @@ class ProcedureOrderService
 
     /** Atomic: one requisition + its procedure lines. The same
      *  procedure at the same site can't repeat on one requisition. */
-    public function create(Encounter $encounter, User $actor, array $data, string $pageKey = 'B5.9'): ProcedureOrder
+    public function create(Encounter $encounter, User $actor, array $data, string $pageKey = 'B5.9', string $module = 'consultations'): ProcedureOrder
     {
         if (! $encounter->isOpen()) {
             throw ValidationException::withMessages([
@@ -55,7 +55,7 @@ class ProcedureOrderService
             }
         }
 
-        return DB::transaction(function () use ($encounter, $actor, $data, $lines, $pageKey) {
+        return DB::transaction(function () use ($encounter, $actor, $data, $lines, $pageKey, $module) {
             $order = ProcedureOrder::create([
                 'encounter_id' => $encounter->id,
                 'ordered_by' => $actor->id,
@@ -63,6 +63,14 @@ class ProcedureOrderService
                 'priority' => $data['priority'],
                 'requested_for' => $data['requested_for'] ?? null,
                 'clinical_note' => isset($data['clinical_note']) ? (trim($data['clinical_note']) ?: null) : null,
+                // B4.7 — an anonymous walk-in's captured buyer (a
+                // registered patient stays null — the file carries it).
+                'buyer_first_name' => isset($data['buyer_first_name']) ? (trim($data['buyer_first_name']) ?: null) : null,
+                'buyer_middle_name' => isset($data['buyer_middle_name']) ? (trim($data['buyer_middle_name']) ?: null) : null,
+                'buyer_last_name' => isset($data['buyer_last_name']) ? (trim($data['buyer_last_name']) ?: null) : null,
+                'buyer_age' => $data['buyer_age'] ?? null,
+                'buyer_gender_id' => $data['buyer_gender_id'] ?? null,
+                'buyer_name' => $data['buyer_name'] ?? null,
             ]);
 
             $names = [];
@@ -84,7 +92,7 @@ class ProcedureOrderService
                     'procedures' => $names,
                     'clinical_note' => $order->clinical_note,
                 ],
-                module: 'consultations', pageKey: $pageKey,
+                module: $module, pageKey: $pageKey,
                 reason: "Procedure order #{$order->id}: ".implode(', ', $names));
 
             // B5.9↔B9 — the procedure bill posts inside the same
@@ -142,8 +150,10 @@ class ProcedureOrderService
     }
 
     /** Withdraw the whole requisition — refused the moment any line is
-     *  past `ordered` (a slot means the room owns it now). */
-    public function cancelOrder(ProcedureOrder $order, User $actor, ?string $reason, string $pageKey = 'B5.9'): ProcedureOrder
+     *  past `ordered` (a slot means the room owns it now). A walk-in
+     *  desk cancel passes `requireOpenEncounter: false` — the shell's
+     *  closed encounter is consult-side finality, not the desk's. */
+    public function cancelOrder(ProcedureOrder $order, User $actor, ?string $reason, string $pageKey = 'B5.9', string $module = 'consultations', bool $requireOpenEncounter = true): ProcedureOrder
     {
         if (! $order->isOrdered()) {
             throw ValidationException::withMessages([
@@ -155,11 +165,11 @@ class ProcedureOrderService
                 'order' => 'The procedure room has started on this order — call them to stop it.',
             ]);
         }
-        if (! $order->encounter?->isOpen()) {
+        if ($requireOpenEncounter && ! $order->encounter?->isOpen()) {
             throw ValidationException::withMessages(['order' => 'The encounter is closed.']);
         }
 
-        return DB::transaction(function () use ($order, $actor, $reason, $pageKey) {
+        return DB::transaction(function () use ($order, $actor, $reason, $pageKey, $module) {
             foreach ($order->items()->where('status', 'ordered')->get() as $item) {
                 $item->update([
                     'status' => 'cancelled',
@@ -179,7 +189,7 @@ class ProcedureOrderService
             AuditLogger::record('update', $order,
                 old: ['status' => 'ordered'],
                 new: ['status' => 'cancelled', 'reason' => $order->cancelled_reason],
-                module: 'consultations', pageKey: $pageKey,
+                module: $module, pageKey: $pageKey,
                 reason: "Procedure order #{$order->id} cancelled");
 
             // An untouched procedure bill dies with the order; a paid

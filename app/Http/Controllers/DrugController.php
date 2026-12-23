@@ -44,7 +44,7 @@ class DrugController extends MasterController
 
     protected function extraKeys(): array
     {
-        return ['dosage_form_id', 'strength', 'controlled', 'pregnancy_caution'];
+        return ['dosage_form_id', 'strength', 'controlled', 'pregnancy_caution', 'is_consumable'];
     }
 
     protected function exceptKeys(): array
@@ -60,6 +60,7 @@ class DrugController extends MasterController
             'strength' => ['nullable', 'string', 'max:60'],
             'controlled' => ['boolean'],
             'pregnancy_caution' => ['boolean'],
+            'is_consumable' => ['boolean'],
             'allergen_ids' => ['array'],
             'allergen_ids.*' => ['integer',
                 Rule::exists('allergens', 'id')->where('company_id', $companyId)],
@@ -342,6 +343,7 @@ class DrugController extends MasterController
                 ['key' => 'strength', 'header' => 'Strength'],
                 ['key' => 'dosage_form', 'header' => 'Form'],
                 ['key' => 'controlled', 'header' => 'Controlled', 'type' => 'boolean'],
+                ['key' => 'is_consumable', 'header' => 'Consumable', 'type' => 'boolean'],
                 ['key' => 'allergens', 'header' => 'Triggers allergy'],
                 ['key' => 'stock', 'header' => 'Stock (my store)'],
                 ...($canSeeCost ? [['key' => 'cost_price', 'header' => 'Cost', 'type' => 'money'],
@@ -358,6 +360,9 @@ class DrugController extends MasterController
                     'hint' => 'Register entry + second signature at dispensing'],
                 ['name' => 'pregnancy_caution', 'label' => 'Caution in pregnancy', 'type' => 'checkbox',
                     'span' => 'inline'],
+                ['name' => 'is_consumable', 'label' => 'Consumable / clinical supply', 'type' => 'checkbox',
+                    'span' => 'inline',
+                    'hint' => 'Gauze, sutures, drapes — procedure rooms deduct it as material usage (B4.10). Never prescribable.'],
                 ...($canSeeCost ? [[
                     'name' => 'cost_price', 'label' => 'Cost price', 'type' => 'number', 'step' => 'any', 'span' => 'half',
                     'hint' => 'Reference purchase cost — pre-fills order lines and auto-refreshes to the last received cost (I-8).',
@@ -395,7 +400,7 @@ class DrugController extends MasterController
                 ['label' => 'Stock movements', 'icon' => 'history',
                     'href' => route('masters.drugs.movements', '__ID__')],
             ],
-            'importColumns' => 'code, name, description, display_order, active, strength, controlled, pregnancy_caution, facilities',
+            'importColumns' => 'code, name, description, display_order, active, strength, controlled, pregnancy_caution, is_consumable, facilities',
         ];
     }
 }

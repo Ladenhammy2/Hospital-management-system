@@ -121,6 +121,7 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                             {sponsorBilled
                                 ? <Badge variant="info">sponsor — {invoice.coverage?.sponsor}</Badge>
                                 : <Badge variant="outline">patient pays</Badge>}
+                            {invoice.collect_at_till && <Badge variant="warning">released to till</Badge>}
                             <Badge variant={statusVariant[invoice.status] ?? 'outline'}>{invoice.status.replace('_', ' ')}</Badge>
                         </div>
                     </div>
@@ -310,10 +311,18 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                                     </Button>
                                 </div>
                             ) : coverages.length > 0 ? (
-                                <Button size="sm" variant="outline" className="w-full"
-                                    onClick={() => { setPayerPick(String(coverages[0].id)); setPayerOpen(true); }}>
-                                    <ShieldCheck className="h-4 w-4" /> Bill sponsor
-                                </Button>
+                                <div className="space-y-2">
+                                    <Button size="sm" variant="outline" className="w-full"
+                                        onClick={() => { setPayerPick(String(coverages[0].id)); setPayerOpen(true); }}>
+                                        <ShieldCheck className="h-4 w-4" /> Bill sponsor
+                                    </Button>
+                                    {/* B9.12 — a covered patient's bill is hidden from the till by
+                                        default; this is the deliberate release that lets it collect. */}
+                                    <Button size="sm" variant="ghost" className="w-full"
+                                        onClick={() => { setPayerPick('patient'); setPayerOpen(true); }}>
+                                        Release to till — patient pays
+                                    </Button>
+                                </div>
                             ) : (
                                 <p className="text-xs text-muted-foreground">No in-force sponsor coverage on this patient.</p>
                             )}
@@ -524,7 +533,7 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                         <DialogTitle>{payerPick === 'patient' ? 'Return bill to patient' : 'Bill a sponsor'}</DialogTitle>
                         <DialogDescription>
                             {payerPick === 'patient'
-                                ? 'The sponsor is released — the patient owes the balance at the till.'
+                                ? 'The patient owes the balance at the till — the bill is released for cashier collection.'
                                 : 'Credit billing: the till refuses payments and the invoice claims through B9.4. Locked once money moves.'}
                         </DialogDescription>
                     </DialogHeader>

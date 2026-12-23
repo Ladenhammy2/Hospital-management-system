@@ -2268,13 +2268,18 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             <div className="flex flex-wrap items-center gap-1.5">
                                                                 <span className={cn('font-medium', i.status === 'cancelled' && 'line-through')}>{i.procedure}</span>
                                                                 <span className="font-mono text-[10px] text-muted-foreground">{i.code}</span>
-                                                                <Badge variant={i.status === 'ordered' ? 'warning' : i.status === 'cancelled' ? 'destructive' : 'success'}
+                                                                <Badge variant={{ ordered: 'warning', scheduled: 'warning', in_progress: 'info', done: 'success', cancelled: 'destructive' }[i.status] ?? 'outline'}
                                                                     className="text-[10px]">{i.status}</Badge>
                                                                 {i.price != null && (
                                                                     <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(i.price)}</Badge>
                                                                 )}
-                                                                {i.consent && (
+                                                                {i.consent && !i.consent_obtained && (
                                                                     <Badge variant="destructive" className="text-[10px]">consent required</Badge>
+                                                                )}
+                                                                {i.consent && i.consent_obtained && (
+                                                                    <Badge variant="success" className="text-[10px]">
+                                                                        consent ✓{i.consent_docs > 0 ? ` (+${i.consent_docs}📎)` : ''}
+                                                                    </Badge>
                                                                 )}
                                                                 {i.theatre && (
                                                                     <Badge variant="outline" className="text-[10px]">theatre</Badge>
@@ -2290,6 +2295,51 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             {i.cancelled_reason && (
                                                                 <div className="text-[10px] text-red-700">withdrawn: {i.cancelled_reason}</div>
                                                             )}
+                                                            {(i.scheduled_for || i.started_at || i.performed_at) && (
+                                                                <div className="text-[10px] text-muted-foreground">
+                                                                    {[
+                                                                        i.scheduled_for && `booked ${i.scheduled_for}${i.room ? ` · ${i.room}` : ''}`,
+                                                                        i.started_at && `in room ${i.started_at}${i.started_by ? ` · ${i.started_by}` : ''}`,
+                                                                        i.performed_at && `done ${i.performed_at}${i.performed_by ? ` · ${i.performed_by}` : ''}`,
+                                                                    ].filter(Boolean).join(' · ')}
+                                                                </div>
+                                                            )}
+                                                            {i.perform_note && ['done', 'documented', 'approved'].includes(i.status) && (
+                                                                <div className="text-[10px] italic text-muted-foreground">“{i.perform_note}”</div>
+                                                            )}
+                                                            {/* B4.8↔chart — the approved operative documents
+                                                                (op note + anaesthesia chart) read back like the
+                                                                imaging report; pipeline position rides the badge. */}
+                                                            {(i.records ?? []).map((r) => (
+                                                                <div key={r.id} className="mt-1.5 space-y-1 rounded border border-teal-100 bg-teal-50/50 p-2">
+                                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+                                                                        <span className="font-medium text-teal-800">
+                                                                            {r.doc_type === 'anaesthesia' ? 'Anaesthesia record' : 'Operative note'} — v{r.version}
+                                                                        </span>
+                                                                        <span>by {r.reported_by}</span>
+                                                                        <span>approved {r.approved_at} by {r.approved_by}</span>
+                                                                        {can('B4.9.view') && (
+                                                                            <Button size="sm" variant="ghost" className="ml-auto h-6 px-2 text-[10px]" asChild>
+                                                                                <a href={url(`procedure-room/records/${r.id}/print`)} target="_blank" rel="noreferrer">
+                                                                                    <Printer className="h-3 w-3" /> Print
+                                                                                </a>
+                                                                            </Button>
+                                                                        )}
+                                                                    </div>
+                                                                    {r.technique && (
+                                                                        <p className="text-[11px]"><span className="font-medium text-muted-foreground">Technique:</span> {r.technique}</p>
+                                                                    )}
+                                                                    {r.findings && (
+                                                                        <p className="whitespace-pre-wrap text-[11px]"><span className="font-medium text-muted-foreground">Findings:</span> {r.findings}</p>
+                                                                    )}
+                                                                    {r.outcome && (
+                                                                        <p className="whitespace-pre-wrap text-[11px] font-medium"><span className="text-muted-foreground">Outcome:</span> {r.outcome}</p>
+                                                                    )}
+                                                                    {r.complications && (
+                                                                        <p className="text-[11px]"><span className="font-medium text-muted-foreground">Complications:</span> {r.complications}</p>
+                                                                    )}
+                                                                </div>
+                                                            ))}
                                                         </div>
                                                         {o.status === 'ordered' && i.status === 'ordered' && encounterOpen && can('B5.9.edit') && (
                                                             <button type="button" onClick={() => setCancelFor(`procitem-${i.id}`)}

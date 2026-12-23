@@ -38,8 +38,11 @@ class CashierController extends Controller
 
         $query = Invoice::with(['patient:id,mrn,first_name,middle_name,last_name,dob,gender_id', 'patient.gender:id,name'])
             // B9.12 — sponsor-papered bills settle through claims on the
-            // Later Billing desk, never at the till (ChargeService).
-            ->where('payer', 'patient')
+            // Later Billing desk, never at the till (ChargeService);
+            // a patient still holding CURRENT coverage is hidden even
+            // before papering, until billing releases the bill to the
+            // till (collect_at_till).
+            ->tillVisible()
             ->when($status === 'open', fn ($s) => $s->whereIn('status', ['unpaid', 'part_paid']))
             ->when(in_array($status, Invoice::STATUSES, true), fn ($s) => $s->where('status', $status))
             ->when($q !== '', fn ($s) => $s->where(fn ($w) => $w
@@ -75,9 +78,9 @@ class CashierController extends Controller
             'rows' => $rows,
             'filters' => ['status' => $status, 'q' => $q, 'from' => $from, 'to' => $to],
             'stats' => [
-                'open' => Invoice::where('payer', 'patient')
+                'open' => Invoice::tillVisible()
                     ->whereIn('status', ['unpaid', 'part_paid'])->count(),
-                'outstanding' => (float) Invoice::where('payer', 'patient')
+                'outstanding' => (float) Invoice::tillVisible()
                     ->whereIn('status', ['unpaid', 'part_paid'])
                     ->selectRaw('COALESCE(SUM(total - paid_total),0) as due')->value('due'),
                 'today' => (float) Payment::where('status', 'posted')
@@ -337,13 +340,15 @@ class CashierController extends Controller
     }
 
     /** Anonymous-buyer invoices have no patient — the buyer name lives
-     *  on the source document (B8.3 dispensation, B7.6 imaging order).
+     *  on the source document (B8.3 dispensation, B7.6 imaging order,
+     *  B4.7 procedure order).
      *  Keyed `source_type:id` — ids collide across source tables. */
     protected function buyerNames(\Illuminate\Support\Collection $invoices): array
     {
         $anon = $invoices->whereNull('patient_id');
         $dispIds = $anon->where('source_type', 'dispensation')->pluck('source_id')->filter()->all();
         $imgIds = $anon->where('source_type', 'imaging_order')->pluck('source_id')->filter()->all();
+        $procIds = $anon->where('source_type', 'procedure_order')->pluck('source_id')->filter()->all();
 
         return array_merge(
             $dispIds
@@ -353,6 +358,10 @@ class CashierController extends Controller
             $imgIds
                 ? \App\Models\ImagingOrder::whereIn('id', $imgIds)->pluck('buyer_name', 'id')
                     ->mapWithKeys(fn ($n, $id) => ["imaging_order:{$id}" => $n])->all()
+                : [],
+            $procIds
+                ? \App\Models\ProcedureOrder::whereIn('id', $procIds)->pluck('buyer_name', 'id')
+                    ->mapWithKeys(fn ($n, $id) => ["procedure_order:{$id}" => $n])->all()
                 : [],
         );
     }

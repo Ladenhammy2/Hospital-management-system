@@ -15,17 +15,23 @@ use Illuminate\Support\Facades\Auth;
 /** A2.4 — Room / consultation room: bookable space under a clinic. */
 #[Fillable([
     'code', 'name', 'description', 'clinic_id', 'room_type',
-    'location', 'display_order', 'active',
+    'store_id', 'location', 'display_order', 'active',
 ])]
 class Room extends Model
 {
     use BelongsToCompany, HasFactory, SoftDeletes;
 
-    public const TYPES = ['consultation', 'examination', 'procedure', 'treatment'];
+    public const TYPES = ['consultation', 'examination', 'procedure', 'treatment', 'theatre'];
 
     public function clinic(): BelongsTo
     {
         return $this->belongsTo(Clinic::class);
+    }
+
+    /** B4.10 — the store this room draws consumables from. */
+    public function store(): BelongsTo
+    {
+        return $this->belongsTo(Store::class);
     }
 
     public function facilities(): BelongsToMany

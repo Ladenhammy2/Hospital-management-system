@@ -340,6 +340,7 @@ class BillingController extends Controller
                 'number' => $invoice->invoice_number,
                 'status' => $invoice->status,
                 'payer' => $invoice->payer,
+                'collect_at_till' => (bool) $invoice->collect_at_till,
                 'coverage' => $invoice->patientSponsor ? [
                     'id' => $invoice->patientSponsor->id,
                     'sponsor' => $invoice->patientSponsor->sponsor?->name,

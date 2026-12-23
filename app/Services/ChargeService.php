@@ -585,6 +585,35 @@ class ChargeService
                     'price_unresolved' => $price === null,
                 ]);
                 $invoice->increment('total', $lineTotal);
+
+                // B4.10↔B9 — the package: a procedure's billable kit
+                // consumables charge with it, at the drug's resolved
+                // price × kit default qty (patient-category scoped like
+                // the Rx bill). Unpriced posts at 0 flagged — ordering
+                // never blocks on missing pricing. Lines key to the
+                // order ITEM (not the kit line) so a withdrawn
+                // procedure credits its package too (F-3).
+                foreach ($item->procedure?->consumables()
+                        ->where('active', true)->where('billable', true)
+                        ->with('drug')->get() ?? [] as $kit) {
+                    $drug = $kit->drug;
+                    $kitPrice = $drug ? $this->priceFor($drug, $patient?->patient_category_id) : null;
+                    $kitQty = (float) $kit->default_qty;
+                    $kitTotal = $kitPrice !== null ? round($kitPrice * $kitQty, 2) : 0.0;
+                    InvoiceItem::create([
+                        'invoice_id' => $invoice->id,
+                        'description' => ($drug?->label() ?? 'Consumable')
+                            ." — consumable · {$description}",
+                        'quantity' => $kitQty,
+                        'unit_price' => $kitPrice ?? 0,
+                        'total' => $kitTotal,
+                        'source_type' => 'procedure_order_item_consumable',
+                        'source_id' => $item->id,
+                        'drug_id' => $drug?->id,
+                        'price_unresolved' => $kitPrice === null,
+                    ]);
+                    $invoice->increment('total', $kitTotal);
+                }
             }
 
             $invoice = $invoice->fresh();
@@ -633,14 +662,16 @@ class ChargeService
     }
 
     /** F-3 — a withdrawn procedure's charge reverses on the order's
-     *  bill: a negative line at the BILLED price (never re-resolved —
-     *  D-8). Same rule as the lab/imaging credits. */
+     *  bill: negative lines at the BILLED price (never re-resolved —
+     *  D-8), one credit per charge — the procedure line AND its
+     *  billable package consumables (B4.10). Same rule as the
+     *  lab/imaging credits. */
     public function creditProcedureItem(Invoice $invoice, ProcedureOrderItem $item, User $actor): ?InvoiceItem
     {
-        $charge = InvoiceItem::where('invoice_id', $invoice->id)
-            ->where('source_type', 'procedure_order_item')
-            ->where('source_id', $item->id)->orderBy('id')->first();
-        if (! $charge) {
+        $charges = InvoiceItem::where('invoice_id', $invoice->id)
+            ->whereIn('source_type', ['procedure_order_item', 'procedure_order_item_consumable'])
+            ->where('source_id', $item->id)->orderBy('id')->get();
+        if ($charges->isEmpty()) {
             return null;
         }
         // A retried cancel can't double-credit the same line.
@@ -650,17 +681,21 @@ class ChargeService
             return null;
         }
 
-        $credit = InvoiceItem::create([
-            'invoice_id' => $invoice->id,
-            'description' => "Withdrawn — {$charge->description}",
-            'quantity' => -(float) $charge->quantity,
-            'unit_price' => (float) $charge->unit_price,
-            'total' => -(float) $charge->total,
-            'source_type' => 'procedure_order_item_credit',
-            'source_id' => $item->id,
-            'price_unresolved' => false,
-        ]);
-        $invoice->increment('total', (float) $credit->total);
+        $first = null;
+        foreach ($charges as $charge) {
+            $credit = InvoiceItem::create([
+                'invoice_id' => $invoice->id,
+                'description' => "Withdrawn — {$charge->description}",
+                'quantity' => -(float) $charge->quantity,
+                'unit_price' => (float) $charge->unit_price,
+                'total' => -(float) $charge->total,
+                'source_type' => 'procedure_order_item_credit',
+                'source_id' => $item->id,
+                'price_unresolved' => false,
+            ]);
+            $invoice->increment('total', (float) $credit->total);
+            $first ??= $credit;
+        }
 
         $invoice = $invoice->fresh();
         $status = (float) $invoice->paid_total + 0.005 >= (float) $invoice->total
@@ -670,13 +705,118 @@ class ChargeService
             $invoice->forceFill(['status' => $status])->save();
         }
 
-        AuditLogger::record('create', $credit, new: [
-            'invoice' => $invoice->invoice_number, 'line' => $credit->description,
-            'total' => (float) $credit->total, 'status' => $invoice->status,
+        AuditLogger::record('create', $first, new: [
+            'invoice' => $invoice->invoice_number,
+            'lines' => $charges->count(),
+            'credited' => (float) $charges->sum('total'),
+            'status' => $invoice->status,
         ], module: 'billing', pageKey: 'B5.9',
             reason: 'Procedure charge reversed — procedure withdrawn', user: $actor);
 
-        return $credit;
+        return $first;
+    }
+
+    /** B4.10↔B9 — usage reconciliation: at `complete` (and on every
+     *  record-desk materials correction while the item is `done`) the
+     *  bill adjusts so net consumable charges equal what the room
+     *  actually used — the package posts at kit `default_qty` on
+     *  ordering, actuals come from `procedure_order_item_usages`.
+     *  Deltas post SIGNED lines on the same
+     *  `procedure_order_item_consumable` type (D-7: append, never
+     *  rewrite) keyed by `drug_id`: an increase debits at the line's
+     *  billed snapshot price (D-8) when one exists, else the drug's
+     *  resolved price (patient-category scoped, unpriced at 0 flagged);
+     *  a decrease credits at the billed price. A kit line flagged
+     *  `billable=false` is an absorbed supply — usage still deducts
+     *  stock, it just never invoices; an ad-hoc consumable (unmapped)
+     *  bills too — used is used. On a paid invoice a debit re-opens a
+     *  balance (part_paid); a credit leaves paid_total > total — the
+     *  refundable remainder B9.7 settles. Caller holds the tx. */
+    public function reconcileProcedureConsumables(ProcedureOrderItem $item, User $actor): void
+    {
+        $order = $item->order;
+        $invoice = $order ? $this->procedureBill($order) : null;
+        if (! $invoice || $invoice->status === 'cancelled') {
+            return;
+        }
+
+        // The usage receipt is the actuals source of truth.
+        $used = $item->usages()->get()
+            ->mapWithKeys(fn ($u) => [(int) $u->drug_id => (float) $u->qty_used])->all();
+
+        $absorbed = $item->procedure?->consumables()
+            ->where('active', true)->where('billable', false)
+            ->pluck('drug_id')->map(fn ($id) => (int) $id)->all() ?? [];
+
+        // Net billed per drug — the signed consumable lines.
+        $lines = InvoiceItem::where('invoice_id', $invoice->id)
+            ->where('source_type', 'procedure_order_item_consumable')
+            ->where('source_id', $item->id)->whereNotNull('drug_id')
+            ->orderBy('id')->get();
+        $billedQty = [];
+        $billedPrice = [];
+        foreach ($lines as $l) {
+            $d = (int) $l->drug_id;
+            $billedQty[$d] = round(($billedQty[$d] ?? 0) + (float) $l->quantity, 3);
+            if ((float) $l->quantity > 0) {
+                $billedPrice[$d] = (float) $l->unit_price;
+            }
+        }
+
+        $patient = $order->encounter?->visit?->patient;
+        $procLabel = ($item->procedure?->name ?? 'Procedure').($item->site ? " ({$item->site})" : '');
+
+        $adjustments = [];
+        foreach (array_unique(array_merge(array_keys($used), array_keys($billedQty))) as $drugId) {
+            $target = in_array($drugId, $absorbed, true) ? 0.0 : (float) ($used[$drugId] ?? 0);
+            $have = (float) ($billedQty[$drugId] ?? 0);
+            $delta = round($target - $have, 3);
+            if (abs($delta) < 0.0005) {
+                continue;
+            }
+
+            $drug = Drug::find($drugId);
+            // D-8 — a billed drug keeps its snapshot price; a newly
+            // billed one resolves now (unpriced posts at 0 flagged).
+            $unit = $have > 0
+                ? ($billedPrice[$drugId] ?? 0.0)
+                : $this->priceFor($drug, $patient?->patient_category_id);
+            $lineTotal = round(($unit ?? 0) * $delta, 2);
+            InvoiceItem::create([
+                'invoice_id' => $invoice->id,
+                'description' => ($drug?->label() ?? 'Consumable')
+                    ." — consumable · {$procLabel} (usage {$have} → {$target})",
+                'quantity' => $delta,
+                'unit_price' => $unit ?? 0,
+                'total' => $lineTotal,
+                'source_type' => 'procedure_order_item_consumable',
+                'source_id' => $item->id,
+                'drug_id' => $drugId,
+                'price_unresolved' => $unit === null,
+            ]);
+            $invoice->increment('total', $lineTotal);
+            $adjustments[] = ['drug' => $drug?->label(), 'billed' => $have,
+                'used' => $target, 'delta' => $delta, 'total' => $lineTotal];
+        }
+
+        if (empty($adjustments)) {
+            return;
+        }
+
+        $invoice = $invoice->fresh();
+        $status = (float) $invoice->paid_total + 0.005 >= (float) $invoice->total
+            ? 'paid'
+            : ((float) $invoice->paid_total > 0 ? 'part_paid' : 'unpaid');
+        if ($invoice->status !== $status) {
+            $invoice->forceFill(['status' => $status])->save();
+        }
+
+        AuditLogger::record('create', $invoice, new: [
+            'invoice' => $invoice->invoice_number, 'item' => $item->id,
+            'adjustments' => $adjustments, 'total' => (float) $invoice->total,
+            'status' => $invoice->status,
+        ], module: 'billing', pageKey: 'B5.9',
+            reason: "Consumable usage reconciled on {$procLabel}", user: $actor);
     }
 
     /** B8.4↔B9 — a substitution bills the delta on the Rx's invoice:
@@ -801,6 +941,16 @@ class ChargeService
             if ($invoice->isSponsorBilled()) {
                 throw ValidationException::withMessages([
                     'invoice' => 'This bill sits on the sponsor — collect via the claim, not the till (B9.5).',
+                ]);
+            }
+            // B9.12 — a covered patient's bill is the sponsor's paper:
+            // the till refuses it until billing releases it there
+            // (assignPayer→patient sets collect_at_till).
+            if (! $invoice->collect_at_till
+                && $invoice->patient?->sponsors()->current()->exists()) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'This patient has current sponsor coverage — '
+                        .'billing must release the bill to the till (B9.5) before it collects.',
                 ]);
             }
             $due = (float) $invoice->total - (float) $invoice->paid_total;
@@ -1334,6 +1484,10 @@ class ChargeService
             $invoice->forceFill([
                 'payer' => $payer,
                 'patient_sponsor_id' => $payer === 'sponsor' ? $link->id : null,
+                // B9.12 — "Return to patient" IS the release that lets a
+                // covered bill reach the till; sponsor-papering takes it
+                // back off the cashier's desk entirely.
+                'collect_at_till' => $payer === 'patient',
             ])->save();
 
             AuditLogger::record('update', $invoice, old: $old, new: [
@@ -1341,7 +1495,7 @@ class ChargeService
             ], module: 'billing', pageKey: 'B9.5',
                 reason: $payer === 'sponsor'
                     ? "Bill assigned to {$link->sponsor?->name} (credit)"
-                    : 'Bill returned to patient payer', user: $actor);
+                    : 'Bill released to the patient at the till', user: $actor);
 
             // A sponsor-papered consult bill isn't the patient's to
             // pay — release the triage gate if it was held.

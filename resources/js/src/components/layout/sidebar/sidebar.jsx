@@ -57,6 +57,7 @@ import {
     Monitor,
     Network,
     Package,
+    PackagePlus,
     PanelLeftClose,
     PanelLeftOpen,
     PersonStanding,
@@ -130,6 +131,11 @@ const MAIN_MENU = [
     { label: 'Radiology', href: 'radiology', icon: Radiation, children: [
         { label: 'Worklist', href: 'radiology', icon: ScanLine, permission: 'B7.1.view' },
         { label: 'Walk-in Request', href: 'radiology/walk-in', icon: UserPlus, permission: 'B7.6.view' },
+    ] },
+    { label: 'Procedures', href: 'procedure-room', icon: Scissors, children: [
+        { label: 'Room Worklist', href: 'procedure-room', icon: Scissors, permission: 'B4.6.view' },
+        { label: 'Walk-in Request', href: 'procedure-room/walk-in', icon: UserPlus, permission: 'B4.7.view' },
+        { label: 'Consumable Kits', href: 'procedure-room/kits', icon: PackagePlus, permission: 'B4.10.view' },
     ] },
     { label: 'Pharmacy', href: 'pharmacy', icon: Pill, children: [
         { label: 'Queue & Returns', href: 'pharmacy', icon: ListOrdered, permission: 'B8.1.view' },

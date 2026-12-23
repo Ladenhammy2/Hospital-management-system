@@ -34,7 +34,7 @@ class PharmacyStockService
 
     /** Types that draw stock down (checked against the I-3 guard);
      *  'adjustment' is handled separately via $data['direction']. */
-    protected const OUT_TYPES = ['issue', 'dispense', 'return_writeoff', 'transfer_out', 'expiry_writeoff'];
+    protected const OUT_TYPES = ['issue', 'dispense', 'usage', 'return_writeoff', 'transfer_out', 'expiry_writeoff'];
 
     /** Types that need an A8.22 adjustment reason. */
     protected const ADJUSTMENT_REASON_TYPES = ['adjustment', 'expiry_writeoff'];

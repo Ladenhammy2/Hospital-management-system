@@ -36,7 +36,8 @@ class RadiologyWalkInController extends Controller
         $orders = ImagingOrder::query()
             ->whereDate('ordered_at', now()->toDateString())
             ->whereHas('encounter', fn ($e) => $e->whereNull('doctor_profile_id')
-                ->whereHas('visit', fn ($v) => $v->where('visit_type', 'walk_in')))
+                ->whereHas('visit', fn ($v) => $v->where('visit_type', 'walk_in')
+                    ->where('status', 'completed'))) // shell visits close on creation — a live consult is never `completed`
             ->with([
                 'orderedBy:id,name',
                 'encounter.visit:id,visit_number,patient_id',

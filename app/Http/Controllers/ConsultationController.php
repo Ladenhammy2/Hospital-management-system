@@ -75,7 +75,12 @@ class ConsultationController extends Controller
                 ->with(['orderedBy:id,name', 'cancelledBy:id,name']),
             'encounters.procedureOrders.items' => fn ($q) => $q->orderBy('id')
                 ->with(['procedure:id,name,code,category,theatre_required,consent_required,duration_minutes,price',
-                    'diagnosis:id,diagnosis_code_id,other_diagnosis', 'diagnosis.code:id,code,name']),
+                    'diagnosis:id,diagnosis_code_id,other_diagnosis', 'diagnosis.code:id,code,name',
+                    'room:id,name', 'scheduledBy:id,name', 'startedBy:id,name',
+                    'performedBy:id,name',
+                    'records:id,procedure_order_item_id,doc_type,version,status,technique,findings,outcome,complications,reported_by,reported_at,approved_by,approved_at',
+                    'records.reportedBy:id,name', 'records.approvedBy:id,name',
+                    'consentDocuments:id,procedure_order_item_id']),
             'encounters.referralLetters' => fn ($q) => $q->orderByDesc('id')
                 ->with(['referrer:id,name,facility_level', 'specialty:id,name',
                     'referralReason:id,name', 'issuedBy:id,name', 'cancelledBy:id,name']),
@@ -453,6 +458,37 @@ class ConsultationController extends Controller
                         'status' => $i->status,
                         'indication' => $i->diagnosis?->label(),
                         'cancelled_reason' => $i->cancelled_reason,
+                        // B4.6↔chart — the room pipeline reads back on the
+                        // order line: slot/room, who started, who finished,
+                        // and the outcome note.
+                        'scheduled_for' => $i->scheduled_for?->format('d/m H:i'),
+                        'room' => $i->room?->name,
+                        'consent_obtained' => (bool) $i->consent_obtained,
+                        // B4.11 — count only on the chart (the scans
+                        // themselves open at the record desk).
+                        'consent_docs' => $i->consentDocuments->count(),
+                        'started_by' => $i->startedBy?->name,
+                        'started_at' => $i->started_at?->format('d/m H:i'),
+                        'performed_by' => $i->performedBy?->name,
+                        'performed_at' => $i->performed_at?->format('d/m H:i'),
+                        'perform_note' => $i->perform_note,
+                        // B4.8↔chart — C-6 analogue: only APPROVED record
+                        // versions are clinician-visible; `documented`
+                        // already shows the pipeline position, never the
+                        // record body.
+                        'records' => $i->records->filter(fn ($r) => $r->isApproved())
+                            ->sortBy('doc_type')->map(fn ($r) => [
+                                'id' => $r->id,
+                                'doc_type' => $r->doc_type,
+                                'version' => $r->version,
+                                'approved_at' => $r->approved_at?->format('d/m/Y H:i'),
+                                'approved_by' => $r->approvedBy?->name,
+                                'reported_by' => $r->reportedBy?->name,
+                                'technique' => $r->technique,
+                                'findings' => $r->findings,
+                                'outcome' => $r->outcome,
+                                'complications' => $r->complications,
+                            ])->values()->all(),
                     ])->all(),
                 ])->all(),
                 // B5.10 — referral letters issued from this encounter.

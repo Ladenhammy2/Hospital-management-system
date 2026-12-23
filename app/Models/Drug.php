@@ -28,6 +28,7 @@ class Drug extends Model
         'active' => 'boolean',
         'controlled' => 'boolean',
         'pregnancy_caution' => 'boolean',
+        'is_consumable' => 'boolean',
         'display_order' => 'integer',
         'cost_price' => 'decimal:2',
         'margin_percent' => 'decimal:2',

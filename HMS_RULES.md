@@ -262,6 +262,152 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > (paid/claimed ride to B9.7/B9.4); cancelling one procedure posts
 > a `procedure_order_item_credit` reversal at the billed price.
 >
+> **Procedure room worklist (B4.6).** The fulfilment desk at
+> `/procedure-room` drives `ordered → scheduled → in_progress →
+> done` on `procedure_order_items`: `schedule` books a slot
+> (optional procedure/treatment `room_id` — half-open
+> `[scheduled_for, +procedures.duration_minutes)` overlaps on the
+> same room refuse; rescheduling re-books), `unschedule` frees back
+> to `ordered` (the room never cancels — doctor-side cancel only
+> while all items are `ordered`), `start` moves a booked line in
+> or stamps an implicit slot for an unbooked one, `complete`
+> stamps `performed_by/at` + the outcome note the consult chart
+> reads back (C-9). The bill gate holds at BOTH schedule and
+> start; a `consent_required` line refuses `start` without
+> `consent_obtained` (recordable at schedule — carries forward —
+> or at start). Parent `procedure_orders` roll up via
+> `syncFromItems` (any started → `in_progress`; all live items
+> done → `completed`). Verbs run under `lockForUpdate` inside
+> transactions, audited old→new under module `procedures`
+> (V-9/I-4/U-1), bindings re-verified post-tenant-context (S-7).
+>
+> **Walk-in procedure request (B4.7).** `/procedure-room/walk-in`
+> books a procedure requisition for someone who came straight to the
+> desk — no appointment, no consult. One transaction spins a shell
+> `walk_in` visit (`in_consultation`, `open_key` held) + a doctor-less
+> `outpatient` encounter, posts the order via `ProcedureOrderService`
+> (the bill writes inside the same tx — the procedure bill IS the
+> walk-in's charge; no registration/consult lines), then transitions
+> the visit `completed` releasing `open_key`. Anonymous buyers are
+> allowed: `procedure_orders.buyer_*` carry the captured identity
+> (name/age/gender — no patients row fabricated), and the cashier
+> feed resolves the invoice's patient cell from `buyer_name`. Items
+> land in the B4.6 to-schedule lane under the identical pay-first
+> gate; the room verbs apply unchanged. `isDeskRequest` (doctor-less
+> encounter on a `walk_in` visit) is the cancel re-verify — the desk
+> void flips `requireOpenEncounter` off (a closed shell is consult-side
+> finality, not the desk's), voids the untouched bill (F-3), and
+> refuses consult-originated orders 404 (S-7).
+>
+> **Structured operative record (B4.8) + printing (B4.9).** A done
+> procedure line takes a versioned clinical document instead of the
+> single `perform_note` — the imaging-report pipeline ported to the
+> room: `procedure_records` (`procedure_order_item_id`, `doc_type`
+> `op_note`/`anaesthesia`, `version` + `amends_id` +
+> `amendment_reason`, `status` draft/final/amended, technique/
+> findings/outcome/complications/notes, `reported_by/at`,
+> `approved_by/at`, `rejected_reason`, soft deletes; unique
+> (item, doc_type, version)). `enter` creates the draft or lets the
+> author rewrite it; `finalize` (author only, `outcome` required)
+> flips draft → final and the item `done` → `documented`; `approve`
+> signs (Z-4 — never the dictator, unless the role holds `B4.8S`),
+> `reject` bounces a final version to draft with a mandatory reason
+> and the item back to `done`; `amend` preserves the approved version
+> as `amended` and opens a fresh draft v+1 (C-5). The item reaches
+> `approved` only when EVERY required document is approved — op note
+> always, plus the anaesthesia chart when `anesthesia` ∈ {regional,
+> sedation, general} (`requiredDocTypes`; the documents-complete
+> gate). Item statuses extend `done → documented → approved`;
+> `syncFromItems` rolls the parent `completed` on {done, documented,
+> approved}; the worklist gains the Awaiting sign-off lane (documented
+> lines → Review & sign) and done rows carry Write op note / Print.
+> The consult chart serializes `records` only when `isApproved()` —
+> `documented` shows pipeline position, never body (C-6 analogue).
+> Print is B4.9-gated, approved-only (else 404), carries the C-1
+> patient block (or walk-in buyer), consent line, full C-9 stamps and
+> C-5 amended/superseded banners. Lock order item → record inside
+> `DB::transaction`; audited old→new module `procedures` (V-9/U-1);
+> bindings re-verified post-tenant (S-7). The same key prints the
+> **procedure sheet** (`items/{item}/sheet`) — the performed line's
+> operational document (order + scheduling + performance + consent and
+> archived scans + materials used + the document pipeline's position —
+> state only, never record body) for every line in the done set,
+> including ones that never take a record; pre-done statuses 404.
+>
+> **Procedure consumables (B4.10).** Completing a procedure deducts
+> the materials it used from stock. Consumables are `drugs` rows
+> flagged `is_consumable` — batches, expiry, FEFO, reorder and indents
+> ride the existing pharmacy machinery (a separate catalogue was
+> rejected: it would duplicate the whole stock stack), and they're
+> excluded from the B5.6 prescription search (not prescribable) while
+> staying sellable at the counter and visible in B8.6. A per-procedure
+> kit map (`procedure_consumables` — drug, `default_qty`, `unit_label`,
+> `required`, soft deletes; edited under B4.10 on `/procedure-room/
+> kits`, one row per (procedure, drug)) prefills the complete dialog's
+> materials block; ad-hoc consumable lines can be added. `complete`
+> takes `materials[]` and posts the usage inside the same tx — the
+> item flips `done` only with its ledger legs (V-9); empty materials
+> means "no consumables used" and never blocks. Usage posts as
+> `usage` legs tagged `source_type = ProcedureOrderItem` (I-1) against
+> the room's attached store (`rooms.store_id`, company-scoped) else
+> the branch's `procedure`-type store (A2.8 gained the type option);
+> the poster must be a member of that store (I-9). FEFO draws first;
+> a manual `batch_id` override requires `pick_reason` (I-2, same
+> contract as the dispense desk; the batch feed endpoint re-verifies
+> item+drug tenant). Shortfall policy — care can't be un-done: on an
+> `allow_negative` store the uncovered remainder rides the newest
+> issuable batch (the negative balance IS the replenish signal, I-3);
+> otherwise what FEFO covered posts and the rest flags `stock_short`
+> on the `procedure_order_item_usages` row (no batches at all → short
+> row, no leg). Corrections post via `POST
+> /procedure-room/items/{item}/materials` while the item is `done` —
+> an increase draws another `usage` leg, a decrease posts `return_in`
+> back onto the last-used batch capped at the quantity actually
+> posted (a stock_short line can't return stock it never drew;
+> D-7: append, never edit); materials freeze once the item reaches
+> `documented` — the submitted record seals the list. The worklist row
+> reads back `used:` lines + a stock-short badge; the record desk
+> carries an editable Materials panel (read-only from `documented`).
+> Kit lines carry `billable` (default on): billable consumables
+> invoice with the procedure at order time — the package — at the
+> drug's resolved price × `default_qty` (patient-category scoped like
+> the meds bill, D-8 snapshot, unpriced at 0 flagged
+> `price_unresolved`); the lines key `procedure_order_item_consumable`
+> + the item id + `drug_id` so `creditProcedureItem` reverses the
+> whole package on withdraw (F-3). Non-billable lines are absorbed
+> supplies — stock still deducts at complete, they never invoice.
+> The bill then tracks actuals: at `complete` and on every
+> record-desk materials correction, `reconcileProcedureConsumables`
+> posts SIGNED consumable lines so net billed per drug equals
+> `qty_used` — the increase debits at the billed snapshot (D-8) or
+> the drug's resolved price for a newly-used line (ad-hoc usage
+> bills too — used is used), a decrease credits at billed price;
+> on a paid invoice a debit re-opens a balance (part_paid), a credit
+> leaves the refundable remainder B9.7 settles.
+> All verbs audited old→new under module `procedures`, pageKey B4.10
+> (U-1/U-2); denied caps audited; bindings re-verified post-tenant
+> (S-7).
+>
+> **Consent document attachment (B4.11).** Consent stays a clinical
+> attestation — flag + note (who/when, room-side C-11); the scanned
+> signed form is supporting evidence, attached as
+> `procedure_consent_documents` (item FK, `path`/`original_name`/
+> `mime`/`size_bytes`, `uploaded_by`, soft deletes — the binary stays
+> on the private disk as retained evidence, D-7). Uploads pass a
+> strict allow-list (jpg/jpeg/png/webp/pdf, ≤10 MB, ≤10/batch — a bad
+> file aborts the whole batch before anything writes) into
+> `consents/{item}/` on the local private disk; opens stream inline
+> through a routed, audited endpoint — never a public path. Verbs:
+> attach = B4.11.create, open = B4.11.view, detach = B4.11.edit (all
+> audited old→new, module `procedures`); every binding re-verified
+> post-tenant (S-7). Attachment points: the worklist's schedule/start
+> consent block (posts independently of the dialog submit — the flag
+> rides the verb) and the record desk's Consent documents section
+> (list + open + detach). Read-back: the consent badge carries a
+> +N📎 count on worklist rows and the consult chart; the printed
+> record notes "N scanned form(s) archived". Attachments never gate
+> the pipeline — the flag is what `start` checks.
+>
 > **Pharmacy module status (Dec 2026).** Full dispensing pipeline
 > live: B8.1 queue (branch-signed Rxs, allergy/pregnancy/controlled
 > flags) → B8.2 desk (per-line partial issue against remaining
@@ -622,7 +768,16 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > UNTOUCHED bill to the patient's in-force `patient_sponsors` coverage
 > (or back); locked once `paid_total > 0` or a claim exists. A
 > sponsor-billed invoice refuses `recordPayment` outright — the till
-> never takes its money; it claims instead.
+> never takes its money; it claims instead. Coverage hides the bill
+> even before papering (B9.12): the cashier worklist + stats filter
+> `tillVisible` — `payer='patient'` AND (no CURRENT `patient_sponsors`
+> link OR `collect_at_till`). A covered patient's bills never display
+> at the cashier; the only way in is billing releasing the bill —
+> `assignPayer→patient` sets `collect_at_till` (the invoice page's
+> "Release to till" button on covered bills; sponsor-papering clears
+> it) — and `recordPayment` refuses unreleased covered bills with the
+> same semantics as `isSponsorBilled`. Lapsed coverage lets the bill
+> back through — the scope checks coverage live, not a snapshot.
 >
 > **B9.6 — discount & waiver approval (F-4).** `invoice_discounts`
 > (kind discount|waiver × mode percent|amount, mandatory reason)

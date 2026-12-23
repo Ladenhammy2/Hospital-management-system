@@ -30,6 +30,7 @@ class Invoice extends Model
     protected $casts = [
         'total' => 'decimal:2',
         'paid_total' => 'decimal:2',
+        'collect_at_till' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -88,6 +89,20 @@ class Invoice extends Model
     public function isSponsorBilled(): bool
     {
         return $this->payer === 'sponsor';
+    }
+
+    /** B9.12 — the till's view: patient-papered bills, EXCEPT a patient
+     *  holding current sponsor coverage — their bills never reach the
+     *  cashier unless billing deliberately released them
+     *  (`collect_at_till`, set by assignPayer→patient). Patient-less
+     *  walk-in bills always pass (no coverage to check). */
+    public function scopeTillVisible(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where('payer', 'patient')
+            ->where(fn (\Illuminate\Database\Eloquent\Builder $w) => $w
+                ->where('collect_at_till', true)
+                ->orWhereDoesntHave('patient.sponsors',
+                    fn (\Illuminate\Database\Eloquent\Builder $s) => $s->current()));
     }
 
     public function balanceDue(): float

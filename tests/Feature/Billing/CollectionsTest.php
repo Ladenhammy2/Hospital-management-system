@@ -8,9 +8,11 @@ use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Patient;
+use App\Models\PatientSponsor;
 use App\Models\Payment;
 use App\Models\Role;
 use App\Models\RolePermission;
+use App\Models\Sponsor;
 use App\Models\User;
 use App\Services\ChargeService;
 use App\Support\TenantContext;
@@ -376,6 +378,107 @@ class CollectionsTest extends TestCase
                 ->where('stats.open', 1)
                 ->where('stats.outstanding', 200)
             );
+    }
+
+    /** A current PatientSponsor coverage link — in force right now. */
+    protected function cover(Invoice $invoice, array $over = []): PatientSponsor
+    {
+        TenantContext::set($invoice->company_id, $invoice->branch_id);
+        $sponsor = Sponsor::create([
+            'code' => 'SP'.fake()->unique()->numberBetween(100, 999),
+            'name' => 'Acme Corp', 'sponsor_type' => 'employer',
+            'active' => true, 'display_order' => 0,
+        ]);
+
+        return PatientSponsor::create(array_merge([
+            'patient_id' => $invoice->patient_id, 'sponsor_id' => $sponsor->id,
+            'member_no' => 'EMP-1', 'is_primary' => true,
+        ], $over));
+    }
+
+    /** B9.12 — a covered patient's patient-papered bill NEVER reaches
+     *  the till: not in the worklist, not in the stats, and the collect
+     *  verb itself refuses. The one way in is billing deliberately
+     *  releasing it — assignPayer→patient sets `collect_at_till`. */
+    public function test_covered_patients_bills_hide_until_billing_releases(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B9.3' => ['view', 'create'], 'B9.5' => ['edit']]);
+        $this->openShift($user);
+
+        $selfPay = $this->openInvoice($user, 200);
+        $covered = $this->openInvoice($user, 500);
+        $this->cover($covered);   // in-force coverage — payer still 'patient'
+
+        // Hidden from the worklist AND the stats while covered.
+        $this->actingAs($user)->get('/payments')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 1)
+                ->where('rows.0.id', $selfPay->id)
+                ->where('stats.open', 1)
+                ->where('stats.outstanding', 200)
+            );
+
+        // The till refuses collection outright — it's the sponsor's paper.
+        $this->actingAs($user)->post("/payments/invoices/{$covered->id}", [
+            'amount' => 500, 'method' => 'cash',
+        ])->assertSessionHasErrors('invoice');
+        $this->assertSame(0, Payment::count());
+
+        // Billing releases it — "Return to patient" = collect at till.
+        $this->actingAs($user)->post("/billing/invoices/{$covered->id}/payer", [
+            'payer' => 'patient',
+        ])->assertRedirect();
+        $this->assertTrue((bool) $covered->fresh()->collect_at_till);
+
+        // Now it sits on the desk and collects normally.
+        $this->actingAs($user)->get('/payments')
+            ->assertInertia(fn ($page) => $page->has('rows', 2)->where('stats.open', 2));
+        $this->actingAs($user)->post("/payments/invoices/{$covered->id}", [
+            'amount' => 500, 'method' => 'cash',
+        ])->assertRedirectContains('/receipt');
+        $this->assertSame('paid', $covered->fresh()->status);
+    }
+
+    /** Re-papering a released bill to a sponsor takes it back off the
+     *  till entirely — the flag clears with the assignment. */
+    public function test_sponsor_papering_clears_the_till_release(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B9.3' => ['view'], 'B9.5' => ['edit']]);
+        $invoice = $this->openInvoice($user, 500);
+        $link = $this->cover($invoice);
+
+        $this->actingAs($user)->post("/billing/invoices/{$invoice->id}/payer",
+            ['payer' => 'patient'])->assertRedirect();
+        $this->assertTrue((bool) $invoice->fresh()->collect_at_till);
+
+        $this->actingAs($user)->post("/billing/invoices/{$invoice->id}/payer", [
+            'payer' => 'sponsor', 'patient_sponsor_id' => $link->id,
+        ])->assertRedirect();
+
+        $invoice->refresh();
+        $this->assertSame('sponsor', $invoice->payer);
+        $this->assertFalse((bool) $invoice->collect_at_till);
+    }
+
+    /** Coverage only hides while in force — a lapsed link lets the
+     *  patient's open bills back onto the desk. */
+    public function test_lapsed_coverage_lets_the_bill_through(): void
+    {
+        $user = $this->makeUser();
+        $this->grant($user, ['B9.3' => ['view']]);
+        $covered = $this->openInvoice($user, 500);
+        $this->cover($covered, [
+            'valid_from' => now()->subYear()->toDateString(),
+            'valid_to' => now()->subDay()->toDateString(),   // lapsed
+        ]);
+
+        $this->actingAs($user)->get('/payments')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 1)->where('rows.0.id', $covered->id));
     }
 
     /** S-19 — a foreign-branch invoice 404s on every verb; no-cap users

@@ -24,7 +24,7 @@ class Store extends Model
 {
     use BelongsToCompany, HasFactory, SoftDeletes;
 
-    public const TYPES = ['main', 'sub', 'pharmacy', 'ward'];
+    public const TYPES = ['main', 'sub', 'pharmacy', 'ward', 'procedure'];
 
     public function parent(): BelongsTo
     {
@@ -74,6 +74,19 @@ class Store extends Model
     {
         return static::forBranch($branchId)
             ->where('store_type', 'pharmacy')
+            ->where('active', true)
+            ->orderBy('display_order')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /** B4.10 — the branch's consumables store rooms fall back to when
+     *  they carry no explicit `store_id` — first active procedure-type
+     *  store wins, same convention as the pharmacy store. */
+    public static function procedureForBranch(?int $branchId): ?self
+    {
+        return static::forBranch($branchId)
+            ->where('store_type', 'procedure')
             ->where('active', true)
             ->orderBy('display_order')
             ->orderBy('id')

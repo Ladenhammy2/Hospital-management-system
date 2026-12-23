@@ -25,12 +25,12 @@ class PharmacyStockMovement extends Model
     use BelongsToBranch, BelongsToCompany, HasFactory;
 
     public const TYPES = [
-        'receipt', 'issue', 'dispense',
+        'receipt', 'issue', 'dispense', 'usage',
         'return_in', 'return_writeoff',
         'adjustment', 'transfer_out', 'transfer_in', 'expiry_writeoff',
     ];
 
-    public const OUT_TYPES = ['issue', 'dispense', 'return_writeoff', 'adjustment', 'transfer_out', 'expiry_writeoff'];
+    public const OUT_TYPES = ['issue', 'dispense', 'usage', 'return_writeoff', 'adjustment', 'transfer_out', 'expiry_writeoff'];
 
     protected function casts(): array
     {

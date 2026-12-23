@@ -129,7 +129,13 @@ return [
         'B4' => ['label' => 'Triage / Nursing Station', 'pages' => [
             'B4.1' => 'Vitals Capture', 'B4.2' => 'Triage Priority Assessment',
             'B4.3' => 'Nursing Notes', 'B4.4' => 'Injection / Dressing / Procedure Room Records',
-            'B4.5' => 'Nursing Task List',
+            'B4.5' => 'Nursing Task List', 'B4.6' => 'Procedure Room Worklist',
+            'B4.7' => 'Walk-in Procedure Request',
+            'B4.8' => 'Operative Record Entry and Approval',
+            'B4.8S' => 'Operative Record Self-Approval (override SoD)',
+            'B4.9' => 'Operative Record and Sheet Printing',
+            'B4.10' => 'Procedure Consumables / Material Usage',
+            'B4.11' => 'Consent Document Attachment',
         ]],
         'B5' => ['label' => 'Doctor Consultation', 'pages' => [
             'B5.1' => 'Doctor Worklist', 'B5.2' => 'Consultation Page',

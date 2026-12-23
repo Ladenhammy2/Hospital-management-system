@@ -327,7 +327,10 @@ class InvoicesTest extends TestCase
         $link = $this->sponsorLink($user, $patient);
         $invoice = $this->openInvoice($user, 200, $patient);
         app(\App\Services\CashierShiftService::class)->openShift($user, 100);
-        $this->svc->recordPayment($invoice, 50, 'cash', $user);
+        // B9.12 — a covered patient's bill only collects once billing
+        // releases it to the till; then money moves and payer locks.
+        $this->svc->assignPayer($invoice, 'patient', null, $user);
+        $this->svc->recordPayment($invoice->fresh(), 50, 'cash', $user);
 
         try {
             $this->svc->assignPayer($invoice->fresh(), 'sponsor', $link, $user);

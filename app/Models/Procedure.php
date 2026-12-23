@@ -48,6 +48,12 @@ class Procedure extends Model
         return $this->belongsToMany(Branch::class, 'procedure_branch')->withTimestamps();
     }
 
+    /** B4.10 — the kit map: expected consumables per procedure. */
+    public function consumables(): HasMany
+    {
+        return $this->hasMany(ProcedureConsumable::class);
+    }
+
     public function scopeForBranch(Builder $query, ?int $branchId): Builder
     {
         return $query->where(fn (Builder $q) => $q

@@ -152,6 +152,7 @@ class StoreController extends MasterController
                         ['id' => 'sub', 'name' => 'Sub-store'],
                         ['id' => 'pharmacy', 'name' => 'Pharmacy'],
                         ['id' => 'ward', 'name' => 'Ward stock'],
+                        ['id' => 'procedure', 'name' => 'Procedure room'],
                     ],
                     'span' => 'half'],
                 ['name' => 'parent_id', 'label' => 'Parent store', 'type' => 'select',

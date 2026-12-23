@@ -33,7 +33,7 @@ class RoomController extends MasterController
 
     protected function extraKeys(): array
     {
-        return ['clinic_id', 'room_type', 'location'];
+        return ['clinic_id', 'room_type', 'store_id', 'location'];
     }
 
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
@@ -42,10 +42,17 @@ class RoomController extends MasterController
         if ($companyId) {
             $clinicExists->where('company_id', $companyId);
         }
+        $storeExists = Rule::exists('stores', 'id');
+        if ($companyId) {
+            $storeExists->where('company_id', $companyId);
+        }
 
         return [
             'clinic_id' => ['required', 'integer', $clinicExists],
             'room_type' => ['required', Rule::in(Room::TYPES)],
+            // B4.10 — the room's consumables store (optional; the
+            // branch procedure store is the fallback).
+            'store_id' => ['nullable', 'integer', $storeExists],
             'location' => ['nullable', 'string', 'max:255'],
         ];
     }
@@ -55,17 +62,20 @@ class RoomController extends MasterController
         return [
             'clinicOptions' => Clinic::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name']),
+            'storeOptions' => \App\Models\Store::query()->where('active', true)
+                ->orderBy('name')->get(['id', 'name', 'store_type'])
+                ->map(fn ($s) => ['id' => $s->id, 'name' => "{$s->name} ({$s->store_type})"]),
         ];
     }
 
     protected function indexRelations(): array
     {
-        return ['facilities:id,name', 'clinic:id,name'];
+        return ['facilities:id,name', 'clinic:id,name', 'store:id,name'];
     }
 
     protected function rowLabels(Model $model): array
     {
-        return ['clinic_name' => $model->clinic?->name];
+        return ['clinic_name' => $model->clinic?->name, 'store_name' => $model->store?->name];
     }
 
     protected function auditExtras(Model $model): array
@@ -115,6 +125,7 @@ class RoomController extends MasterController
             'columns' => [
                 ['key' => 'clinic_name', 'header' => 'Clinic'],
                 ['key' => 'room_type', 'header' => 'Type', 'type' => 'level'],
+                ['key' => 'store_name', 'header' => 'Consumables store'],
                 ['key' => 'location', 'header' => 'Location'],
             ],
             'fields' => [
@@ -127,8 +138,12 @@ class RoomController extends MasterController
                         ['id' => 'examination', 'name' => 'Examination'],
                         ['id' => 'procedure', 'name' => 'Procedure'],
                         ['id' => 'treatment', 'name' => 'Treatment'],
+                        ['id' => 'theatre', 'name' => 'Theatre'],
                     ],
                     'span' => 'half'],
+                ['name' => 'store_id', 'label' => 'Consumables store', 'type' => 'select',
+                    'optionsKey' => 'storeOptions', 'span' => 'half',
+                    'hint' => 'B4.10 — the store this room deducts materials from (blank = the branch procedure store)'],
                 ['name' => 'location', 'label' => 'Location', 'type' => 'text',
                     'placeholder' => 'e.g. Room 204, 2nd floor', 'span' => 'half'],
             ],

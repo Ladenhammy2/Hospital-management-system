@@ -122,7 +122,12 @@ class RadiologyWalkInService
      *  their doctor. */
     public function isDeskRequest(ImagingOrder $order): bool
     {
+        // The shell is unmistakable: doctor-less encounter on a
+        // walk-in visit that has ALREADY closed — a live consult on a
+        // walk-in visit can also be doctor-less, but it's never
+        // 'completed' while its orders are still the doctor's.
         return $order->encounter?->doctor_profile_id === null
-            && $order->encounter?->visit?->visit_type === 'walk_in';
+            && $order->encounter?->visit?->visit_type === 'walk_in'
+            && $order->encounter?->visit?->status === 'completed';
     }
 }

@@ -604,6 +604,86 @@ Route::middleware('auth')->group(function () {
     Route::post('/visits/{visit}/consult/procedure-orders/{order}/cancel', [\App\Http\Controllers\ProcedureOrderController::class, 'cancel'])
         ->middleware('permission:B5.9,edit')->name('visits.consult.procedure-orders.cancel');
 
+    // B4.6 — the procedure room's worklist + desk verbs: book/drop
+    // slots → start → complete (pay-before-room B5.9↔B9 inside).
+    Route::get('/procedure-room', [\App\Http\Controllers\ProcedureRoomController::class, 'index'])
+        ->middleware('permission:B4.6,view')->name('procedure-room.worklist');
+    Route::post('/procedure-room/items/{item}/schedule', [\App\Http\Controllers\ProcedureRoomController::class, 'schedule'])
+        ->middleware('permission:B4.6,edit')->name('procedure-room.items.schedule');
+    Route::post('/procedure-room/items/{item}/unschedule', [\App\Http\Controllers\ProcedureRoomController::class, 'unschedule'])
+        ->middleware('permission:B4.6,edit')->name('procedure-room.items.unschedule');
+    Route::post('/procedure-room/items/{item}/start', [\App\Http\Controllers\ProcedureRoomController::class, 'start'])
+        ->middleware('permission:B4.6,edit')->name('procedure-room.items.start');
+    Route::post('/procedure-room/items/{item}/complete', [\App\Http\Controllers\ProcedureRoomController::class, 'complete'])
+        ->middleware('permission:B4.6,edit')->name('procedure-room.items.complete');
+
+    // B4.7 — walk-in procedure requests: a straight-to-the-room
+    // requisition on a shell visit (registered patient or captured
+    // buyer); the bill posts inside and still gates the room.
+    Route::get('/procedure-room/walk-in', [\App\Http\Controllers\ProcedureWalkInController::class, 'index'])
+        ->middleware('permission:B4.7,view')->name('procedure-room.walk-in');
+    Route::get('/procedure-room/walk-in/patients', [\App\Http\Controllers\ProcedureWalkInController::class, 'searchPatients'])
+        ->middleware('permission:B4.7,view')->name('procedure-room.walk-in.patients');
+    Route::get('/procedure-room/walk-in/procedures', [\App\Http\Controllers\ProcedureWalkInController::class, 'searchProcedures'])
+        ->middleware('permission:B4.7,view')->name('procedure-room.walk-in.procedures');
+    Route::post('/procedure-room/walk-in', [\App\Http\Controllers\ProcedureWalkInController::class, 'store'])
+        ->middleware('permission:B4.7,create')->name('procedure-room.walk-in.store');
+    Route::post('/procedure-room/walk-in/{order}/cancel', [\App\Http\Controllers\ProcedureWalkInController::class, 'cancel'])
+        ->middleware('permission:B4.7,void')->name('procedure-room.walk-in.cancel');
+
+    // B4.8 — the operative record: dictate (op_note + anaesthesia
+    // chart on deep-anaesthesia lines) → submit → second signature
+    // (Z-4; B4.8S is the assignable self-approval override) → C-5
+    // amendments. Item closes `approved` only when every required
+    // document is signed. B4.9 prints approved versions only.
+    Route::get('/procedure-room/items/{item}/record', [\App\Http\Controllers\ProcedureRecordController::class, 'record'])
+        ->middleware('permission:B4.8,view')->name('procedure-room.items.record');
+    Route::post('/procedure-room/items/{item}/record', [\App\Http\Controllers\ProcedureRecordController::class, 'storeRecord'])
+        ->middleware('permission:B4.8,create')->name('procedure-room.items.record.store');
+    Route::post('/procedure-room/records/{record}/finalize', [\App\Http\Controllers\ProcedureRecordController::class, 'finalize'])
+        ->middleware('permission:B4.8,edit')->name('procedure-room.records.finalize');
+    Route::post('/procedure-room/records/{record}/approve', [\App\Http\Controllers\ProcedureRecordController::class, 'approve'])
+        ->middleware('permission:B4.8,approve')->name('procedure-room.records.approve');
+    Route::post('/procedure-room/records/{record}/reject', [\App\Http\Controllers\ProcedureRecordController::class, 'reject'])
+        ->middleware('permission:B4.8,approve')->name('procedure-room.records.reject');
+    Route::post('/procedure-room/records/{record}/amend', [\App\Http\Controllers\ProcedureRecordController::class, 'amend'])
+        ->middleware('permission:B4.8,edit')->name('procedure-room.records.amend');
+    // B4.9 — the procedure sheet prints any performed line (the record
+    // print below additionally requires a signed version).
+    Route::get('/procedure-room/items/{item}/sheet', [\App\Http\Controllers\ProcedurePrintController::class, 'sheet'])
+        ->middleware('permission:B4.9,view')->name('procedure-room.items.sheet');
+    Route::get('/procedure-room/records/{record}/print', [\App\Http\Controllers\ProcedurePrintController::class, 'show'])
+        ->middleware('permission:B4.9,view')->name('procedure-room.records.print');
+
+    // B4.10 — consumable kits (the per-procedure materials map) and
+    // the usage capture: `complete` deducts materials in its tx; this
+    // endpoint records/corrects usage while the item stays `done`.
+    Route::get('/procedure-room/kits', [\App\Http\Controllers\ProcedureConsumableController::class, 'index'])
+        ->middleware('permission:B4.10,view')->name('procedure-room.kits');
+    Route::get('/procedure-room/kits/{procedure}', [\App\Http\Controllers\ProcedureConsumableController::class, 'show'])
+        ->middleware('permission:B4.10,view')->name('procedure-room.kits.show');
+    Route::post('/procedure-room/kits/{procedure}/items', [\App\Http\Controllers\ProcedureConsumableController::class, 'storeItem'])
+        ->middleware('permission:B4.10,create')->name('procedure-room.kits.items.store');
+    Route::put('/procedure-room/kits/items/{kit}', [\App\Http\Controllers\ProcedureConsumableController::class, 'updateItem'])
+        ->middleware('permission:B4.10,edit')->name('procedure-room.kits.items.update');
+    Route::delete('/procedure-room/kits/items/{kit}', [\App\Http\Controllers\ProcedureConsumableController::class, 'destroyItem'])
+        ->middleware('permission:B4.10,void')->name('procedure-room.kits.items.destroy');
+    Route::get('/procedure-room/consumables/search', [\App\Http\Controllers\ProcedureConsumableController::class, 'searchConsumables'])
+        ->middleware('permission:B4.10,view')->name('procedure-room.consumables.search');
+    Route::get('/procedure-room/items/{item}/consumables/{drug}/batches', [\App\Http\Controllers\ProcedureConsumableController::class, 'consumableBatches'])
+        ->middleware('permission:B4.10,view')->name('procedure-room.consumables.batches');
+    Route::post('/procedure-room/items/{item}/materials', [\App\Http\Controllers\ProcedureConsumableController::class, 'recordMaterials'])
+        ->middleware('permission:B4.10,edit')->name('procedure-room.items.materials');
+
+    // B4.11 — scanned consent forms: attach (multi-file allow-list),
+    // open inline, detach (soft delete, binary retained — D-7).
+    Route::post('/procedure-room/items/{item}/consent-docs', [\App\Http\Controllers\ProcedureConsentDocumentController::class, 'store'])
+        ->middleware('permission:B4.11,create')->name('procedure-room.items.consent-docs.store');
+    Route::get('/procedure-room/consent-docs/{doc}', [\App\Http\Controllers\ProcedureConsentDocumentController::class, 'show'])
+        ->middleware('permission:B4.11,view')->name('procedure-room.consent-docs.show');
+    Route::delete('/procedure-room/consent-docs/{doc}', [\App\Http\Controllers\ProcedureConsentDocumentController::class, 'destroy'])
+        ->middleware('permission:B4.11,edit')->name('procedure-room.consent-docs.destroy');
+
     // B5.10 — Referral Letters: destination feed + compose / send /
     // cancel + the printable letter. B3.6 owns the response tracker.
     Route::get('/referrers/search', [\App\Http\Controllers\ReferralLetterController::class, 'searchReferrers'])
