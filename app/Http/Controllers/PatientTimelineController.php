@@ -166,6 +166,22 @@ class PatientTimelineController extends Controller
                 'visit' => null,
             ]);
         }
+        // B5.15 — the immunisation card streams as patient-level events;
+        // voided doses stay on the stream (D-7 honest record).
+        foreach ($patient->vaccinations()->with(['vaccine:id,name', 'createdBy:id,name'])->get() as $v) {
+            $events->push([
+                'at' => $v->administered_at?->toIso8601String(),
+                'kind' => 'vaccination',
+                'title' => ($v->status === 'voided' ? 'Vaccination voided — ' : 'Vaccination — ')
+                    .$v->vaccine?->name." dose {$v->dose_no}".($v->catch_up ? ' (catch-up)' : ''),
+                'detail' => collect([$v->site, $v->lot ? "lot {$v->lot}" : null,
+                    $v->adverse_note ? "reaction: {$v->adverse_note}" : null,
+                    $v->status === 'voided' ? "void reason: {$v->void_reason}" : null])->filter()->implode(' · '),
+                'status' => $v->status === 'voided' ? 'cancelled' : 'done',
+                'actor' => $v->vaccinator ?? $v->createdBy?->name,
+                'visit' => $v->visit_id ? ['id' => $v->visit_id, 'visit_number' => $v->visit?->visit_number] : null,
+            ]);
+        }
 
         foreach ($visits as $v) {
             $ctx = ['id' => $v->id, 'visit_number' => $v->visit_number];

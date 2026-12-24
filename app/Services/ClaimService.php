@@ -501,6 +501,11 @@ class ClaimService
             ], module: 'billing', pageKey: 'B11.4',
                 reason: "Remittance {$remittance->remittance_number} posted", user: $actor);
 
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('claim.remitted', $claim, [
+                'received_amount' => $amount,
+            ], $actor);
+
             return $remittance;
         });
     }

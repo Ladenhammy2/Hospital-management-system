@@ -21,8 +21,12 @@ class VitalsService
      * Record one capture session on a visit.
      *
      * @param  array<int, array{type_id:int, value:?string, value_2:?string, value_text:?string}>  $submitted
+     * @param  \App\Models\PatientFlowsheet|null  $flowsheet  B5.14 — the
+     *         reading joins this flowsheet; must be active and belong
+     *         to the visit's patient (re-verified, S-7).
      */
-    public function record(Visit $visit, User $actor, array $submitted, ?string $note = null): VitalReading
+    public function record(Visit $visit, User $actor, array $submitted, ?string $note = null,
+        ?\App\Models\PatientFlowsheet $flowsheet = null): VitalReading
     {
         // Vitals are a live-visit act — triage captures the baseline;
         // the doctor may re-measure mid-consultation.
@@ -30,6 +34,14 @@ class VitalsService
             throw ValidationException::withMessages([
                 'visit' => "Vitals are recorded while the patient is in triage or consultation (visit is {$visit->status}).",
             ]);
+        }
+
+        if ($flowsheet) {
+            if ($flowsheet->patient_id !== $visit->patient_id || $flowsheet->status !== 'active') {
+                throw ValidationException::withMessages([
+                    'flowsheet' => 'Readings join an active flowsheet of this patient only.',
+                ]);
+            }
         }
 
         // Only types granted to this facility resolve — a filled row
@@ -73,9 +85,10 @@ class VitalsService
             }
         }
 
-        return DB::transaction(function () use ($visit, $actor, $rows, $note) {
+        return DB::transaction(function () use ($visit, $actor, $rows, $note, $flowsheet) {
             $reading = VitalReading::create([
                 'visit_id' => $visit->id,
+                'flowsheet_id' => $flowsheet?->id,
                 'taken_by' => $actor->id,
                 'taken_at' => now(),
                 'note' => $note,

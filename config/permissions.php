@@ -191,7 +191,8 @@ return [
             'B10.8S' => 'Indent Self-Approval (override SoD)',
             'B10.9' => 'Stock Adjustment', 'B10.10' => 'Stock Take / Physical Count',
             'B10.10S' => 'Stock Take Self-Approval (override SoD)',
-            'B10.11' => 'Returns to Supplier', 'B10.12' => 'Reorder Alerts',
+            'B10.11' => 'Returns to Supplier', 'B10.11S' => 'Return Dispatch Self-Approval (override SoD)',
+            'B10.12' => 'Reorder Alerts',
             'B10.13' => 'Consumption Reports',
         ]],
         'B11' => ['label' => 'Insurance Claims', 'pages' => [

@@ -41,6 +41,11 @@ class SupplierPayment extends Model
         return $this->belongsTo(SupplierInvoice::class, 'supplier_invoice_id');
     }
 
+    public function bankAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankAccount::class);
+    }
+
     public function paidBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'paid_by');

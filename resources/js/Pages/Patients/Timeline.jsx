@@ -3,7 +3,7 @@ import { Link, router } from '@inertiajs/react';
 import {
     Activity, CalendarClock, ClipboardList, FileText, FlaskConical,
     HeartPulse, History as HistoryIcon, Pill, ScanLine, Scissors,
-    Send, Stamp, Stethoscope, Ticket, TriangleAlert,
+    Send, Stamp, Stethoscope, Syringe, Ticket, TriangleAlert,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -30,6 +30,7 @@ const KINDS = {
     allergy: { icon: TriangleAlert, label: 'Allergy', tone: 'bg-red-50 text-red-700 border-red-200' },
     condition: { icon: Activity, label: 'Condition', tone: 'bg-amber-50 text-amber-700 border-amber-200' },
     nursing: { icon: FileText, label: 'Nursing', tone: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
+    vaccination: { icon: Syringe, label: 'Vaccination', tone: 'bg-teal-50 text-teal-700 border-teal-200' },
 };
 
 const STATUS_TONES = {

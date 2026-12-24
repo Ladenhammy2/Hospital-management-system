@@ -8,6 +8,8 @@ import {
     History,
     Pencil,
     RotateCcw,
+    Syringe,
+    TrendingUp,
     ShieldAlert,
     ShieldCheck,
     Stethoscope,
@@ -107,6 +109,20 @@ export default function Show({ patient, locationPath, history }) {
                         <Button asChild variant="outline" size="sm">
                             <Link href={url(`patients/${p.id}/allergies`)}>
                                 <ShieldAlert className="h-4 w-4" /> Allergies
+                            </Link>
+                        </Button>
+                    )}
+                    {can('B5.15.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`patients/${p.id}/vaccinations`)}>
+                                <Syringe className="h-4 w-4" /> Vaccinations
+                            </Link>
+                        </Button>
+                    )}
+                    {can('B5.14.view') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={url(`patients/${p.id}/flowsheets`)}>
+                                <TrendingUp className="h-4 w-4" /> Flowsheets
                             </Link>
                         </Button>
                     )}

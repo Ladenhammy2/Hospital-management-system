@@ -878,6 +878,110 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > movements through `postLocked` (I-1/I-5/I-7/I-10 inherit).
 > Z-4: counter ≠ approver, denied-audited; `B10.10S` self-approval
 > override. Found stock posts into a find-or-create batch (I-2).
+>
+> **Built:** B10.11 returns to supplier — `supplier_returns` +
+> `supplier_return_items` + `supplier_credit_applications`, `RTS-*`
+> sequence; post-receipt exits (distinct from GRN `qty_rejected` dock
+> refusals). Lines are batch-pinned: GRN-anchored (cap = received −
+> returned) or ad-hoc store batch; each carries a mandatory A8.22
+> adjustment reason (I-5). Dispatch is the custody act — Z-4 creator
+> ≠ dispatcher, `B10.11S` override, I-9 membership re-checked,
+> denied-audited outside the tx — posting `supplier_return` outward
+> legs through `postLocked` (I-1/I-7/I-10 inherit); expired and
+> quarantined batches are returnable BY DESIGN (the issuable
+> exception, alongside `expiry_writeoff`). Dispatch snapshots
+> `credit_total` = Σ qty×cost (D-8); settlement is leg-derived
+> (F-10): `applyCredit` posts application legs onto matched
+> supplier invoices (same supplier, ≤ open credit and ≤ balance —
+> reduces `balanceDue`, `paid` rolls on money+credit), `recordRefund`
+> stamps the remaining claim, `writeOffCredit` is Z-4 vs the
+> dispatcher. The I-7 three-way match is never rewritten — a return
+> settles money, not receipt history. Draft cancels with a reason;
+> dispatched is permanent (F-1 — goods coming back are a new GRN).
+> Caps: create B10.11.create, dispatch B10.11.approve, cancel
+> B10.11.void, credit/write-off B10.11.edit.
+>
+> **Built:** B10.13 consumption reports — a derived read-only rollup
+> over the ledger (I-1, no writes). Exits split into CONSUMPTION
+> (dispense / issue / usage — goods used as intended) vs LOSSES
+> (expiry_writeoff / return_writeoff / supplier_return / NEGATIVE
+> adjustment legs) so shrinkage never inflates usage; `transfer_out`
+> is memo only (goods stay in-org — counting would double-count the
+> destination). Value = leg qty × the BATCH's receipt cost (D-8),
+> drug `cost_price` fallback for batch-less legs. Window ≤ 366 days;
+> store filter rides assigned stores (I-9), foreign ids refused
+> (S-7). Detail drill resolves source provenance (`GRN-*`/`TRN-*`/
+> `IND-*`/`STK-*`/`RTS-*`, dispensation, procedure item). Caps:
+> B10.13.view page, B10.13.export CSV; view/export audited like B9.9.
+>
+> **Built:** B5.15 vaccination records — A5.13 `vaccines` catalogue
+> (MasterController row: `code`, `name`, `doses_in_schedule`,
+> `min_interval_days`, `target_group`, `route`, `site`; facilities
+> pivot; KEPI-style set seeded by migration) + `vaccinations` dose
+> records per patient (`dose_no` auto-suggested as next slot, beyond-
+> schedule doses flag `catch_up`, `next_due_at` snapshots
+> administered + interval — D-8; `visit_id` nullable so external
+> doses record unlinked with the vaccinator named). Corrections are
+> void + re-record — posted doses are immutable (D-7). The card page
+> `/patients/{patient}/vaccinations` grids catalogue × dose cells,
+> surfaces overdue `next_due_at`s as a due list; doses stream into
+> the patient timeline as `vaccination` events. Caps: card B5.15.view,
+> record B5.15.create, void B5.15.void; catalogue rides A5.13 keys.
+>
+> **Built:** B5.14 flowsheets — `patient_flowsheets` frames
+> (`growth` | `anc` | `chronic`, one ACTIVE per patient+kind enforced
+> under a row lock — D-9; `meta` JSON holds the kind's anchors: ANC
+> keeps lmp/edd — edd derived lmp+280d when omitted — +gravida/para,
+> chronic may link a visit diagnosis re-verified through encounter).
+> Readings join via `vital_readings.flowsheet_id` — the frame stores
+> no measurements (I-1 rides free); capture stays a live-visit act
+> through `VitalsService::record` (in_triage/in_consultation only —
+> the B4.1 contract is unchanged, the flowsheet param is verified
+> same-patient + active, S-7). The kind→vital-type-code map lives in
+> `FlowsheetService::KINDS`; new observation types (fundal height,
+> FHR, MUAC, head circumference, blood glucose, HbA1c) seeded into
+> the A5.9 catalogue. ANC derives gestation weeks + the WHO 8-contact
+> schedule with coverage flags (reading inside ±2wk window = covered).
+> Closing is terminal with a mandatory reason (F-4); readings keep.
+> Pages `/patients/{patient}/flowsheets` (index + open) and
+> `…/{flowsheet}` (types × sessions grid, out-of-range flags free
+> from the type master, trend chart on numeric series ≥2 points).
+> Mounts: patient show tiles + consult links (B5.14.view). Caps:
+> B5.14.view pages, B5.14.create open+record, B5.14.edit close.
+>
+> **Built:** B12 Finance & General Ledger module — complete double-entry
+> accounting suite:
+> - **A9 Masters:** A9.12 Bank Accounts (`bank_accounts`), A9.13 Chart of
+>   Accounts (`gl_accounts` — 5 account types with normal sides, system accounts
+>   code-locked per M-3), A9.14 Fiscal Years & Periods (`fiscal_periods` — locked
+>   periods refuse posting per F-7), A9.15 Expense Categories (`expense_categories`).
+> - **GL Core Engine (`GlService`):** Atomic `JE-*` sequences (F-9), balance
+>   invariant (`Σ Dr == Σ Cr`, V-9), posted vouchers immutable (F-1), corrections
+>   via `reverse()` mirror debits and credits with mutually linked reversal IDs.
+>   `GlService::postFor()` event engine auto-posts double-entry legs for operational
+>   receipts, deposits, claims, remittances, supplier invoices, supplier payments,
+>   supplier returns, stock write-offs, and expenses.
+> - **B12.1 Journal Entries:** `/finance/journals` register, `/finance/journals/new`
+>   balanced multi-line voucher entry with draft/post lifecycle, show view with
+>   reversal ancestry, Z-4 separation (creator cannot reverse own voucher without
+>   override), streamed CSV export.
+> - **B12.2 Receivables & Payables Aging:** `/finance/ar-ap` derived aging schedules
+>   (F-10) for patient bills, insurer claims, and supplier invoices aged into
+>   Current / 31–60 / 61–90 / >90 days brackets, open deposit & supplier credit memos,
+>   net working capital, streamed CSV export.
+> - **B12.3 Supplier Payments:** `/finance/supplier-payments` Accounts Payable
+>   worklist and disbursement register, bank account integration, second-user
+>   reversal (Z-4), streamed CSV export.
+> - **B12.4 Expense Entry:** `/finance/expenses` petty cash and operational overheads,
+>   auto-posts GL journal (DR Expense / CR Cash|Bank|AP), printable voucher with F-9
+>   duplicate COPY tracking, void reverses GL journal with Z-4 separation, streamed CSV.
+> - **B12.5 Trial Balance & Statements:** `/finance/statements` Trial Balance
+>   (`Σ Dr == Σ Cr`), Income Statement (`Revenue − Expenses = Net Income`),
+>   Balance Sheet (`Assets == Liabilities + Equity + Net Income`), Statement of
+>   Cash Flows (Operating, Investing, Financing reconciles with opening and closing
+>   Cash & Bank), Cost Center & Departmental Performance (P&L analyzed per cost center
+>   reconciles with Net Operating Income), and interactive Account Ledger drilldown
+>   with running balance, streamed CSV export.
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 

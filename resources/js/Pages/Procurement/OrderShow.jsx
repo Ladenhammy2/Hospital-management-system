@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import {
-    ArrowLeft, CheckCircle2, Lock, Mail, PackageCheck, Pencil, Printer, Send, ShoppingCart, XCircle,
+    ArrowLeft, CheckCircle2, Lock, Mail, PackageCheck, Pencil, Printer, Send, ShoppingCart, Undo2, XCircle,
 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
@@ -136,7 +136,14 @@ export default function OrderShow({ order, items, grns }) {
                     </Section>
 
                     {grns.length > 0 && (
-                        <Section title="Goods received" description="Posted GRNs are immutable (F-1); each links to the stock ledger.">
+                        <Section title="Goods received" description="Posted GRNs are immutable (F-1); each links to the stock ledger."
+                            actions={can('B10.11.create') && (
+                                <Button size="sm" variant="outline" asChild>
+                                    <Link href={url(`supplier-returns/new?supplier_id=${order.supplier_id ?? ''}&store_id=${order.store_id ?? ''}`)}>
+                                        <Undo2 className="h-4 w-4" /> Return to supplier
+                                    </Link>
+                                </Button>
+                            )}>
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b text-left text-xs text-muted-foreground">

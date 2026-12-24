@@ -57,10 +57,25 @@ class SupplierInvoice extends Model
         return $this->hasMany(SupplierPayment::class, 'supplier_invoice_id');
     }
 
-    /** Outstanding balance — derived from posted payments (F-10). */
+    /** B10.11 — return-credit legs applied against this bill. */
+    public function creditApplications(): HasMany
+    {
+        return $this->hasMany(SupplierCreditApplication::class, 'supplier_invoice_id');
+    }
+
+    /** Supplier-return credit already offset against this bill —
+     *  derived from legs, never typed (F-10). */
+    public function appliedCredit(): float
+    {
+        return round((float) $this->creditApplications()->sum('amount'), 2);
+    }
+
+    /** Outstanding balance — derived from posted payments AND applied
+     *  return credit (F-10): a dispatched B10.11 return legitimately
+     *  reduces what we owe the supplier. */
     public function balanceDue(): float
     {
-        return round((float) $this->total - (float) $this->paid_total, 2);
+        return round((float) $this->total - (float) $this->paid_total - $this->appliedCredit(), 2);
     }
 
     public function confirmedBy(): BelongsTo

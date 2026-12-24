@@ -122,6 +122,12 @@ class Patient extends Model
         return $this->hasMany(PatientCondition::class);
     }
 
+    /** B5.15 — the immunisation card rows. */
+    public function vaccinations()
+    {
+        return $this->hasMany(Vaccination::class);
+    }
+
     public function currentConditions()
     {
         return $this->conditions()->current();

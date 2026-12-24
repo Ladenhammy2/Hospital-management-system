@@ -31,6 +31,7 @@ class NumberSequence extends Model
         'GRN' => ['prefix' => 'GRN-', 'pad_length' => 6],
         'SINV' => ['prefix' => 'SINV-', 'pad_length' => 6],
         'SPAY' => ['prefix' => 'SPAY-', 'pad_length' => 6],
+        'RTS' => ['prefix' => 'RTS-', 'pad_length' => 6],
         'TRN' => ['prefix' => 'TRN-', 'pad_length' => 6],
         'IND' => ['prefix' => 'IND-', 'pad_length' => 6],
         'STK' => ['prefix' => 'STK-', 'pad_length' => 6],
@@ -38,6 +39,10 @@ class NumberSequence extends Model
         'DEP' => ['prefix' => 'DEP-', 'pad_length' => 6],
         'PAU' => ['prefix' => 'PAU-', 'pad_length' => 6],
         'RMT' => ['prefix' => 'RMT-', 'pad_length' => 6],
+        'JE' => ['prefix' => 'JE-', 'pad_length' => 6],
+        'EXP' => ['prefix' => 'EXP-', 'pad_length' => 6],
+        'PAY' => ['prefix' => 'PAY-', 'pad_length' => 6],
+        'PSLIP' => ['prefix' => 'PSLIP-', 'pad_length' => 6],
     ];
 
     /**

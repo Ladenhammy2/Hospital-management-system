@@ -808,7 +808,7 @@ class ProcurementService
      *  unconfirmed-variance bill means the goods/price aren't proven.
      *  client_ref replays the original payment (V-8). */
     public function payInvoice(SupplierInvoice $inv, float $amount, string $method,
-        ?string $reference, ?string $clientRef, User $actor): SupplierPayment
+        ?string $reference, ?string $clientRef, User $actor, ?int $bankAccountId = null): SupplierPayment
     {
         // V-8 — a retried submit returns the SAME payment, never a second row.
         if ($clientRef) {
@@ -825,14 +825,14 @@ class ProcurementService
             throw ValidationException::withMessages(['reference' => 'A reference is required for this payment method.']);
         }
 
-        return DB::transaction(function () use ($inv, $amount, $method, $reference, $clientRef, $actor) {
+        return DB::transaction(function () use ($inv, $amount, $method, $reference, $clientRef, $actor, $bankAccountId) {
             $inv = SupplierInvoice::whereKey($inv->id)->lockForUpdate()->firstOrFail(); // V-9
             if ($inv->status !== 'matched') {
                 throw ValidationException::withMessages([
                     'invoice' => "Invoice is {$inv->status} — only matched invoices can be paid.",
                 ]);
             }
-            $due = round((float) $inv->total - (float) $inv->paid_total, 2);
+            $due = $inv->balanceDue(); // total − payments − applied return credit (B10.11)
             if ($amount <= 0) {
                 throw ValidationException::withMessages(['amount' => 'Amount must be positive.']);
             }
@@ -844,6 +844,7 @@ class ProcurementService
 
             $payment = SupplierPayment::create([
                 'supplier_invoice_id' => $inv->id,
+                'bank_account_id' => $bankAccountId,
                 'payment_number' => NumberSequence::next($inv->company_id, 'SPAY'),
                 'amount' => $amount,
                 'method' => $method,
@@ -867,6 +868,9 @@ class ProcurementService
                 'amount' => $amount, 'method' => $method,
                 'invoice_status' => $inv->status,
             ], module: 'procurement', pageKey: 'B10.4', reason: 'Supplier payment posted');
+
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('supplier_payment.posted', $payment, [], $actor);
 
             return $payment;
         });
@@ -914,6 +918,9 @@ class ProcurementService
                 'status' => 'reversed', 'reversed_reason' => $reason,
                 'invoice_paid_total' => (float) $inv->paid_total,
             ], module: 'procurement', pageKey: 'B10.4', reason: $reason, user: $actor);
+
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('supplier_payment.reversed', $payment, ['reason' => $reason], $actor);
 
             return $payment;
         });

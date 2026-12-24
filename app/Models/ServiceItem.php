@@ -41,6 +41,11 @@ class ServiceItem extends Model
         return $this->belongsToMany(Branch::class, 'service_item_branch')->withTimestamps();
     }
 
+    public function glAccount(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(GlAccount::class, 'gl_account_id');
+    }
+
     public function prices(): HasMany
     {
         return $this->hasMany(ServiceItemPrice::class);

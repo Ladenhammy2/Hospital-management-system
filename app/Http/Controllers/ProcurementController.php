@@ -377,6 +377,8 @@ class ProcurementController extends Controller
                 'id' => $purchaseOrder->id,
                 'number' => $purchaseOrder->po_number,
                 'status' => $purchaseOrder->status,
+                'supplier_id' => $purchaseOrder->supplier_id,
+                'store_id' => $purchaseOrder->store_id,
                 'supplier' => $purchaseOrder->supplier?->name,
                 'supplier_detail' => $purchaseOrder->supplier ? [
                     'contact' => $purchaseOrder->supplier->contact_person,

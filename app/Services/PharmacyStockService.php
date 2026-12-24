@@ -34,10 +34,10 @@ class PharmacyStockService
 
     /** Types that draw stock down (checked against the I-3 guard);
      *  'adjustment' is handled separately via $data['direction']. */
-    protected const OUT_TYPES = ['issue', 'dispense', 'usage', 'return_writeoff', 'transfer_out', 'expiry_writeoff'];
+    protected const OUT_TYPES = ['issue', 'dispense', 'usage', 'return_writeoff', 'transfer_out', 'expiry_writeoff', 'supplier_return'];
 
     /** Types that need an A8.22 adjustment reason. */
-    protected const ADJUSTMENT_REASON_TYPES = ['adjustment', 'expiry_writeoff'];
+    protected const ADJUSTMENT_REASON_TYPES = ['adjustment', 'expiry_writeoff', 'supplier_return'];
 
     // ------------------------------------------------------------------
     // Reads — all derived from the ledger, never stored state.
@@ -67,6 +67,10 @@ class PharmacyStockService
             ->with('indent:id,indent_number')->get()->keyBy('id');
         $stkItems = \App\Models\StockTakeItem::whereIn('id', $movements->where('source_type', 'stock_take_item')->pluck('source_id'))
             ->with('take:id,take_number')->get()->keyBy('id');
+        $rtsItems = \App\Models\SupplierReturnItem::whereIn('id', $movements->where('source_type', 'supplier_return_item')->pluck('source_id'))
+            ->with('return:id,rts_number')->get()->keyBy('id');
+        $procItems = \App\Models\ProcedureOrderItem::whereIn('id', $movements->where('source_type', \App\Models\ProcedureOrderItem::class)->pluck('source_id'))
+            ->with('procedure:id,name')->get()->keyBy('id');
 
         $map = [];
         foreach ($movements as $m) {
@@ -85,6 +89,11 @@ class PharmacyStockService
             } elseif ($m->source_type === 'stock_take_item' && ($si = $stkItems->get($m->source_id))) {
                 $source = ['label' => $si->take?->take_number,
                     'url' => $si->stock_take_id ? '/stock-takes/'.$si->stock_take_id : null];
+            } elseif ($m->source_type === 'supplier_return_item' && ($ri = $rtsItems->get($m->source_id))) {
+                $source = ['label' => $ri->return?->rts_number,
+                    'url' => $ri->supplier_return_id ? '/supplier-returns/'.$ri->supplier_return_id : null];
+            } elseif ($m->source_type === \App\Models\ProcedureOrderItem::class && ($pi = $procItems->get($m->source_id))) {
+                $source = ['label' => ($pi->procedure?->name ?? 'Procedure').' · item #'.$pi->id, 'url' => null];
             }
             $map[$m->id] = $source;
         }
@@ -355,7 +364,7 @@ class PharmacyStockService
             if ($batch->drug_id !== $drug->id) {
                 throw ValidationException::withMessages(['pharmacy_batch_id' => 'Batch belongs to a different drug.']);
             }
-            if (! $batch->isIssuable() && $type !== 'expiry_writeoff' && $type !== 'adjustment') {
+            if (! $batch->isIssuable() && ! in_array($type, ['expiry_writeoff', 'adjustment', 'supplier_return'], true)) {
                 $why = $batch->quarantined ? 'quarantined' : 'expired';
                 throw ValidationException::withMessages([
                     'pharmacy_batch_id' => "Batch {$batch->batch_no} is {$why} — it can't be issued (I-2).",

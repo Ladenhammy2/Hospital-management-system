@@ -984,6 +984,9 @@ class ChargeService
                 'status' => $invoice->status, 'by' => $actor->name,
             ], module: 'billing', pageKey: 'B9.3', reason: "Payment {$payment->receipt_number}");
 
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('payment.posted', $payment, [], $actor);
+
             // B9.2 gate — a settled check-in consult fee releases the
             // held triage token (no-op when nothing is held/settled).
             $this->releaseConsultGate($invoice);
@@ -1055,6 +1058,9 @@ class ChargeService
                 'status' => 'reversed', 'reversed_reason' => $reason,
                 'paid_total' => $paid, 'invoice_status' => $invoice->status,
             ], module: 'billing', pageKey: 'B9.3', reason: $reason, user: $actor);
+
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('payment.reversed', $payment, ['reason' => $reason], $actor);
 
             return $payment;
         });
@@ -1150,6 +1156,13 @@ class ChargeService
                 'paid_total' => (float) $invoice->fresh()->paid_total,
                 'status' => $invoice->fresh()->status, 'by' => $actor->name,
             ], module: 'billing', pageKey: 'B9.7', reason: $reason, user: $actor);
+
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('refund.issued', $invoice, [
+                'amount' => $amount,
+                'method' => $method,
+                'reason' => $reason,
+            ], $actor);
 
             return $refund;
         });
@@ -1825,6 +1838,9 @@ class ChargeService
             ], module: 'billing', pageKey: 'B9.11',
                 reason: "Deposit {$deposit->deposit_number} received", user: $actor);
 
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('deposit.received', $deposit, [], $actor);
+
             return $deposit;
         });
     }
@@ -1907,6 +1923,9 @@ class ChargeService
             ], module: 'billing', pageKey: 'B9.11',
                 reason: "Deposit {$deposit->deposit_number} applied to {$invoice->invoice_number}", user: $actor);
 
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('deposit.applied', $application, [], $actor);
+
             // Deposit money settling the consult fee releases the
             // triage gate the same as till cash does.
             $this->releaseConsultGate($invoice);
@@ -1961,6 +1980,9 @@ class ChargeService
                 'status' => 'reversed', 'deposit' => $deposit->deposit_number,
                 'amount' => (float) $deposit->amount,
             ], module: 'billing', pageKey: 'B9.11', reason: $reason, user: $actor);
+
+            // B12 GL posting hook
+            app(\App\Services\GlService::class)->postFor('deposit.refunded', $deposit, ['reason' => $reason], $actor);
 
             return $deposit;
         });

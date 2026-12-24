@@ -102,6 +102,8 @@ Route::middleware('auth')->group(function () {
         'referring-facilities' => [\App\Http\Controllers\ReferrerController::class, 'A4.16'],
         // A5.9 — vital sign types; clinical masters live under the same shape.
         'vital-sign-types' => [\App\Http\Controllers\VitalSignTypeController::class, 'A5.9'],
+        // A5.13 — the vaccine catalogue the B5.15 card schedules from.
+        'vaccines' => [\App\Http\Controllers\VaccineController::class, 'A5.13'],
         // A5.5 — ICD diagnosis catalogue; B5.4 records against it.
         'diagnosis-codes' => [\App\Http\Controllers\DiagnosisCodeController::class, 'A5.5'],
         // A5.7/A5.8 — the allergy catalogues the B5.5 list records against.
@@ -146,6 +148,11 @@ Route::middleware('auth')->group(function () {
         // A9.1 — the chargeable service catalogue (B9.1 bills against
         // it; a billing_trigger arms B9.2's auto-charge).
         'service-items' => [\App\Http\Controllers\ServiceItemController::class, 'A9.1'],
+        // A9.12/A9.13/A9.14/A9.15 — Finance & General Ledger masters.
+        'gl-accounts' => [\App\Http\Controllers\GlAccountController::class, 'A9.13'],
+        'fiscal-periods' => [\App\Http\Controllers\FiscalPeriodController::class, 'A9.14'],
+        'expense-categories' => [\App\Http\Controllers\ExpenseCategoryController::class, 'A9.15'],
+        'bank-accounts' => [\App\Http\Controllers\BankAccountController::class, 'A9.12'],
     ] as $slug => [$controller, $key]) {
         Route::get("/masters/{$slug}", [$controller, 'index'])->middleware("permission:{$key},view")->name("masters.{$slug}");
         Route::post("/masters/{$slug}", [$controller, 'store'])->middleware("permission:{$key},create")->name("masters.{$slug}.store");
@@ -331,6 +338,30 @@ Route::middleware('auth')->group(function () {
     Route::delete('/patients/{patient}/sponsors/{link}', [\App\Http\Controllers\PatientSponsorController::class, 'destroy'])
         ->middleware('permission:B1.8,void')->name('patients.sponsors.destroy');
     // B1.9 — category change history + approval flow.
+    // B5.15 — vaccination records: the patient card. Records append;
+    // corrections are void + re-record (D-7). Visit link optional —
+    // external doses record unlinked with the vaccinator named.
+    Route::get('/patients/{patient}/vaccinations', [\App\Http\Controllers\VaccinationController::class, 'index'])
+        ->middleware('permission:B5.15,view')->name('patients.vaccinations');
+    Route::post('/patients/{patient}/vaccinations', [\App\Http\Controllers\VaccinationController::class, 'store'])
+        ->middleware('permission:B5.15,create')->name('patients.vaccinations.store');
+    Route::post('/patients/{patient}/vaccinations/{vaccination}/void', [\App\Http\Controllers\VaccinationController::class, 'void'])
+        ->middleware('permission:B5.15,void')->name('patients.vaccinations.void');
+
+    // B5.14 — flowsheets: growth / ANC / chronic frames over vital
+    // readings. One active per patient+kind; readings ride the B4.1
+    // vitals contract (live visit required). Closing is terminal.
+    Route::get('/patients/{patient}/flowsheets', [\App\Http\Controllers\FlowsheetController::class, 'index'])
+        ->middleware('permission:B5.14,view')->name('patients.flowsheets.index');
+    Route::post('/patients/{patient}/flowsheets', [\App\Http\Controllers\FlowsheetController::class, 'store'])
+        ->middleware('permission:B5.14,create')->name('patients.flowsheets.store');
+    Route::get('/patients/{patient}/flowsheets/{flowsheet}', [\App\Http\Controllers\FlowsheetController::class, 'show'])
+        ->middleware('permission:B5.14,view')->name('patients.flowsheets.show');
+    Route::post('/patients/{patient}/flowsheets/{flowsheet}/close', [\App\Http\Controllers\FlowsheetController::class, 'close'])
+        ->middleware('permission:B5.14,edit')->name('patients.flowsheets.close');
+    Route::post('/patients/{patient}/flowsheets/{flowsheet}/record', [\App\Http\Controllers\FlowsheetController::class, 'record'])
+        ->middleware('permission:B5.14,create')->name('patients.flowsheets.record');
+
     Route::get('/patients/{patient}/category', [\App\Http\Controllers\PatientCategoryChangeController::class, 'index'])
         ->middleware('permission:B1.9,view')->name('patients.category');
     Route::post('/patients/{patient}/category', [\App\Http\Controllers\PatientCategoryChangeController::class, 'store'])
@@ -1261,6 +1292,101 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B10.10,approve')->name('stock-takes.approve');
     Route::post('/stock-takes/{stockTake}/cancel', [\App\Http\Controllers\StockTakeController::class, 'cancel'])
         ->middleware('permission:B10.10,void')->name('stock-takes.cancel');
+
+    // B10.11 — returns to supplier: store side drafts, a SECOND user
+    // dispatches (Z-4 — goods physically leave; B10.11S override),
+    // the credit claim settles against matched supplier invoices.
+    Route::get('/supplier-returns', [\App\Http\Controllers\SupplierReturnController::class, 'index'])
+        ->middleware('permission:B10.11,view')->name('supplier-returns.index');
+    Route::get('/supplier-returns/new', [\App\Http\Controllers\SupplierReturnController::class, 'create'])
+        ->middleware('permission:B10.11,view')->name('supplier-returns.new');
+    Route::get('/supplier-returns/grn-items', [\App\Http\Controllers\SupplierReturnController::class, 'grnItems'])
+        ->middleware('permission:B10.11,view')->name('supplier-returns.grn-items');
+    Route::get('/supplier-returns/batches', [\App\Http\Controllers\SupplierReturnController::class, 'batches'])
+        ->middleware('permission:B10.11,view')->name('supplier-returns.batches');
+    Route::post('/supplier-returns', [\App\Http\Controllers\SupplierReturnController::class, 'store'])
+        ->middleware('permission:B10.11,create')->name('supplier-returns.store');
+    Route::get('/supplier-returns/{supplierReturn}', [\App\Http\Controllers\SupplierReturnController::class, 'show'])
+        ->middleware('permission:B10.11,view')->name('supplier-returns.show');
+    Route::get('/supplier-returns/{supplierReturn}/print', [\App\Http\Controllers\SupplierReturnController::class, 'print'])
+        ->middleware('permission:B10.11,view')->name('supplier-returns.print');
+    Route::post('/supplier-returns/{supplierReturn}/dispatch', [\App\Http\Controllers\SupplierReturnController::class, 'dispatch'])
+        ->middleware('permission:B10.11,approve')->name('supplier-returns.dispatch');
+    Route::post('/supplier-returns/{supplierReturn}/cancel', [\App\Http\Controllers\SupplierReturnController::class, 'cancel'])
+        ->middleware('permission:B10.11,void')->name('supplier-returns.cancel');
+    Route::post('/supplier-returns/{supplierReturn}/credit', [\App\Http\Controllers\SupplierReturnController::class, 'credit'])
+        ->middleware('permission:B10.11,edit')->name('supplier-returns.credit');
+    Route::post('/supplier-returns/{supplierReturn}/writeoff', [\App\Http\Controllers\SupplierReturnController::class, 'writeoff'])
+        ->middleware('permission:B10.11,edit')->name('supplier-returns.writeoff');
+    Route::post('/supplier-returns/{supplierReturn}/refund', [\App\Http\Controllers\SupplierReturnController::class, 'refund'])
+        ->middleware('permission:B10.11,edit')->name('supplier-returns.refund');
+
+    // B10.13 — consumption reports: a derived ledger rollup. Consumption
+    // (dispense/issue/usage) vs losses (write-offs/returns/adjustments);
+    // transfers memo'd. Store filter rides assigned stores (I-9).
+    Route::get('/reports/consumption', [\App\Http\Controllers\ConsumptionReportController::class, 'index'])
+        ->middleware('permission:B10.13,view')->name('reports.consumption');
+    Route::get('/reports/consumption-export', [\App\Http\Controllers\ConsumptionReportController::class, 'export'])
+        ->middleware('permission:B10.13,export')->name('reports.consumption.export');
+
+    // B12.1 — General Ledger journal entries: manual vouchers, draft/post
+    // lifecycle, and immutable reversal (F-1).
+    Route::get('/finance/journals', [\App\Http\Controllers\JournalEntryController::class, 'index'])
+        ->middleware('permission:B12.1,view')->name('finance.journals.index');
+    Route::get('/finance/journals/new', [\App\Http\Controllers\JournalEntryController::class, 'create'])
+        ->middleware('permission:B12.1,create')->name('finance.journals.create');
+    Route::post('/finance/journals', [\App\Http\Controllers\JournalEntryController::class, 'store'])
+        ->middleware('permission:B12.1,create')->name('finance.journals.store');
+    Route::get('/finance/journals/{journal}', [\App\Http\Controllers\JournalEntryController::class, 'show'])
+        ->middleware('permission:B12.1,view')->name('finance.journals.show');
+    Route::post('/finance/journals/{journal}/post', [\App\Http\Controllers\JournalEntryController::class, 'postDraft'])
+        ->middleware('permission:B12.1,edit')->name('finance.journals.post');
+    Route::post('/finance/journals/{journal}/reverse', [\App\Http\Controllers\JournalEntryController::class, 'reverse'])
+        ->middleware('permission:B12.1,void')->name('finance.journals.reverse');
+    Route::get('/finance/journals-export', [\App\Http\Controllers\JournalEntryController::class, 'export'])
+        ->middleware('permission:B12.1,export')->name('finance.journals.export');
+
+    // B12.4 — Operating expenses: petty cash, overheads, GL auto-posting,
+    // F-9 duplicate print tracking, and reversal on void (F-1).
+    Route::get('/finance/expenses', [\App\Http\Controllers\ExpenseController::class, 'index'])
+        ->middleware('permission:B12.4,view')->name('finance.expenses.index');
+    Route::get('/finance/expenses/new', [\App\Http\Controllers\ExpenseController::class, 'create'])
+        ->middleware('permission:B12.4,create')->name('finance.expenses.create');
+    Route::post('/finance/expenses', [\App\Http\Controllers\ExpenseController::class, 'store'])
+        ->middleware('permission:B12.4,create')->name('finance.expenses.store');
+    Route::get('/finance/expenses/{expense}', [\App\Http\Controllers\ExpenseController::class, 'show'])
+        ->middleware('permission:B12.4,view')->name('finance.expenses.show');
+    Route::get('/finance/expenses/{expense}/print', [\App\Http\Controllers\ExpenseController::class, 'print'])
+        ->middleware('permission:B12.4,view')->name('finance.expenses.print');
+    Route::post('/finance/expenses/{expense}/void', [\App\Http\Controllers\ExpenseController::class, 'void'])
+        ->middleware('permission:B12.4,void')->name('finance.expenses.void');
+    Route::get('/finance/expenses-export', [\App\Http\Controllers\ExpenseController::class, 'export'])
+        ->middleware('permission:B12.4,export')->name('finance.expenses.export');
+
+    // B12.3 — Supplier Payments: AP disbursement register, payment posting,
+    // and Z-4 reversal.
+    Route::get('/finance/supplier-payments', [\App\Http\Controllers\FinanceSupplierPaymentController::class, 'index'])
+        ->middleware('permission:B12.3,view')->name('finance.supplier-payments.index');
+    Route::post('/finance/supplier-payments', [\App\Http\Controllers\FinanceSupplierPaymentController::class, 'store'])
+        ->middleware('permission:B12.3,create')->name('finance.supplier-payments.store');
+    Route::post('/finance/supplier-payments/{payment}/reverse', [\App\Http\Controllers\FinanceSupplierPaymentController::class, 'reverse'])
+        ->middleware('permission:B12.3,void')->name('finance.supplier-payments.reverse');
+    Route::get('/finance/supplier-payments-export', [\App\Http\Controllers\FinanceSupplierPaymentController::class, 'export'])
+        ->middleware('permission:B12.3,export')->name('finance.supplier-payments.export');
+
+    // B12.2 — Receivables & Payables aging schedules: derived debtor & creditor
+    // balances with aging buckets (F-10).
+    Route::get('/finance/ar-ap', [\App\Http\Controllers\ArApReportController::class, 'index'])
+        ->middleware('permission:B12.2,view')->name('finance.ar-ap.index');
+    Route::get('/finance/ar-ap-export', [\App\Http\Controllers\ArApReportController::class, 'export'])
+        ->middleware('permission:B12.2,export')->name('finance.ar-ap.export');
+
+    // B12.5 — Financial Statements: Trial Balance, Income Statement (P&L),
+    // Balance Sheet, and General Ledger account drilldowns.
+    Route::get('/finance/statements', [\App\Http\Controllers\FinancialStatementsController::class, 'index'])
+        ->middleware('permission:B12.5,view')->name('finance.statements.index');
+    Route::get('/finance/statements-export', [\App\Http\Controllers\FinancialStatementsController::class, 'export'])
+        ->middleware('permission:B12.5,export')->name('finance.statements.export');
 });
 
 require __DIR__.'/auth.php';

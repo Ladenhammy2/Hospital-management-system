@@ -28,9 +28,10 @@ class PharmacyStockMovement extends Model
         'receipt', 'issue', 'dispense', 'usage',
         'return_in', 'return_writeoff',
         'adjustment', 'transfer_out', 'transfer_in', 'expiry_writeoff',
+        'supplier_return',
     ];
 
-    public const OUT_TYPES = ['issue', 'dispense', 'usage', 'return_writeoff', 'adjustment', 'transfer_out', 'expiry_writeoff'];
+    public const OUT_TYPES = ['issue', 'dispense', 'usage', 'return_writeoff', 'adjustment', 'transfer_out', 'expiry_writeoff', 'supplier_return'];
 
     protected function casts(): array
     {

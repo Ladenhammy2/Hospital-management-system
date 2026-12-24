@@ -730,6 +730,16 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                 <a href={url(`patients/timeline?patient=${patient.id}`)} target="_blank" rel="noreferrer">Timeline</a>
                             </Button>
                         )}
+                        {can('B5.15.view') && patient?.id && (
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={url(`patients/${patient.id}/vaccinations`)}>Vaccinations</Link>
+                            </Button>
+                        )}
+                        {can('B5.14.view') && patient?.id && (
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={url(`patients/${patient.id}/flowsheets`)}>Flowsheets</Link>
+                            </Button>
+                        )}
                         {encounterOpen && can('B5.2.edit') && (
                             <Button size="sm"
                                 disabled={finishing}

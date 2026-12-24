@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Auth;
 
 /** B4.1 — one vitals capture session on a visit: who took it and when.
  *  The individual measurements hang off this row in vital_values. */
-#[Fillable(['visit_id', 'taken_by', 'taken_at', 'note'])]
+#[Fillable(['visit_id', 'flowsheet_id', 'taken_by', 'taken_at', 'note'])]
 class VitalReading extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
@@ -28,6 +28,12 @@ class VitalReading extends Model
     {
         static::creating(fn (VitalReading $m) => $m->created_by ??= Auth::id());
         static::updating(fn (VitalReading $m) => $m->updated_by = Auth::id());
+    }
+
+    /** B5.14 — the flowsheet this reading feeds, if any. */
+    public function flowsheet(): BelongsTo
+    {
+        return $this->belongsTo(PatientFlowsheet::class, 'flowsheet_id');
     }
 
     public function visit(): BelongsTo
