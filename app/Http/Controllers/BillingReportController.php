@@ -8,6 +8,8 @@ use App\Models\PatientDeposit;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Services\AuditLogger;
+use App\Services\RevenueReportService;
+use App\Support\ReportRange;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -210,5 +212,37 @@ class BillingReportController extends Controller
         $request->merge(['export' => true]);
 
         return $this->debtors($request);
+    }
+
+    /** B14.5 — consolidated revenue: the accrual rollup B9.9 (cash) and
+     *  B9.10 (aging) don't give — billed by service line and payer,
+     *  collections, discounts, and the window's open balance. */
+    public function revenue(Request $request, RevenueReportService $svc): Response|StreamedResponse
+    {
+        [$from, $to] = ReportRange::resolve($request->input('from'), $request->input('to'));
+        $report = $svc->report($from, $to);
+
+        if ($request->boolean('export')) {
+            AuditLogger::record('export', null, module: 'reporting', pageKey: 'B14.5',
+                reason: "Revenue report exported for {$from}–{$to}", user: $request->user());
+
+            return $this->streamCsv("revenue-{$from}_to_{$to}.csv", $svc->exportRows($report));
+        }
+
+        AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.5',
+            reason: "Revenue report viewed for {$from}–{$to}", user: $request->user());
+
+        return Inertia::render('Reports/Revenue', [
+            'filters' => ['from' => $from, 'to' => $to],
+            'report' => $report,
+        ]);
+    }
+
+    /** The -export route lands here under B14.5.export. */
+    public function revenueExport(Request $request, RevenueReportService $svc): Response|StreamedResponse
+    {
+        $request->merge(['export' => true]);
+
+        return $this->revenue($request, $svc);
     }
 }

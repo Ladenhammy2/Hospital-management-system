@@ -35,7 +35,7 @@ return [
             'title' => 'Demographic reports', 'route' => 'reports/demographics', 'available' => true,
             'description' => 'Registrations and attendances by age band, sex, and catchment area.'],
         ['key' => 'B14.4', 'group' => 'Clinical', 'icon' => 'Stethoscope',
-            'title' => 'Doctor performance', 'route' => 'reports/doctor-performance', 'available' => false,
+            'title' => 'Doctor performance', 'route' => 'reports/doctor-performance', 'available' => true,
             'description' => 'Patients seen, services billed, and utilisation per clinician.'],
         ['key' => 'B14.6', 'group' => 'Clinical', 'icon' => 'Timer',
             'title' => 'Lab workload & TAT', 'route' => 'reports/lab-workload', 'available' => false,
@@ -63,7 +63,7 @@ return [
 
         // --- Financial ---------------------------------------------------
         ['key' => 'B14.5', 'group' => 'Financial', 'icon' => 'Banknote',
-            'title' => 'Revenue reports', 'route' => 'reports/revenue', 'available' => false,
+            'title' => 'Revenue reports', 'route' => 'reports/revenue', 'available' => true,
             'description' => 'Income by department, payer, and service line — the revenue rollup.'],
         ['key' => 'B9.9', 'group' => 'Financial', 'icon' => 'HandCoins',
             'title' => 'Daily collection', 'route' => 'billing/reports/daily-collection', 'available' => true,

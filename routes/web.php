@@ -1354,6 +1354,14 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B14.9,view')->name('reports.notifiable-diseases');
     Route::get('/reports/notifiable-diseases-export', [\App\Http\Controllers\ClinicalReportsController::class, 'notifiableExport'])
         ->middleware('permission:B14.9,export')->name('reports.notifiable-diseases.export');
+    Route::get('/reports/doctor-performance', [\App\Http\Controllers\ClinicalReportsController::class, 'doctorPerformance'])
+        ->middleware('permission:B14.4,view')->name('reports.doctor-performance');
+    Route::get('/reports/doctor-performance-export', [\App\Http\Controllers\ClinicalReportsController::class, 'doctorPerformanceExport'])
+        ->middleware('permission:B14.4,export')->name('reports.doctor-performance.export');
+    Route::get('/reports/revenue', [\App\Http\Controllers\BillingReportController::class, 'revenue'])
+        ->middleware('permission:B14.5,view')->name('reports.revenue');
+    Route::get('/reports/revenue-export', [\App\Http\Controllers\BillingReportController::class, 'revenueExport'])
+        ->middleware('permission:B14.5,export')->name('reports.revenue.export');
 
     // B12.1 — General Ledger journal entries: manual vouchers, draft/post
     // lifecycle, and immutable reversal (F-1).

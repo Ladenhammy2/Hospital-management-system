@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Services\AuditLogger;
 use App\Services\DailyOpdReportService;
 use App\Services\DemographicsReportService;
+use App\Services\DoctorPerformanceReportService;
 use App\Services\MorbidityReportService;
 use App\Services\NotifiableReportService;
 use App\Support\ReportRange;
@@ -142,5 +143,37 @@ class ClinicalReportsController extends Controller
         $request->merge(['export' => true]);
 
         return $this->notifiable($request, $svc);
+    }
+
+    /** B14.4 — Doctor performance: volume, duration, wait, reliability,
+     *  and ordering intensity per clinician. */
+    public function doctorPerformance(Request $request, DoctorPerformanceReportService $svc): Response|StreamedResponse
+    {
+        [$from, $to] = ReportRange::resolve($request->input('from'), $request->input('to'));
+        $doctorId = $request->integer('doctor_profile_id') ?: null;
+        $report = $svc->report($from, $to, $doctorId);
+
+        if ($request->boolean('export')) {
+            AuditLogger::record('export', null, module: 'reporting', pageKey: 'B14.4',
+                reason: "Doctor performance report exported for {$from}–{$to}", user: $request->user());
+
+            return $this->streamCsv("doctor-performance-{$from}_to_{$to}.csv", $svc->exportRows($report));
+        }
+
+        AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.4',
+            reason: "Doctor performance report viewed for {$from}–{$to}", user: $request->user());
+
+        return Inertia::render('Reports/DoctorPerformance', [
+            'filters' => ['from' => $from, 'to' => $to, 'doctor_profile_id' => $doctorId],
+            'report' => $report,
+        ]);
+    }
+
+    /** The -export route lands here under B14.4.export. */
+    public function doctorPerformanceExport(Request $request, DoctorPerformanceReportService $svc): Response|StreamedResponse
+    {
+        $request->merge(['export' => true]);
+
+        return $this->doctorPerformance($request, $svc);
     }
 }

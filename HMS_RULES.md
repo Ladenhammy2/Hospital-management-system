@@ -1075,7 +1075,33 @@ Every request is evaluated against all dimensions that apply. All must pass.
 >   PHP (`format('o-\WW')` + Monday label — sqlite/mysql portable) cut
 >   by sex and under-5 status, plus the statutory case line list
 >   (patient, age, sex, doctor, visit) and a by-disease rollup.
-> Pending reports: B14.4 doctor performance, B14.5 revenue, B14.6 lab
+> - **B14.4 Doctor performance** (`/reports/doctor-performance`,
+>   `DoctorPerformanceReportService`): the consultation unit is an
+>   `encounters` row with `started_at` in-window, attributed to the
+>   encounter's `doctor_profile_id` — the doctor who consulted, not the
+>   visit's triage assignment. Per-doctor matrix: consults split
+>   OPD/IPD/EM, unique patients, B14.1-style new/revisit, avg consult
+>   minutes (`ended_at − started_at`, open encounters counted as
+>   `unsigned` not averaged), wait via consultation `queue_tokens` on
+>   the visit's assigned doctor, appointment book (kept % =
+>   completed ÷ (completed + no-show)), counted diagnoses + ICD-coded %
+>   + notifiable count, and lab/imaging/procedure/prescription ordering
+>   through `encounter_id`. Optional `doctor_profile_id` drill filter.
+>   Revenue is out of scope — billing lines do not attribute to a
+>   doctor yet (F-10).
+> - **B14.5 Revenue consolidation** (`/reports/revenue`,
+>   `RevenueReportService` on `BillingReportController`): the accrual
+>   lens B9.9 (cash) and B9.10/B12.2 (aging) don't give — billed =
+>   `invoice_items` on non-cancelled invoices raised in-window
+>   (`invoices.created_at`); `invoice_discount` contra lines are
+>   already negative so raw sums are net; gross = charge lines only,
+>   net = gross − discounts. Service lines bucket `source_type`
+>   families (lab/imaging/procedure/dispensation+prescription/manual);
+>   payer is invoice-level `payer` + `patient_sponsors` → sponsor mix;
+>   collections = posted payments `received_at` in-window (B9.9's
+>   lens at summary level); outstanding = the window invoices' own
+>   remaining balance (full aging stays in B9.10/B12.2).
+> Pending reports: B14.6 lab
 > workload/TAT, B14.7 stock valuation, B14.8 expiry, B14.10 MoH/DHIS2,
 > B14.11 dashboard, B14.12 audit reports — the hub already indexes the
 > existing reports (B6.7, B9.9, B9.10, B10.13, B12.2, B12.3, B12.5,
