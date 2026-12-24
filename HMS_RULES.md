@@ -1061,11 +1061,25 @@ Every request is evaluated against all dimensions that apply. All must pass.
 >   `App\Support\AgeBands` over `config/clinic.php`
 >   `report_age_bands` (MoH bands, env-retunable); sex buckets map the
 >   HL7 `genders.standard_code` (M/F → male/female, rest → other).
-> Pending reports: B14.2 morbidity, B14.4 doctor performance, B14.5
-> revenue, B14.6 lab workload/TAT, B14.7 stock valuation, B14.8 expiry,
-> B14.9 notifiable disease, B14.10 MoH/DHIS2, B14.11 dashboard, B14.12
-> audit reports — the hub already indexes the existing reports (B6.7,
-> B9.9, B9.10, B10.13, B12.2, B12.3, B12.5, A1.5, A1.7) alongside them.
+> - **B14.2 Morbidity report** (`/reports/morbidity`,
+>   `MorbidityReportService`): a case is one encounter × ICD code
+>   (deduped — attendances, not distinct people), `type ∈
+>   {primary, provisional}` and `status = active` only (differential are
+>   hypotheses, withdrawn are not morbidity — D-7); window by
+>   `visits.arrived_at`; the MoH grid is code × age-band with M/F/O
+>   columns; free-text `other_diagnosis` rows never enter the ICD matrix
+>   — they surface in a separate register as a coding-quality signal.
+> - **B14.9 Notifiable disease surveillance** (`/reports/notifiable-diseases`,
+>   `NotifiableReportService`): reads the C-7 `notifiable` stamp on
+>   `diagnoses` (same type/status rules as B14.2); weekly ISO buckets in
+>   PHP (`format('o-\WW')` + Monday label — sqlite/mysql portable) cut
+>   by sex and under-5 status, plus the statutory case line list
+>   (patient, age, sex, doctor, visit) and a by-disease rollup.
+> Pending reports: B14.4 doctor performance, B14.5 revenue, B14.6 lab
+> workload/TAT, B14.7 stock valuation, B14.8 expiry, B14.10 MoH/DHIS2,
+> B14.11 dashboard, B14.12 audit reports — the hub already indexes the
+> existing reports (B6.7, B9.9, B9.10, B10.13, B12.2, B12.3, B12.5,
+> A1.5, A1.7) alongside them.
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 

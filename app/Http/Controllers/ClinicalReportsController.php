@@ -6,6 +6,8 @@ use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Services\AuditLogger;
 use App\Services\DailyOpdReportService;
 use App\Services\DemographicsReportService;
+use App\Services\MorbidityReportService;
+use App\Services\NotifiableReportService;
 use App\Support\ReportRange;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -79,5 +81,66 @@ class ClinicalReportsController extends Controller
         $request->merge(['export' => true]);
 
         return $this->demographics($request, $svc);
+    }
+
+    /** B14.2 — Morbidity: the disease × age-band MoH return. */
+    public function morbidity(Request $request, MorbidityReportService $svc): Response|StreamedResponse
+    {
+        [$from, $to] = ReportRange::resolve($request->input('from'), $request->input('to'));
+        $report = $svc->report($from, $to);
+
+        if ($request->boolean('export')) {
+            AuditLogger::record('export', null, module: 'reporting', pageKey: 'B14.2',
+                reason: "Morbidity report exported for {$from}–{$to}", user: $request->user());
+
+            return $this->streamCsv("morbidity-{$from}_to_{$to}.csv", $svc->exportRows($report));
+        }
+
+        AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.2',
+            reason: "Morbidity report viewed for {$from}–{$to}", user: $request->user());
+
+        return Inertia::render('Reports/Morbidity', [
+            'filters' => ['from' => $from, 'to' => $to],
+            'report' => $report,
+        ]);
+    }
+
+    /** The -export route lands here under B14.2.export. */
+    public function morbidityExport(Request $request, MorbidityReportService $svc): Response|StreamedResponse
+    {
+        $request->merge(['export' => true]);
+
+        return $this->morbidity($request, $svc);
+    }
+
+    /** B14.9 — Notifiable disease surveillance: weekly aggregation plus
+     *  the statutory case line list. */
+    public function notifiable(Request $request, NotifiableReportService $svc): Response|StreamedResponse
+    {
+        [$from, $to] = ReportRange::resolve($request->input('from'), $request->input('to'));
+        $report = $svc->report($from, $to);
+
+        if ($request->boolean('export')) {
+            AuditLogger::record('export', null, module: 'reporting', pageKey: 'B14.9',
+                reason: "Notifiable disease report exported for {$from}–{$to}", user: $request->user());
+
+            return $this->streamCsv("notifiable-{$from}_to_{$to}.csv", $svc->exportRows($report));
+        }
+
+        AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.9',
+            reason: "Notifiable disease report viewed for {$from}–{$to}", user: $request->user());
+
+        return Inertia::render('Reports/Notifiable', [
+            'filters' => ['from' => $from, 'to' => $to],
+            'report' => $report,
+        ]);
+    }
+
+    /** The -export route lands here under B14.9.export. */
+    public function notifiableExport(Request $request, NotifiableReportService $svc): Response|StreamedResponse
+    {
+        $request->merge(['export' => true]);
+
+        return $this->notifiable($request, $svc);
     }
 }

@@ -89,7 +89,7 @@ class NotifiableReportService
 
                 return $row;
             })
-            ->sortByDesc('week')->sortBy('week_start')->sortByDesc('cases')
+            ->sortBy([['week', 'desc'], ['disease', 'asc'], ['cases', 'desc']])
             ->values()->all();
     }
 
