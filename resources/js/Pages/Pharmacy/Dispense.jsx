@@ -6,12 +6,13 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Checkbox, Input } from '@/src/components/ui/inputs';
 import { FormField } from '@/src/components/ui/forms';
 import { formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B8.2 — the dispense desk. Lines default to full remaining quantity
  *  on FEFO-suggested batches; partial issue is allowed (B8.4), manual
@@ -116,9 +117,8 @@ export default function Dispense({ rx, items, bill, drugOptions, staffOptions })
                         <Section key={item.id}
                             title={
                                 <div className="flex items-center gap-2">
-                                    <input type="checkbox" checked={line.checked} disabled={item.remaining <= 0}
-                                        onChange={(e) => setLine(idx, { checked: e.target.checked })}
-                                        className="h-4 w-4" />
+                                    <Checkbox checked={line.checked} disabled={item.remaining <= 0}
+                                        onChange={(e) => setLine(idx, { checked: e.target.checked })} />
                                     <span>{item.drug}</span>
                                     {item.controlled && <Badge variant="outline" className="text-[10px] text-violet-700 border-violet-300">C-8 controlled</Badge>}
                                     {item.allergy_conflict && <Badge variant="destructive" className="text-[10px]">allergy</Badge>}
@@ -134,12 +134,12 @@ export default function Dispense({ rx, items, bill, drugOptions, staffOptions })
                             ) : (
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <FormField label={`Quantity to issue (max ${formatNumber(item.remaining)})`} required>
-                                        <input type="number" step="any" min="0" max={item.remaining}
-                                            value={line.quantity} className={inputClass}
+                                        <Input type="number" step="any" min="0" max={item.remaining}
+                                            value={line.quantity}
                                             onChange={(e) => setLine(idx, { quantity: e.target.value })} />
                                     </FormField>
                                     <FormField label="Counselling note" hint="B8.8 — what the patient was told">
-                                        <input value={line.counselling_note} maxLength={500} className={inputClass}
+                                        <Input value={line.counselling_note} maxLength={500}
                                             placeholder="e.g. take with food, complete the course"
                                             onChange={(e) => setLine(idx, { counselling_note: e.target.value })} />
                                     </FormField>
@@ -148,7 +148,7 @@ export default function Dispense({ rx, items, bill, drugOptions, staffOptions })
                                         <div className="mb-2 flex items-center justify-between">
                                             <span className="text-sm font-medium">Batch pick{line.substitute ? ' (substitute)' : ''}</span>
                                             <label className={cn('flex items-center gap-2 text-xs text-muted-foreground', line.substitute && 'opacity-40')}>
-                                                <input type="checkbox" checked={line.manual} disabled={line.substitute}
+                                                <Checkbox checked={line.manual} disabled={line.substitute}
                                                     onChange={(e) => setLine(idx, {
                                                         manual: e.target.checked,
                                                         batches: e.target.checked ? [{ batch_id: '', quantity: '' }] : [],
@@ -182,8 +182,8 @@ export default function Dispense({ rx, items, bill, drugOptions, staffOptions })
                                                                     label: `${bb.batch_no} · ${formatNumber(bb.qty)}${bb.expires_at ? ` · exp ${bb.expires_at}` : ''}`,
                                                                 }))} />
                                                         </div>
-                                                        <input type="number" step="any" min="0" placeholder="qty"
-                                                            value={b.quantity} className={cn(inputClass, 'w-24')}
+                                                        <Input type="number" step="any" min="0" placeholder="qty"
+                                                            value={b.quantity} className="w-24"
                                                             onChange={(e) => setLine(idx, {
                                                                 batches: line.batches.map((x, xi) => xi === bi ? { ...x, quantity: e.target.value } : x),
                                                             })} />
@@ -198,7 +198,7 @@ export default function Dispense({ rx, items, bill, drugOptions, staffOptions })
                                                     + batch
                                                 </Button>
                                                 <FormField label="Override reason" required className="mt-2">
-                                                    <input value={line.pick_reason} maxLength={300} className={inputClass}
+                                                    <Input value={line.pick_reason} maxLength={300}
                                                         placeholder="Why not FEFO? (I-2 — audited)"
                                                         onChange={(e) => setLine(idx, { pick_reason: e.target.value })} />
                                                 </FormField>
@@ -208,7 +208,7 @@ export default function Dispense({ rx, items, bill, drugOptions, staffOptions })
 
                                     <div className="sm:col-span-2 rounded-md border p-3">
                                         <label className="flex items-center gap-2 text-sm font-medium">
-                                            <input type="checkbox" checked={line.substitute}
+                                            <Checkbox checked={line.substitute}
                                                 onChange={(e) => setLine(idx, { substitute: e.target.checked, manual: false, batches: [] })} />
                                             <Repeat2 className="h-4 w-4" /> Substitute a different drug (B8.4)
                                         </label>
@@ -221,7 +221,7 @@ export default function Dispense({ rx, items, bill, drugOptions, staffOptions })
                                                         options={drugOptions.filter((d) => d.value !== item.drug_id)} />
                                                 </FormField>
                                                 <FormField label="Substitution reason" required hint="Audited old→new; invoiced at the dispensed drug's price">
-                                                    <input value={line.substitution_reason} maxLength={300} className={inputClass}
+                                                    <Input value={line.substitution_reason} maxLength={300}
                                                         onChange={(e) => setLine(idx, { substitution_reason: e.target.value })} />
                                                 </FormField>
                                             </div>
@@ -249,7 +249,7 @@ export default function Dispense({ rx, items, bill, drugOptions, staffOptions })
                                 options={staffOptions.map((u) => ({ value: u.id, label: u.name }))} />
                         </FormField>
                         <FormField label="Witness password" required>
-                            <input type="password" value={witness.witness_password} className={inputClass}
+                            <Input type="password" value={witness.witness_password}
                                 onChange={(e) => setWitness((w) => ({ ...w, witness_password: e.target.value }))} />
                         </FormField>
                     </div>

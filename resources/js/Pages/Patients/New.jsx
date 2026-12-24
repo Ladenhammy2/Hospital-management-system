@@ -6,23 +6,25 @@ import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
-import { Input } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, Input } from '@/src/components/ui/inputs';
 import { url } from '@/src/lib/url';
-
-const checkboxClass =
-    'h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]';
 
 const LEVELS = ['country', 'state', 'county', 'payam', 'boma', 'village'];
 
 function TextField({ label, name, form, required, hint, type = 'text', placeholder }) {
     return (
         <FormField label={label} required={required} error={form.errors[name]} hint={hint}>
-            <Input
-                type={type}
-                value={form.data[name]}
-                placeholder={placeholder}
-                onChange={(e) => form.setData(name, e.target.value)}
-            />
+            {type === 'date' ? (
+                <DatePicker clearable value={form.data[name]} placeholder={placeholder}
+                    onChange={(d) => form.setData(name, d)} />
+            ) : (
+                <Input
+                    type={type}
+                    value={form.data[name]}
+                    placeholder={placeholder}
+                    onChange={(e) => form.setData(name, e.target.value)}
+                />
+            )}
         </FormField>
     );
 }
@@ -162,9 +164,7 @@ export default function New({ patient = null, requiredFields, options, locations
                             {duplicates.map((d, i) => <li key={i}>{d}</li>)}
                         </ul>
                         <label className="flex items-center gap-2 font-medium">
-                            <input
-                                type="checkbox"
-                                className={checkboxClass}
+                            <Checkbox
                                 checked={form.data.allow_duplicate}
                                 onChange={(e) => form.setData('allow_duplicate', e.target.checked)}
                             />
@@ -181,9 +181,8 @@ export default function New({ patient = null, requiredFields, options, locations
                         </p>
                     )}
                     <label className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
-                        <input
-                            type="checkbox"
-                            className={checkboxClass + ' mt-0.5'}
+                        <Checkbox
+                            className="mt-0.5"
                             checked={form.data.is_unidentified}
                             onChange={(e) => form.setData('is_unidentified', e.target.checked)}
                         />
@@ -225,9 +224,7 @@ export default function New({ patient = null, requiredFields, options, locations
                         )}
                         <FormField label=" " error={form.errors.dob}>
                             <label className="flex h-9 items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className={checkboxClass}
+                                <Checkbox
                                     checked={estimateAge}
                                     onChange={(e) => toggleEstimate(e.target.checked)}
                                 />

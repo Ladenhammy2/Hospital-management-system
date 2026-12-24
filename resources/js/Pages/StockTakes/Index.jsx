@@ -13,6 +13,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input } from '@/src/components/ui/inputs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
@@ -98,8 +99,7 @@ export default function StockTakesIndex({ rows, stores, stats }) {
                             placeholder="Choose a store…" />
                     </FormField>
                     <FormField label="Note">
-                        <input value={form.note}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
+                        <Input value={form.note}
                             placeholder="e.g. Monthly count, spot check"
                             onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
                     </FormField>

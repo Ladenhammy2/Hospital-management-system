@@ -5,7 +5,7 @@ import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
-import { Input, Textarea } from '@/src/components/ui/inputs';
+import { Checkbox, Input, Textarea } from '@/src/components/ui/inputs';
 
 
 
@@ -80,18 +80,14 @@ export default function Form({ role, scopes }) {
                             />
                         </FormField>
                         <label className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-                            <input
-                                type="checkbox"
-                                className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                            <Checkbox
                                 checked={form.data.requires_mfa}
                                 onChange={(e) => form.setData('requires_mfa', e.target.checked)}
                             />
                             Require two-factor authentication
                         </label>
                         <label className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-                            <input
-                                type="checkbox"
-                                className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                            <Checkbox
                                 checked={form.data.active}
                                 onChange={(e) => form.setData('active', e.target.checked)}
                             />

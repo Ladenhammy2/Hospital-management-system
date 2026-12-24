@@ -14,7 +14,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Input, Textarea } from '@/src/components/ui/inputs';
+import { DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { useDebounce } from '@/src/hooks/use-debounce';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
@@ -276,8 +276,12 @@ export default function NursingTasks({ pending, resolved, stats }) {
 
                         <FormField label="Due" error={create.errors.due_at}
                             hint="Optional — leave blank for anytime.">
-                            <Input type="datetime-local" value={create.data.due_at}
-                                onChange={(e) => create.setData('due_at', e.target.value)} />
+                            <div className="flex gap-1.5">
+                                <DatePicker className="flex-1" clearable value={create.data.due_at.slice(0, 10)}
+                                    onChange={(d) => create.setData('due_at', d ? `${d}T${create.data.due_at.slice(11, 16) || '00:00'}` : '')} />
+                                <Input type="time" className="w-24" value={create.data.due_at.slice(11, 16)}
+                                    onChange={(e) => create.setData('due_at', `${create.data.due_at.slice(0, 10)}T${e.target.value}`)} />
+                            </div>
                         </FormField>
 
                         <DialogFooter>

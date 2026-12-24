@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import { Alert } from '@/src/components/ui/feedback';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
@@ -16,7 +17,7 @@ import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const statusVariant = {
     draft: 'outline', dispatched: 'info', received: 'success',
     part_received: 'warning', cancelled: 'destructive',
@@ -179,10 +180,10 @@ export default function Show({ transfer, items, shortageReasons, approverOptions
                                 <div className="space-y-3">
                                     {items.flatMap((i) => i.legs.map((l) => (
                                         <FormField key={l.id} label={`${i.drug} — batch ${l.batch_no}`}>
-                                            <input type="number" min="0" max={l.qty_dispatched} step="any"
+                                            <Input type="number" min="0" max={l.qty_dispatched} step="any"
                                                 value={qtyFor(l)}
                                                 onChange={(e) => setLegQtys((s) => ({ ...s, [l.id]: e.target.value }))}
-                                                className={`${inputClass} text-right`} />
+                                                className="text-right" />
                                         </FormField>
                                     )))}
                                     {anyShort && (
@@ -245,8 +246,8 @@ export default function Show({ transfer, items, shortageReasons, approverOptions
                         <DialogDescription>Draft only — no stock has moved. The reason is audited (U-2).</DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setCancelOpen(false)}>Back</Button>

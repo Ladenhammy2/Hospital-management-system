@@ -9,6 +9,7 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -21,7 +22,7 @@ import { formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const statusVariant = { unpaid: 'warning', part_paid: 'info', paid: 'success', cancelled: 'destructive' };
 const discountVariant = { pending: 'warning', approved: 'success', rejected: 'destructive', reversed: 'destructive' };
 
@@ -429,22 +430,22 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                             options={serviceOptions} />
                     </FormField>
                     <FormField label={lineForm.service_item_id ? 'Description override' : 'Free-text description'} required={!lineForm.service_item_id}>
-                        <input value={lineForm.description} maxLength={200} className={inputClass}
+                        <Input value={lineForm.description} maxLength={200}
                             onChange={(e) => setLineForm((f) => ({ ...f, description: e.target.value }))} />
                     </FormField>
                     <div className="grid grid-cols-2 gap-3">
                         <FormField label={lineForm.service_item_id ? 'Unit price (tariff)' : 'Unit price'} required={!lineForm.service_item_id}>
-                            <input type="number" step="any" min="0" value={lineForm.unit_price} disabled={!!lineForm.service_item_id}
-                                placeholder={lineForm.service_item_id ? 'Auto' : '0.00'} className={inputClass}
+                            <Input type="number" step="any" min="0" value={lineForm.unit_price} disabled={!!lineForm.service_item_id}
+                                placeholder={lineForm.service_item_id ? 'Auto' : '0.00'}
                                 onChange={(e) => setLineForm((f) => ({ ...f, unit_price: e.target.value }))} />
                         </FormField>
                         <FormField label="Quantity" required>
-                            <input type="number" step="any" min="0" value={lineForm.quantity} className={inputClass}
+                            <Input type="number" step="any" min="0" value={lineForm.quantity}
                                 onChange={(e) => setLineForm((f) => ({ ...f, quantity: e.target.value }))} />
                         </FormField>
                     </div>
                     <FormField label="Reason" required>
-                        <input value={lineForm.reason} maxLength={300} className={inputClass}
+                        <Input value={lineForm.reason} maxLength={300}
                             placeholder="Why this charge?" onChange={(e) => setLineForm((f) => ({ ...f, reason: e.target.value }))} />
                     </FormField>
                     <DialogFooter>
@@ -479,12 +480,12 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                                 options={[{ value: 'percent', label: 'Percent of open total' }, { value: 'amount', label: 'Fixed amount' }]} />
                         </FormField>
                         <FormField label={discountForm.mode === 'percent' ? 'Percent (0–100)' : 'Amount'} required>
-                            <input type="number" step="any" min="0" value={discountForm.value} className={inputClass}
+                            <Input type="number" step="any" min="0" value={discountForm.value}
                                 onChange={(e) => setDiscountForm((f) => ({ ...f, value: e.target.value }))} />
                         </FormField>
                     </div>
                     <FormField label="Reason" required>
-                        <input value={discountForm.reason} maxLength={300} className={inputClass}
+                        <Input value={discountForm.reason} maxLength={300}
                             placeholder="e.g. Staff dependant / social welfare"
                             onChange={(e) => setDiscountForm((f) => ({ ...f, reason: e.target.value }))} />
                     </FormField>
@@ -512,7 +513,7 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label={decision?.action === 'approve' ? 'Note (optional)' : 'Rejection note'} required={decision?.action === 'reject'}>
-                        <input value={decisionNote} maxLength={300} className={inputClass}
+                        <Input value={decisionNote} maxLength={300}
                             onChange={(e) => setDecisionNote(e.target.value)} />
                     </FormField>
                     <DialogFooter>
@@ -564,8 +565,7 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                         <DialogDescription>Creates a draft CLM- shell over this invoice — review and submit it to the sponsor.</DialogDescription>
                     </DialogHeader>
                     <FormField label="Notes (optional)">
-                        <textarea rows={3} value={claimNotes} maxLength={500}
-                            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
+                        <Textarea rows={3} value={claimNotes} maxLength={500}
                             onChange={(e) => setClaimNotes(e.target.value)} />
                     </FormField>
                     <DialogFooter>
@@ -586,7 +586,7 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Amount" required>
-                        <input type="number" step="any" min="0" value={depositForm?.amount ?? ''} className={inputClass}
+                        <Input type="number" step="any" min="0" value={depositForm?.amount ?? ''}
                             onChange={(e) => setDepositForm((f) => ({ ...f, amount: e.target.value }))} />
                     </FormField>
                     <DialogFooter>
@@ -608,7 +608,7 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                         <DialogDescription>F-1: the invoice stays as cancelled history — never deleted.</DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <input value={cancelReason} maxLength={300} className={inputClass}
+                        <Input value={cancelReason} maxLength={300}
                             onChange={(e) => setCancelReason(e.target.value)} />
                     </FormField>
                     <DialogFooter>

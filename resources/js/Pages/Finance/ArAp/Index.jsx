@@ -6,13 +6,14 @@ import { Section } from '@/src/components/ui/cards';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { DatePicker } from '@/src/components/ui/inputs';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 export default function ArApIndex({ report, filters }) {
     const { can } = usePermissions();
@@ -239,11 +240,9 @@ export default function ArApIndex({ report, filters }) {
             {/* As Of Filter */}
             <Section title="Report As Of Date" className="mb-6">
                 <form onSubmit={applyFilter} className="flex items-center gap-3">
-                    <input
-                        type="date"
-                        className={inputClass}
+                    <DatePicker
                         value={asOf}
-                        onChange={(e) => setAsOf(e.target.value)}
+                        onChange={(d) => setAsOf(d)}
                     />
                     <Button type="submit" size="sm" variant="outline">
                         <Filter className="mr-1 h-3.5 w-3.5" /> Recalculate Aging

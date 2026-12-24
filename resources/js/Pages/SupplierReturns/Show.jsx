@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import { Alert } from '@/src/components/ui/feedback';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
@@ -17,7 +18,7 @@ import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const statusVariant = { draft: 'outline', dispatched: 'info', cancelled: 'destructive' };
 const creditVariant = { open: 'warning', part_settled: 'info', settled: 'success', none: 'outline' };
 
@@ -213,9 +214,9 @@ export default function Show({ ret, items, applications, creditInvoices }) {
                                                     }))} />
                                             </FormField>
                                             <div className="flex gap-2">
-                                                <input type="number" min="0" step="any" value={creditAmt}
+                                                <Input type="number" min="0" step="any" value={creditAmt}
                                                     onChange={(e) => setCreditAmt(e.target.value)}
-                                                    placeholder="Amount" className={`${inputClass} text-right`} />
+                                                    placeholder="Amount" className="text-right" />
                                                 <Button size="sm" disabled={!creditInv || !(parseFloat(creditAmt) > 0)}
                                                     onClick={applyCredit}>
                                                     <Wallet className="h-4 w-4" /> Apply
@@ -264,8 +265,8 @@ export default function Show({ ret, items, applications, creditInvoices }) {
                         <DialogDescription>Draft only — no stock has moved. The reason is audited (U-2).</DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setCancelOpen(false)}>Back</Button>
@@ -286,8 +287,8 @@ export default function Show({ ret, items, applications, creditInvoices }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <textarea value={woReason} onChange={(e) => setWoReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={woReason} onChange={(e) => setWoReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setWoOpen(false)}>Back</Button>
@@ -308,8 +309,8 @@ export default function Show({ ret, items, applications, creditInvoices }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Supplier reference" required>
-                        <input value={rfNote} onChange={(e) => setRfNote(e.target.value)} maxLength={300}
-                            placeholder="credit note / payment ref" className={inputClass} />
+                        <Input value={rfNote} onChange={(e) => setRfNote(e.target.value)} maxLength={300}
+                            placeholder="credit note / payment ref" />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setRfOpen(false)}>Back</Button>

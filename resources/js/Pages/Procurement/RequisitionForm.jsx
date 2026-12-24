@@ -5,11 +5,12 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { FormField } from '@/src/components/ui/forms';
 import { Alert } from '@/src/components/ui/feedback';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B10.1 — raise or edit a requisition. The store is resolved from
  *  the actor's I-9 assignments server-side; the picker only appears
@@ -96,14 +97,14 @@ export default function RequisitionForm({ stores, drugs, suppliers, requisition 
                                     </div>
                                     <div className="col-span-2">
                                         <FormField label={i === 0 ? 'Qty' : ''} required={i === 0}>
-                                            <input type="number" min="0" step="any" value={l.quantity}
-                                                onChange={(e) => setLine(i, { quantity: e.target.value })} className={inputClass} />
+                                            <Input type="number" min="0" step="any" value={l.quantity}
+                                                onChange={(e) => setLine(i, { quantity: e.target.value })} />
                                         </FormField>
                                     </div>
                                     <div className="col-span-3">
                                         <FormField label={i === 0 ? 'Note' : ''}>
-                                            <input value={l.note} onChange={(e) => setLine(i, { note: e.target.value })}
-                                                className={inputClass} placeholder="optional" />
+                                            <Input value={l.note} onChange={(e) => setLine(i, { note: e.target.value })}
+                                                placeholder="optional" />
                                         </FormField>
                                     </div>
                                     <div className="col-span-1 pb-1">
@@ -135,12 +136,12 @@ export default function RequisitionForm({ stores, drugs, suppliers, requisition 
                                     options={supplierOptions} placeholder="Select supplier…" />
                             </FormField>
                             <FormField label="Needed by">
-                                <input type="date" value={form.needed_by}
-                                    onChange={(e) => setForm({ ...form, needed_by: e.target.value })} className={inputClass} />
+                                <DatePicker clearable value={form.needed_by}
+                                    onChange={(d) => setForm({ ...form, needed_by: d })} />
                             </FormField>
                             <FormField label="Note">
-                                <textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
-                                    rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                                <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
+                                    rows={3} />
                             </FormField>
                         </div>
                     </Section>

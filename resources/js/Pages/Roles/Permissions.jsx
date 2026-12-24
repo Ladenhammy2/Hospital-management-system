@@ -4,7 +4,7 @@ import { ShieldCheck } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
-import { Input } from '@/src/components/ui/inputs';
+import { Checkbox, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { cn } from '@/src/lib/utils';
 
@@ -95,10 +95,8 @@ export default function Permissions({ role, sections, matrix }) {
                                             <th key={cap} className="w-20 px-2 py-2 text-center font-medium">
                                                 <label className="inline-flex flex-col items-center gap-1">
                                                     {cap}
-                                                    <input
-                                                        type="checkbox"
+                                                    <Checkbox
                                                         disabled={!editable}
-                                                        className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
                                                         checked={section.pages.every(
                                                             (p) => form.data.permissions[p.key]?.[cap]
                                                         )}
@@ -125,10 +123,8 @@ export default function Permissions({ role, sections, matrix }) {
                                                 </td>
                                                 {CAPS.map((cap) => (
                                                     <td key={cap} className="px-2 py-2 text-center">
-                                                        <input
-                                                            type="checkbox"
+                                                        <Checkbox
                                                             disabled={!editable}
-                                                            className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
                                                             checked={Boolean(row[cap])}
                                                             onChange={(e) => setCap(page.key, cap, e.target.checked)}
                                                         />

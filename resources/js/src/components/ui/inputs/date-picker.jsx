@@ -7,7 +7,7 @@ import { MONTHS, MonthCalendar, monthStart, parse, today0 } from './calendar';
 /** Shared single-date picker — a trigger that opens the calendar panel.
  *  `value`/`onChange` use a Y-m-d string; onChange fires on day click
  *  ('' when cleared via `clearable`). */
-export function DatePicker({ value = '', onChange, placeholder = 'Pick a date', className, clearable = false }) {
+export function DatePicker({ value = '', onChange, placeholder = 'Pick a date', className, clearable = false, disabled = false, min, max }) {
     const [open, setOpen] = useState(false);
     const [month, setMonth] = useState(monthStart(today0()));
 
@@ -18,8 +18,8 @@ export function DatePicker({ value = '', onChange, placeholder = 'Pick a date', 
 
     return (
         <div className={cn('relative', className)}>
-            <button type="button" onClick={openPanel}
-                className={cn('flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-white px-3 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            <button type="button" onClick={openPanel} disabled={disabled}
+                className={cn('flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-white px-3 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
                     !value && 'text-muted-foreground')}>
                 <span className="flex min-w-0 items-center gap-2">
                     <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -42,7 +42,7 @@ export function DatePicker({ value = '', onChange, placeholder = 'Pick a date', 
                             )}
                         </div>
                         <MonthCalendar label="Date" month={month} onMonth={setMonth}
-                            from={value} to={value}
+                            from={value} to={value} min={min} max={max}
                             onPick={(day) => { onChange?.(day); setOpen(false); }} />
                     </div>
                 </>
@@ -54,7 +54,7 @@ export function DatePicker({ value = '', onChange, placeholder = 'Pick a date', 
 /** Shared month picker — a trigger that opens a year + month-grid panel.
  *  `value`/`onChange` use a Y-m string; onChange fires on month click
  *  ('' when cleared via `clearable`). */
-export function MonthPicker({ value = '', onChange, placeholder = 'Pick a month', className, clearable = false }) {
+export function MonthPicker({ value = '', onChange, placeholder = 'Pick a month', className, clearable = false, disabled = false }) {
     const [open, setOpen] = useState(false);
     const selected = parse(value ? `${value}-01` : '');
     const [year, setYear] = useState(today0().getFullYear());
@@ -66,8 +66,8 @@ export function MonthPicker({ value = '', onChange, placeholder = 'Pick a month'
 
     return (
         <div className={cn('relative', className)}>
-            <button type="button" onClick={openPanel}
-                className={cn('flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-white px-3 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            <button type="button" onClick={openPanel} disabled={disabled}
+                className={cn('flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-white px-3 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
                     !value && 'text-muted-foreground')}>
                 <span className="flex min-w-0 items-center gap-2">
                     <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />

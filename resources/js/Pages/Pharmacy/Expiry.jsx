@@ -8,6 +8,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input } from '@/src/components/ui/inputs';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -18,7 +19,7 @@ import { formatDate, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const EMPTY_WO = { quantity: '', adjustment_reason_id: '', approver_id: '', note: '' };
 
 /** B8.7 — expiry alerts: batches expired (red), ≤30 days (amber),
@@ -129,8 +130,7 @@ export default function Expiry({ store, expired, thirty, ninety, adjustmentReaso
                     </DialogHeader>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <FormField label={`Quantity (max ${wo ? formatNumber(wo.qty) : 0})`} required>
-                            <input type="number" step="any" min="0" max={wo?.qty} value={woForm.quantity}
-                                className={inputClass}
+                            <Input type="number" step="any" min="0" max={wo?.qty} value={woForm.quantity}
                                 onChange={(e) => setWoForm((f) => ({ ...f, quantity: e.target.value }))} />
                         </FormField>
                         <FormField label="Reason" required>
@@ -150,7 +150,7 @@ export default function Expiry({ store, expired, thirty, ninety, adjustmentReaso
                             </FormField>
                         )}
                         <FormField label="Note" className="sm:col-span-2">
-                            <input value={woForm.note} maxLength={300} className={inputClass}
+                            <Input value={woForm.note} maxLength={300}
                                 onChange={(e) => setWoForm((f) => ({ ...f, note: e.target.value }))} />
                         </FormField>
                     </div>

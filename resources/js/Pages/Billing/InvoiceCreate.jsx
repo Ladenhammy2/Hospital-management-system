@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import { FormField } from '@/src/components/ui/forms';
 import { Alert } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
@@ -14,7 +15,7 @@ import { formatAge } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const EMPTY_LINE = { service_item_id: '', description: '', unit_price: '', quantity: '1' };
 
 /** B9.1 — manual bill creation. A bill posts against a registered
@@ -104,22 +105,20 @@ export default function InvoiceCreate({ serviceOptions }) {
                                     </FormField>
                                     <FormField label={l.service_item_id ? 'Description override' : 'Free-text description'}
                                         required={!l.service_item_id} className="sm:col-span-4">
-                                        <input value={l.description} maxLength={200} disabled={false}
+                                        <Input value={l.description} maxLength={200} disabled={false}
                                             placeholder={l.service_item_id ? 'Optional' : 'e.g. Wound dressing'}
-                                            className={inputClass}
                                             onChange={(e) => setLine(idx, { description: e.target.value })} />
                                     </FormField>
                                     <FormField label={l.service_item_id ? 'Unit price (tariff)' : 'Unit price'} required={!l.service_item_id}
                                         className="sm:col-span-2">
-                                        <input type="number" step="any" min="0" value={l.unit_price}
+                                        <Input type="number" step="any" min="0" value={l.unit_price}
                                             disabled={!!l.service_item_id}
                                             placeholder={l.service_item_id ? 'Auto' : '0.00'}
-                                            className={cn(inputClass, l.service_item_id && 'bg-muted/50')}
+                                            className={cn(l.service_item_id && 'bg-muted/50')}
                                             onChange={(e) => setLine(idx, { unit_price: e.target.value })} />
                                     </FormField>
                                     <FormField label="Qty" required className="sm:col-span-1">
-                                        <input type="number" step="any" min="0" value={l.quantity}
-                                            className={inputClass}
+                                        <Input type="number" step="any" min="0" value={l.quantity}
                                             onChange={(e) => setLine(idx, { quantity: e.target.value })} />
                                     </FormField>
                                     <div className="flex items-center justify-end gap-2 sm:col-span-1">
@@ -168,8 +167,7 @@ export default function InvoiceCreate({ serviceOptions }) {
                     </Section>
 
                     <Section title="Reason" description="F-4 — why this bill is being raised; written to the audit trail.">
-                        <textarea rows={3} value={reason} maxLength={300} required
-                            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
+                        <Textarea rows={3} value={reason} maxLength={300} required
                             placeholder="e.g. Nurse dressing clinic — consumables"
                             onChange={(e) => setReason(e.target.value)} />
                         {errors.reason && <p className="mt-1 text-xs text-red-600">{errors.reason}</p>}

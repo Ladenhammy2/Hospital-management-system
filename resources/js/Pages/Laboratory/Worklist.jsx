@@ -22,7 +22,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -333,11 +333,11 @@ export default function Worklist({
                             <form onSubmit={scanReceive} className="mb-4 flex gap-2">
                                 <div className="relative flex-1">
                                     <ScanLine className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                                    <input
+                                    <Input
                                         value={accession}
                                         onChange={(e) => setAccession(e.target.value)}
                                         placeholder="Scan / type accession (LAB-…)"
-                                        className="h-9 w-full rounded-md border border-input bg-white pl-8 pr-3 font-mono text-sm shadow-sm"
+                                        className="pl-8 font-mono"
                                     />
                                 </div>
                                 <Button type="submit" size="sm" disabled={!accession.trim()}>Receive</Button>
@@ -415,11 +415,10 @@ export default function Worklist({
                             />
                         </FormField>
                         <FormField label="Note" hint="Optional detail for the ordering clinician">
-                            <input
+                            <Input
                                 value={rejectNote}
                                 onChange={(e) => setRejectNote(e.target.value)}
                                 maxLength={300}
-                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                             />
                         </FormField>
                     </div>

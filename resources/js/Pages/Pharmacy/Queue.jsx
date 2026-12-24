@@ -13,13 +13,13 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { EmptyState } from '@/src/components/ui/feedback';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { FormField } from '@/src/components/ui/forms';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B8.1 — the prescription queue. Signed and part-dispensed Rxs for
  *  this branch's pharmacy store, oldest first. Flags surface C-2/C-8
@@ -325,9 +325,9 @@ export default function Queue({ rows, recent, filters, returnReasons, hasStore, 
                     </DialogHeader>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <FormField label="Quantity" required>
-                            <input type="number" step="any" min="0"
+                            <Input type="number" step="any" min="0"
                                 max={ret ? ret.item.quantity - ret.item.returned_qty : 0}
-                                value={retForm.quantity} className={inputClass}
+                                value={retForm.quantity}
                                 onChange={(e) => setRetForm((f) => ({ ...f, quantity: e.target.value }))} />
                         </FormField>
                         <FormField label="Return reason" required hint="I-5 — master reasons only">
@@ -365,7 +365,7 @@ export default function Queue({ rows, recent, filters, returnReasons, hasStore, 
                                 options={(staffOptions ?? []).map((u) => ({ value: u.id, label: u.name }))} />
                         </FormField>
                         <FormField label="Witness password" required>
-                            <input type="password" value={saleWitness.witness_password} className={inputClass}
+                            <Input type="password" value={saleWitness.witness_password}
                                 onChange={(e) => setSaleWitness((w) => ({ ...w, witness_password: e.target.value }))} />
                         </FormField>
                     </div>
@@ -391,7 +391,7 @@ export default function Queue({ rows, recent, filters, returnReasons, hasStore, 
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Cancellation reason" required>
-                        <input value={cancelReason} maxLength={300} className={inputClass}
+                        <Input value={cancelReason} maxLength={300}
                             onChange={(e) => setCancelReason(e.target.value)} />
                     </FormField>
                     <DialogFooter>

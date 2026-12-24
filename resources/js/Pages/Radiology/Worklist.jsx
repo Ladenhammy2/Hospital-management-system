@@ -26,7 +26,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -419,12 +419,18 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Slot" required hint="Date + time the study is booked for">
-                        <input
-                            type="datetime-local"
-                            value={slot}
-                            onChange={(e) => setSlot(e.target.value)}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                        />
+                        <div className="flex gap-2">
+                            <DatePicker
+                                value={slot.split('T')[0] ?? ''}
+                                onChange={(d) => setSlot(d ? `${d}T${slot.split('T')[1]?.slice(0, 5) ?? '09:00'}` : '')}
+                            />
+                            <Input
+                                type="time"
+                                value={slot.split('T')[1]?.slice(0, 5) ?? ''}
+                                onChange={(e) => setSlot(slot.split('T')[0] ? `${slot.split('T')[0]}T${e.target.value}` : slot)}
+                                className="w-28"
+                            />
+                        </div>
                     </FormField>
                     <FormField label="Room" hint="Optional — modality-bound or shared rooms; slot overlaps are refused">
                         <SearchableSelect
@@ -455,11 +461,10 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" hint="Optional — audited either way">
-                        <input
+                        <Input
                             value={dropReason}
                             onChange={(e) => setDropReason(e.target.value)}
                             maxLength={300}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                         />
                     </FormField>
                     <DialogFooter>
@@ -481,11 +486,10 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Perform note" hint="Protocol, views, contrast given — optional">
-                        <input
+                        <Input
                             value={performNote}
                             onChange={(e) => setPerformNote(e.target.value)}
                             maxLength={300}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                         />
                     </FormField>
                     <DialogFooter>
@@ -514,22 +518,19 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                             ['consent', 'Contrast consent obtained'],
                         ].map(([key, label]) => (
                             <label key={key} className="flex items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
+                                <Checkbox
                                     checked={checklist[key]}
                                     onChange={(e) => setChecklist({ ...checklist, [key]: e.target.checked })}
-                                    className="h-4 w-4 rounded border-input"
                                 />
                                 {label}
                             </label>
                         ))}
                     </div>
                     <FormField label="Notes" hint="Optional — e.g. eGFR value, consent form ref">
-                        <input
+                        <Input
                             value={checklist.notes}
                             onChange={(e) => setChecklist({ ...checklist, notes: e.target.value })}
                             maxLength={500}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                         />
                     </FormField>
                     <DialogFooter>

@@ -25,15 +25,12 @@ import {
 } from '@/src/components/ui/dialogs';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
-import { Input } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { TAG_COLOURS } from '@/src/lib/constants';
 import { formatCurrency, formatDateTime } from '@/src/lib/formatters';
 import { cn } from '@/src/lib/utils';
-
-const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
 /** Whitelisted icons for meta.rowActions entries — extend as masters
  *  add row links. */
@@ -348,9 +345,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                         {/* selectAll — one chip that toggles every option (e.g. "Every day") */}
                         {f.selectAll && options.length > 0 && (
                             <label className="flex items-center gap-2 rounded-md border border-dashed border-[#0d6b58] px-3 py-2 text-sm font-medium">
-                                <input
-                                    type="checkbox"
-                                    className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                                <Checkbox
                                     checked={selected.length === options.length}
                                     onChange={(e) => form.setData(f.name, e.target.checked ? options.map((o) => o.id) : [])}
                                 />
@@ -359,9 +354,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                         )}
                         {options.map((o) => (
                             <label key={o.id} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                                <Checkbox
                                     checked={selected.includes(o.id)}
                                     onChange={() => toggle(o.id)}
                                 />
@@ -380,9 +373,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
             return (
                 <FormField key={f.name} label={f.label} error={error} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
                     <label className="flex h-9 items-center gap-2 text-sm">
-                        <input
-                            type="checkbox"
-                            className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                        <Checkbox
                             checked={Boolean(form.data[f.name])}
                             onChange={(e) => form.setData(f.name, e.target.checked)}
                         />
@@ -395,8 +386,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
         if (f.type === 'textarea') {
             return (
                 <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
-                    <textarea
-                        className={cn(selectClass, 'h-auto min-h-[72px] py-2')}
+                    <Textarea
                         value={common.value}
                         onChange={(e) => form.setData(f.name, e.target.value)}
                     />
@@ -409,14 +399,19 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
 
         return (
             <FormField key={f.name} label={f.label} required={f.required} error={error} hint={f.hint} className={f.span === 'full' ? 'sm:col-span-2' : undefined}>
-                <Input
-                    type={['number', 'date', 'time'].includes(f.type) ? f.type : 'text'}
-                    min={f.type === 'number' ? '0' : undefined}
-                    step={f.step}
-                    value={common.value}
-                    placeholder={f.placeholder}
-                    onChange={(e) => setField(f.name, e.target.value)}
-                />
+                {f.type === 'date' ? (
+                    <DatePicker clearable value={common.value} placeholder={f.placeholder}
+                        onChange={(d) => setField(f.name, d)} />
+                ) : (
+                    <Input
+                        type={['number', 'time'].includes(f.type) ? f.type : 'text'}
+                        min={f.type === 'number' ? '0' : undefined}
+                        step={f.step}
+                        value={common.value}
+                        placeholder={f.placeholder}
+                        onChange={(e) => setField(f.name, e.target.value)}
+                    />
+                )}
                 {sugg && (
                     <p className="text-xs text-muted-foreground">
                         cost {formatCurrency(sugg.cost)} · {sugg.margin}% {sugg.src} margin
@@ -703,8 +698,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                             <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
                         </FormField>
                         <FormField label="Description" error={form.errors.description} className="sm:col-span-2">
-                            <textarea
-                                className={cn(selectClass, 'h-auto min-h-[72px] py-2')}
+                            <Textarea
                                 value={form.data.description}
                                 onChange={(e) => form.setData('description', e.target.value)}
                             />
@@ -715,9 +709,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                         </FormField>
                         <FormField label="Active" error={form.errors.active}>
                             <label className="flex h-9 items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                                <Checkbox
                                     checked={form.data.active}
                                     onChange={(e) => form.setData('active', e.target.checked)}
                                 />
@@ -729,9 +721,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                             <div className="flex flex-wrap gap-2">
                                 {branchOptions.map((b) => (
                                     <label key={b.id} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-                                        <input
-                                            type="checkbox"
-                                            className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                                        <Checkbox
                                             checked={form.data.facility_ids.includes(b.id)}
                                             onChange={() => toggleFacility(b.id)}
                                         />
@@ -783,7 +773,7 @@ export default function MasterPage({ meta, rows, branchOptions, ...props }) {
                     </DialogHeader>
 
                     <div className="space-y-3">
-                        <input ref={fileRef} type="file" accept=".csv,text/csv" className="text-sm" />
+                        <Input ref={fileRef} type="file" accept=".csv,text/csv" className="text-sm" />
 
 
                         {importRows && (

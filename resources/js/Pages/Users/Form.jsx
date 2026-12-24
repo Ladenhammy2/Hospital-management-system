@@ -4,7 +4,7 @@ import { Section } from '@/src/components/ui/cards';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
-import { Input } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, Input } from '@/src/components/ui/inputs';
 import { cn } from '@/src/lib/utils';
 
 
@@ -20,9 +20,7 @@ function CheckboxGrid({ options, values, onToggle, disabledIds = [] }) {
                         disabledIds.includes(o.id) && 'opacity-50'
                     )}
                 >
-                    <input
-                        type="checkbox"
-                        className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+                    <Checkbox
                         checked={values.includes(o.id)}
                         disabled={disabledIds.includes(o.id)}
                         onChange={() => onToggle(o.id)}
@@ -148,18 +146,12 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                         </FormField>
                         <div className="grid grid-cols-2 gap-4">
                             <FormField label="Valid from" error={form.errors.valid_from}>
-                                <Input
-                                    type="date"
-                                    value={form.data.valid_from}
-                                    onChange={(e) => form.setData('valid_from', e.target.value)}
-                                />
+                                <DatePicker clearable value={form.data.valid_from}
+                                    onChange={(d) => form.setData('valid_from', d)} />
                             </FormField>
                             <FormField label="Valid to" error={form.errors.valid_to}>
-                                <Input
-                                    type="date"
-                                    value={form.data.valid_to}
-                                    onChange={(e) => form.setData('valid_to', e.target.value)}
-                                />
+                                <DatePicker clearable value={form.data.valid_to}
+                                    onChange={(d) => form.setData('valid_to', d)} />
                             </FormField>
                         </div>
                     </div>

@@ -1,16 +1,14 @@
 import { router } from '@inertiajs/react';
-import { ArrowDownToLine, ArrowRightLeft, PackageMinus, Pill, ReceiptText, X } from 'lucide-react';
+import { ArrowRightLeft, PackageMinus, Pill, ReceiptText, X } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
-import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { EmptyState } from '@/src/components/ui/feedback';
-import { DateRangePicker } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
-import { usePermissions } from '@/src/hooks/use-permissions';
+import { ReportToolbar } from '@/src/components/reports';
 import { formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
@@ -26,8 +24,6 @@ const TYPE_LABEL = {
  *  usage; transfers memo only. Value = leg qty × batch cost paid at
  *  receipt. Store filter is the actor's assigned stores (I-9). */
 export default function Consumption({ filters, stores, summary, byDrug, byStore, losses, transfers, detail, detailDrugId }) {
-    const { can } = usePermissions();
-
     const apply = (patch) => router.get(url('reports/consumption'), {
         from: filters.from, to: filters.to, store_id: filters.store_id || undefined, ...patch,
     }, { preserveState: true });
@@ -93,34 +89,17 @@ export default function Consumption({ filters, stores, summary, byDrug, byStore,
             description="B10.13 — stock consumed vs lost, derived from the ledger. Value at batch cost paid."
             breadcrumbs={[{ label: 'Procurement' }, { label: 'Consumption reports' }]}
         >
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                <div className="flex flex-wrap items-end gap-2">
-                    <div>
-                        <label className="mb-1 block text-xs font-medium text-muted-foreground">Store</label>
-                        <SearchableSelect
-                            value={filters.store_id ?? ''}
-                            onChange={(v) => apply({ store_id: v || undefined, drug_id: undefined })}
-                            options={stores.map((s) => ({ value: s.id, label: s.name }))}
-                            placeholder="All my stores"
-                            className="w-52"
-                        />
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-xs font-medium text-muted-foreground">Dates</label>
-                        <DateRangePicker
-                            value={{ from: filters.from, to: filters.to }}
-                            onChange={({ from, to }) => apply({ from: from || undefined, to: to || undefined, drug_id: undefined })}
-                        />
-                    </div>
-                </div>
-                {can('B10.13.export') && (
-                    <Button size="sm" variant="outline" asChild>
-                        <a href={url(`reports/consumption-export?from=${filters.from}&to=${filters.to}${filters.store_id ? `&store_id=${filters.store_id}` : ''}`)}>
-                            <ArrowDownToLine className="h-4 w-4" /> Export CSV
-                        </a>
-                    </Button>
-                )}
-            </div>
+            <ReportToolbar
+                route="reports/consumption"
+                filters={filters}
+                selects={[{
+                    key: 'store_id', label: 'Store', value: filters.store_id,
+                    options: stores.map((s) => ({ value: s.id, label: s.name })),
+                    placeholder: 'All my stores',
+                }]}
+                export={{ cap: 'B10.13.export', url: 'reports/consumption-export' }}
+                onApply={apply}
+            />
 
             <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-5">
                 <StatCard title="Consumed qty" value={formatNumber(summary.consumed_qty)} icon={Pill} />

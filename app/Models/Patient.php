@@ -159,6 +159,24 @@ class Patient extends Model
         ])));
     }
 
+    /** Whole years of age for aggregation: real dob first, then the
+     *  D-6 estimates (years alone, or months → under one year). NULL
+     *  when nothing is recorded — reports bucket it as "Not recorded". */
+    public function ageYears(): ?int
+    {
+        if ($this->dob) {
+            return (int) $this->dob->age;
+        }
+        if ($this->estimated_age_years !== null) {
+            return (int) $this->estimated_age_years;
+        }
+        if ($this->estimated_age_months !== null) {
+            return 0;
+        }
+
+        return null;
+    }
+
     /** "34 y", "7 m" for infants, or the stored estimate when dob is
      *  derived (D-6). */
     public function ageLabel(): ?string

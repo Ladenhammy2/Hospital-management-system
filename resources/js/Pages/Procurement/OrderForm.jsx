@@ -5,12 +5,13 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { FormField } from '@/src/components/ui/forms';
 import { Alert } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B10.2 — raise or edit a purchase order, optionally converting an
  *  approved requisition. The total is derived by the server (F-10);
@@ -129,14 +130,14 @@ export default function OrderForm({ stores, suppliers, drugs, requisitions, orde
                                     </div>
                                     <div className="col-span-3">
                                         <FormField label={i === 0 ? 'Qty' : ''} required={i === 0}>
-                                            <input type="number" min="0" step="any" value={l.quantity}
-                                                onChange={(e) => setLine(i, { quantity: e.target.value })} className={inputClass} />
+                                            <Input type="number" min="0" step="any" value={l.quantity}
+                                                onChange={(e) => setLine(i, { quantity: e.target.value })} />
                                         </FormField>
                                     </div>
                                     <div className="col-span-3">
                                         <FormField label={i === 0 ? 'Unit price' : ''} required={i === 0}>
-                                            <input type="number" min="0" step="0.01" value={l.unit_price}
-                                                onChange={(e) => setLine(i, { unit_price: e.target.value })} className={inputClass} />
+                                            <Input type="number" min="0" step="0.01" value={l.unit_price}
+                                                onChange={(e) => setLine(i, { unit_price: e.target.value })} />
                                         </FormField>
                                     </div>
                                     <div className="col-span-1 pb-1">
@@ -179,12 +180,12 @@ export default function OrderForm({ stores, suppliers, drugs, requisitions, orde
                                 </div>
                             )}
                             <FormField label="Expected on">
-                                <input type="date" value={form.expected_on}
-                                    onChange={(e) => setForm({ ...form, expected_on: e.target.value })} className={inputClass} />
+                                <DatePicker clearable value={form.expected_on}
+                                    onChange={(d) => setForm({ ...form, expected_on: d })} />
                             </FormField>
                             <FormField label="Note">
-                                <textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
-                                    rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                                <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
+                                    rows={3} />
                             </FormField>
                             <div className="flex items-center justify-between border-t pt-3">
                                 <span className="text-sm text-muted-foreground">Order total (derived)</span>

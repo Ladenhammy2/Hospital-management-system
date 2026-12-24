@@ -7,6 +7,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
+import { Textarea } from '@/src/components/ui/inputs';
 import { url } from '@/src/lib/url';
 
 /** S-10 — the break-glass prompt. A mandatory reason buys a
@@ -47,13 +48,12 @@ export default function BreakGlassDialog({ open, onOpenChange, target, id, what,
                 </DialogHeader>
                 <FormField label="Emergency reason" required
                     hint="At least 10 characters — e.g. 'Critical result, covering clinician unavailable'">
-                    <textarea
+                    <Textarea
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
                         minLength={10}
                         maxLength={300}
                         rows={3}
-                        className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
                     />
                 </FormField>
                 <DialogFooter>

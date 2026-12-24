@@ -13,13 +13,13 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DatePicker, DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const EMPTY_RECEIVE = { drug_id: '', quantity: '', batch_no: '', expires_at: '', unit_cost: '', supplier_id: '' };
 const EMPTY_ADJUST = { drug_id: '', pharmacy_batch_id: '', type: 'adjustment', direction: 'out', quantity: '', adjustment_reason_id: '', approver_id: '', note: '' };
 
@@ -230,20 +230,20 @@ export default function Stock({ store, drugs, movements, filters, drugOptions, s
                                 options={drugOptions} />
                         </FormField>
                         <FormField label="Quantity" required>
-                            <input type="number" step="any" min="0" value={receiveForm.quantity} className={inputClass}
+                            <Input type="number" step="any" min="0" value={receiveForm.quantity}
                                 onChange={(e) => setReceiveForm((f) => ({ ...f, quantity: e.target.value }))} />
                         </FormField>
                         <FormField label="Batch no." required>
-                            <input value={receiveForm.batch_no} maxLength={60} className={inputClass}
+                            <Input value={receiveForm.batch_no} maxLength={60}
                                 onChange={(e) => setReceiveForm((f) => ({ ...f, batch_no: e.target.value }))} />
                         </FormField>
                         <FormField label="Expires">
-                            <input type="date" value={receiveForm.expires_at} className={inputClass}
-                                onChange={(e) => setReceiveForm((f) => ({ ...f, expires_at: e.target.value }))} />
+                            <DatePicker clearable value={receiveForm.expires_at}
+                                onChange={(d) => setReceiveForm((f) => ({ ...f, expires_at: d }))} />
                         </FormField>
                         {canCost && (
                             <FormField label="Unit cost" hint="I-8 — B8.6.edit only">
-                                <input type="number" step="any" min="0" value={receiveForm.unit_cost} className={inputClass}
+                                <Input type="number" step="any" min="0" value={receiveForm.unit_cost}
                                     onChange={(e) => setReceiveForm((f) => ({ ...f, unit_cost: e.target.value }))} />
                             </FormField>
                         )}
@@ -302,7 +302,7 @@ export default function Stock({ store, drugs, movements, filters, drugOptions, s
                                 }))} />
                         </FormField>
                         <FormField label="Quantity" required>
-                            <input type="number" step="any" min="0" value={adjustForm.quantity} className={inputClass}
+                            <Input type="number" step="any" min="0" value={adjustForm.quantity}
                                 onChange={(e) => setAdjustForm((f) => ({ ...f, quantity: e.target.value }))} />
                         </FormField>
                         <FormField label="Reason" required={adjustForm.type === 'adjustment'} className="sm:col-span-2"
@@ -323,7 +323,7 @@ export default function Stock({ store, drugs, movements, filters, drugOptions, s
                             </FormField>
                         )}
                         <FormField label="Note" className="sm:col-span-2">
-                            <input value={adjustForm.note} maxLength={300} className={inputClass}
+                            <Input value={adjustForm.note} maxLength={300}
                                 onChange={(e) => setAdjustForm((f) => ({ ...f, note: e.target.value }))} />
                         </FormField>
                     </div>

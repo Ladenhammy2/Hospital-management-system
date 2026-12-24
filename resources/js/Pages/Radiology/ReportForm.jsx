@@ -23,6 +23,7 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -112,7 +113,7 @@ export default function ReportForm({ item, report, versions, templates }) {
         { study_uid: pacsUid, pacs_url: pacsUrl || null },
         { preserveScroll: true });
 
-    const textarea = 'w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm';
+
 
     return (
         <AppLayout
@@ -211,17 +212,16 @@ export default function ReportForm({ item, report, versions, templates }) {
                                     </div>
                                 )}
                                 <FormField label="Technique" hint="Views, contrast, dose — what was done">
-                                    <textarea rows={2} value={form.technique} onChange={set('technique')} className={textarea} />
+                                    <Textarea rows={2} value={form.technique} onChange={set('technique')} />
                                 </FormField>
                                 <FormField label="Findings" hint="What the study shows">
-                                    <textarea rows={8} value={form.findings} onChange={set('findings')} className={textarea} />
+                                    <Textarea rows={8} value={form.findings} onChange={set('findings')} />
                                 </FormField>
                                 <FormField label="Impression" required hint="The conclusion — required to submit">
-                                    <textarea rows={3} value={form.impression} onChange={set('impression')} className={textarea} />
+                                    <Textarea rows={3} value={form.impression} onChange={set('impression')} />
                                 </FormField>
                                 <FormField label="Internal note" hint="Desk note — not part of the printed report">
-                                    <input value={form.notes} onChange={set('notes')} maxLength={500}
-                                        className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                    <Input value={form.notes} onChange={set('notes')} maxLength={500} />
                                 </FormField>
                                 <div className="flex justify-end gap-2">
                                     <Button variant="outline" onClick={saveDraft}>
@@ -375,9 +375,9 @@ export default function ReportForm({ item, report, versions, templates }) {
                             {can('B7.4.create') && (
                                 <div className="mt-3 space-y-2 border-t pt-3">
                                     <div className="flex items-center gap-2">
-                                        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.dcm,.pdf"
+                                        <Input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.dcm,.pdf"
                                             onChange={(e) => setImageFiles(Array.from(e.target.files ?? []))}
-                                            className="w-full text-xs file:mr-2 file:rounded file:border-0 file:bg-teal-50 file:px-2 file:py-1 file:text-xs file:text-teal-700" />
+                                            className="text-xs file:mr-2 file:rounded file:border-0 file:bg-teal-50 file:px-2 file:py-1 file:text-xs file:text-teal-700" />
                                         <Button size="sm" variant="outline" disabled={imageFiles.length === 0 || uploading} onClick={uploadImage}>
                                             <Upload className="h-3.5 w-3.5" />
                                             Attach{imageFiles.length > 1 ? ` (${imageFiles.length})` : ''}
@@ -414,12 +414,12 @@ export default function ReportForm({ item, report, versions, templates }) {
                         )}
                         {can('B7.4.edit') && (
                             <div className="mt-3 space-y-2 border-t pt-3">
-                                <input value={pacsUid} onChange={(e) => setPacsUid(e.target.value)}
+                                <Input value={pacsUid} onChange={(e) => setPacsUid(e.target.value)}
                                     placeholder="Study Instance UID" maxLength={128}
-                                    className="h-9 w-full rounded-md border border-input bg-white px-3 font-mono text-xs shadow-sm" />
-                                <input value={pacsUrl} onChange={(e) => setPacsUrl(e.target.value)}
+                                    className="font-mono text-xs" />
+                                <Input value={pacsUrl} onChange={(e) => setPacsUrl(e.target.value)}
                                     placeholder="Viewer URL (optional)" maxLength={500}
-                                    className="h-9 w-full rounded-md border border-input bg-white px-3 text-xs shadow-sm" />
+                                    className="text-xs" />
                                 <Button size="sm" variant="outline" disabled={pacsUid.trim() === ''} onClick={linkPacs}>
                                     <Link2 className="h-3.5 w-3.5" /> {item.pacs_study_uid ? 'Relink' : 'Link'}
                                 </Button>
@@ -440,9 +440,8 @@ export default function ReportForm({ item, report, versions, templates }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Rejection reason" required>
-                        <input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}
-                            maxLength={300}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                        <Input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}
+                            maxLength={300} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setRejectOpen(false)}>Cancel</Button>
@@ -464,9 +463,8 @@ export default function ReportForm({ item, report, versions, templates }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Amendment reason" required>
-                        <input value={amendReason} onChange={(e) => setAmendReason(e.target.value)}
-                            maxLength={300}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                        <Input value={amendReason} onChange={(e) => setAmendReason(e.target.value)}
+                            maxLength={300} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setAmendOpen(false)}>Cancel</Button>

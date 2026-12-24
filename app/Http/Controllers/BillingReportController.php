@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Models\Invoice;
 use App\Models\PatientDeposit;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Response as FacadeResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -20,6 +20,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *  export cap. */
 class BillingReportController extends Controller
 {
+    use StreamsCsv;
+
     /** B9.9 — daily collection: one cashier-day reconciled. */
     public function dailyCollection(Request $request): Response|StreamedResponse
     {
@@ -99,7 +101,7 @@ class BillingReportController extends Controller
             AuditLogger::record('export', null, module: 'billing', pageKey: 'B9.9',
                 reason: "Collection CSV exported for {$from}–{$to}", user: $request->user());
 
-            return $this->csv("collection-{$from}_to_{$to}.csv", [
+            return $this->streamCsv("collection-{$from}_to_{$to}.csv", [
                 ['receipt', 'invoice', 'patient', 'amount', 'method', 'reference', 'cashier', 'shift', 'time'],
                 ...array_map(fn ($r) => [
                     $r['receipt'], $r['invoice'], $r['patient'], $r['amount'],
@@ -182,7 +184,7 @@ class BillingReportController extends Controller
             AuditLogger::record('export', null, module: 'billing', pageKey: 'B9.10',
                 reason: "Debtors CSV exported as of {$asOf}", user: $request->user());
 
-            return $this->csv("debtors-{$asOf}.csv", [
+            return $this->streamCsv("debtors-{$asOf}.csv", [
                 ['invoice', 'patient', 'mrn', 'payer', 'sponsor', 'raised', 'age_days', 'bucket', 'total', 'paid', 'due'],
                 ...$rows->map(fn ($r) => [
                     $r['number'], $r['patient'], $r['mrn'], $r['payer'], $r['sponsor'],
@@ -208,17 +210,5 @@ class BillingReportController extends Controller
         $request->merge(['export' => true]);
 
         return $this->debtors($request);
-    }
-
-    /** Minimal CSV streaming — same shape as the masters export. */
-    protected function csv(string $filename, array $rows): StreamedResponse
-    {
-        return FacadeResponse::streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            foreach ($rows as $row) {
-                fputcsv($out, $row);
-            }
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv']);
     }
 }

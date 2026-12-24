@@ -11,11 +11,12 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const statusVariant = {
     draft: 'outline', submitted: 'info', approved: 'success', rejected: 'destructive',
     issued: 'success', part_issued: 'warning', closed: 'secondary', cancelled: 'destructive',
@@ -156,10 +157,10 @@ export default function Show({ indent, items }) {
                             <div className="space-y-3">
                                 {items.filter((i) => i.open > 0).map((i) => (
                                     <FormField key={i.id} label={i.drug}>
-                                        <input type="number" min="0" max={i.open} step="any"
+                                        <Input type="number" min="0" max={i.open} step="any"
                                             value={qtys[i.id] ?? i.open}
                                             onChange={(e) => setQtys((s) => ({ ...s, [i.id]: e.target.value }))}
-                                            className={`${inputClass} text-right`} />
+                                            className="text-right" />
                                         <p className="mt-0.5 text-xs text-muted-foreground">open {formatNumber(i.open)}</p>
                                     </FormField>
                                 ))}
@@ -190,8 +191,8 @@ export default function Show({ indent, items }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <textarea value={reason} onChange={(e) => setReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={reason} onChange={(e) => setReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setReasonOpen(null)}>Back</Button>

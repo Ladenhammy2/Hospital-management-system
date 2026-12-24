@@ -16,7 +16,7 @@ import {
     DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Input } from '@/src/components/ui/inputs';
+import { Checkbox, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -32,8 +32,7 @@ const emptyContact = {
 function Flag({ label, checked, onChange }) {
     return (
         <label className="flex cursor-pointer items-center gap-2 text-sm">
-            <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}
-                className="h-4 w-4 rounded border-input text-[#0d4f43] focus:ring-[#0d4f43]" />
+            <Checkbox checked={checked} onChange={(e) => onChange(e.target.checked)} />
             {label}
         </label>
     );

@@ -11,6 +11,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
 import { Alert } from '@/src/components/ui/feedback';
+import { Textarea } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime } from '@/src/lib/formatters';
@@ -204,8 +205,7 @@ export default function ExpenseShow({ expense, currency }) {
                         </DialogHeader>
                         <div className="py-4">
                             <FormField label="Mandatory Void Reason" required error={error}>
-                                <textarea
-                                    className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
+                                <Textarea
                                     rows={3}
                                     placeholder="Explain why this expense is being voided…"
                                     value={reason}

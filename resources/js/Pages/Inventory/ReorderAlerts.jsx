@@ -8,6 +8,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { Checkbox } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -39,8 +40,8 @@ export default function ReorderAlerts({ alerts, stats }) {
             id: 'pick', header: '',
             cell: ({ row }) => row.original.in_flight
                 ? null
-                : <input type="checkbox" checked={!!picked[key(row.original)]}
-                    onChange={() => toggle(row.original)} className="h-4 w-4" />,
+                : <Checkbox checked={!!picked[key(row.original)]}
+                    onChange={() => toggle(row.original)} />,
         },
         {
             accessorKey: 'drug', header: 'Drug',

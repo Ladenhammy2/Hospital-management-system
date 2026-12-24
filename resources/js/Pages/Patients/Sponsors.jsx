@@ -16,7 +16,7 @@ import {
     DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Input } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -200,13 +200,13 @@ export default function Sponsors({ patient, links, sponsors }) {
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <FormField label="Valid from" error={form.errors.valid_from}>
-                                    <Input type="date" value={form.data.valid_from}
-                                        onChange={(e) => form.setData('valid_from', e.target.value)} />
+                                    <DatePicker clearable value={form.data.valid_from}
+                                        onChange={(d) => form.setData('valid_from', d)} />
                                 </FormField>
                                 <FormField label="Valid to" error={form.errors.valid_to}
                                     hint="Leave empty for open-ended">
-                                    <Input type="date" value={form.data.valid_to}
-                                        onChange={(e) => form.setData('valid_to', e.target.value)} />
+                                    <DatePicker clearable value={form.data.valid_to}
+                                        onChange={(d) => form.setData('valid_to', d)} />
                                 </FormField>
                             </div>
                             <FormField label="Coverage limit" error={form.errors.coverage_limit}
@@ -219,9 +219,8 @@ export default function Sponsors({ patient, links, sponsors }) {
                                     onChange={(e) => form.setData('notes', e.target.value)} />
                             </FormField>
                             <label className="flex cursor-pointer items-center gap-2 text-sm">
-                                <input type="checkbox" checked={form.data.is_primary}
-                                    onChange={(e) => form.setData('is_primary', e.target.checked)}
-                                    className="h-4 w-4 rounded border-input text-[#0d4f43] focus:ring-[#0d4f43]" />
+                                <Checkbox checked={form.data.is_primary}
+                                    onChange={(e) => form.setData('is_primary', e.target.checked)} />
                                 Primary payer (bills here first)
                             </label>
                             <div className="flex gap-2">

@@ -6,13 +6,14 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input } from '@/src/components/ui/inputs';
 import { Alert } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B10.11 — draft a supplier return: pick the store (I-9) and the
  *  supplier, then either anchor lines to his GRN receipts (qty caps
@@ -114,8 +115,8 @@ export default function Form({ preset, stores, suppliers, reasons, drugs }) {
                                 </FormField>
                             </div>
                             <FormField label="Note" error={errors.note} className="mt-3">
-                                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
-                                    placeholder="e.g. recall notice 12/2026" className={inputClass} />
+                                <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
+                                    placeholder="e.g. recall notice 12/2026" />
                             </FormField>
                         </Section>
 
@@ -147,10 +148,10 @@ export default function Form({ preset, stores, suppliers, reasons, drugs }) {
                                                 </td>
                                                 <td className="py-2 text-right font-mono">{formatNumber(g.qty_returnable)}</td>
                                                 <td className="py-2">
-                                                    <input type="number" min="0" max={g.qty_returnable} step="any"
+                                                    <Input type="number" min="0" max={g.qty_returnable} step="any"
                                                         value={picked[g.grn_item_id]?.qty ?? ''}
                                                         onChange={(e) => setPick(g.grn_item_id, { qty: e.target.value })}
-                                                        className={`${inputClass} text-right`} />
+                                                        className="text-right" />
                                                 </td>
                                                 <td className="py-2 pl-2">
                                                     {parseFloat(picked[g.grn_item_id]?.qty) > 0 && (
@@ -176,9 +177,9 @@ export default function Form({ preset, stores, suppliers, reasons, drugs }) {
                                             value: b.id,
                                             label: `${b.batch_no} · ${formatNumber(b.balance)}${b.expires_at ? ` · exp ${b.expires_at}` : ''}${b.quarantined ? ' · quarantined' : ''}`,
                                         }))} />
-                                    <input type="number" min="0" step="any" value={l.quantity}
+                                    <Input type="number" min="0" step="any" value={l.quantity}
                                         onChange={(e) => patchAdhoc(i, { quantity: e.target.value })}
-                                        placeholder="Qty" className={`${inputClass} text-right`} />
+                                        placeholder="Qty" className="text-right" />
                                     <div className="flex items-center gap-1">
                                         <div className="grow">
                                             <SearchableSelect value={l.reason_id} onChange={(v) => patchAdhoc(i, { reason_id: v })}

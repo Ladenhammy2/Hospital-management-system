@@ -6,12 +6,13 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input } from '@/src/components/ui/inputs';
 import { Alert } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
 import { formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B10.7 — draft a transfer: pick the source (one of my assigned
  *  stores, I-9) and destination (any active store), then the lines.
@@ -69,8 +70,8 @@ export default function Form({ sourceStores, destinations, drugs }) {
                                 </FormField>
                             </div>
                             <FormField label="Note" error={errors.note} className="mt-3">
-                                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
-                                    placeholder="e.g. weekly ward top-up" className={inputClass} />
+                                <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
+                                    placeholder="e.g. weekly ward top-up" />
                             </FormField>
                         </Section>
 
@@ -93,9 +94,9 @@ export default function Form({ sourceStores, destinations, drugs }) {
                                                 {errors[`items.${i}.drug_id`] && <p className="mt-1 text-xs text-red-600">{errors[`items.${i}.drug_id`]}</p>}
                                             </td>
                                             <td className="py-2">
-                                                <input type="number" min="0" step="any" value={l.quantity}
+                                                <Input type="number" min="0" step="any" value={l.quantity}
                                                     onChange={(e) => setLine(i, { quantity: e.target.value })}
-                                                    className={`${inputClass} text-right`} />
+                                                    className="text-right" />
                                                 {errors[`items.${i}.quantity`] && <p className="mt-1 text-xs text-red-600">{errors[`items.${i}.quantity`]}</p>}
                                             </td>
                                             <td className="py-2 pl-1 text-right">

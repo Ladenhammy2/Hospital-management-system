@@ -6,16 +6,14 @@ import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
-import { Input } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, Input } from '@/src/components/ui/inputs';
 import { useNotifications } from '@/src/hooks/use-notifications';
 import { usePermissions } from '@/src/hooks/use-permissions';
 
 function Toggle({ label, hint, checked, onChange, disabled }) {
     return (
         <label className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-            <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-input text-[#0d6b58] focus:ring-[#0d6b58]"
+            <Checkbox
                 checked={checked}
                 onChange={(e) => onChange(e.target.checked)}
                 disabled={disabled}
@@ -185,8 +183,8 @@ export default function Index({ values, currencies, languages, timezones, dateFo
 
                 <Section title="Financial" description="Used by billing and reports." grid>
                     <FormField label="Financial year start" required error={err('finance.year_start')}>
-                        <Input type="date" value={form.data.finance.year_start}
-                            onChange={(e) => form.setData('finance.year_start', e.target.value)}
+                        <DatePicker value={form.data.finance.year_start}
+                            onChange={(d) => form.setData('finance.year_start', d)}
                             disabled={!canEdit} />
                     </FormField>
                     <FormField label="Default drug margin %" error={err('finance.default_margin_percent')}

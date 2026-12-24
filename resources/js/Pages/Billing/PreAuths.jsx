@@ -8,7 +8,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DatePicker, DateRangePicker, Input } from '@/src/components/ui/inputs';
 import {
     Dialog, DialogContent, DialogDescription,
     DialogHeader, DialogTitle,
@@ -245,26 +245,20 @@ export default function PreAuths({ rows, filters, coverages, stats }) {
                                 ])} />
                         </FormField>
                         <FormField label="Amount requested" required>
-                            <input type="number" step="any" min="0" value={form.amount}
-                                onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
-                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                            <Input type="number" step="any" min="0" value={form.amount}
+                                onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
                         </FormField>
                         <div className="grid grid-cols-2 gap-3">
                             <FormField label="Requested from">
-                                <input type="date" value={form.valid_from}
-                                    onChange={(e) => setForm((f) => ({ ...f, valid_from: e.target.value }))}
-                                    className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                <DatePicker clearable value={form.valid_from} onChange={set('valid_from')} />
                             </FormField>
                             <FormField label="Requested until">
-                                <input type="date" value={form.valid_to}
-                                    onChange={(e) => setForm((f) => ({ ...f, valid_to: e.target.value }))}
-                                    className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                <DatePicker clearable value={form.valid_to} onChange={set('valid_to')} />
                             </FormField>
                         </div>
                         <FormField label="Note">
-                            <input value={form.note} onChange={set('note')} maxLength={500}
-                                placeholder="What the insurer is being asked to cover"
-                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                            <Input value={form.note} onChange={set('note')} maxLength={500}
+                                placeholder="What the insurer is being asked to cover" />
                         </FormField>
                         <div className="flex justify-end gap-2 pt-1">
                             <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
@@ -298,31 +292,26 @@ export default function PreAuths({ rows, filters, coverages, stats }) {
                             {verdictForm.verdict === 'approved' ? (
                                 <>
                                     <FormField label="Amount approved" required>
-                                        <input type="number" step="any" min="0"
-                                            value={verdictForm.amount_approved} onChange={setV('amount_approved')}
-                                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                        <Input type="number" step="any" min="0"
+                                            value={verdictForm.amount_approved} onChange={setV('amount_approved')} />
                                     </FormField>
                                     <div className="grid grid-cols-2 gap-3">
                                         <FormField label="Valid from">
-                                            <input type="date" value={verdictForm.valid_from} onChange={setV('valid_from')}
-                                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                            <DatePicker clearable value={verdictForm.valid_from} onChange={setV('valid_from')} />
                                         </FormField>
                                         <FormField label="Valid to">
-                                            <input type="date" value={verdictForm.valid_to} onChange={setV('valid_to')}
-                                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                            <DatePicker clearable value={verdictForm.valid_to} onChange={setV('valid_to')} />
                                         </FormField>
                                     </div>
                                 </>
                             ) : (
                                 <FormField label="Insurer's reason" required>
-                                    <input value={verdictForm.reason} onChange={setV('reason')} maxLength={500}
-                                        className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                    <Input value={verdictForm.reason} onChange={setV('reason')} maxLength={500} />
                                 </FormField>
                             )}
                             <FormField label="Insurer reference">
-                                <input value={verdictForm.insurer_ref} onChange={setV('insurer_ref')} maxLength={60}
-                                    placeholder="e.g. AUTH-7782"
-                                    className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                <Input value={verdictForm.insurer_ref} onChange={setV('insurer_ref')} maxLength={60}
+                                    placeholder="e.g. AUTH-7782" />
                             </FormField>
                             <div className="flex justify-end gap-2 pt-1">
                                 <Button variant="outline" onClick={() => setVerdictTarget(null)}>Cancel</Button>

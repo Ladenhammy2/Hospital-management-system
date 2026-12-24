@@ -26,7 +26,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -424,20 +424,17 @@ export default function Worklist({ lanes, stats, filters, roomOptions = [], cons
     const consentFields = (i) => i?.consent_required && (
         <div className="space-y-2">
             <label className="flex items-center gap-2 text-sm">
-                <input
-                    type="checkbox"
+                <Checkbox
                     checked={consent.obtained}
                     onChange={(e) => setConsent({ ...consent, obtained: e.target.checked })}
-                    className="h-4 w-4 rounded border-input"
                 />
                 Patient consent obtained and on file
             </label>
             <FormField label="Consent note" hint="Optional — form ref, witness, verbal consent">
-                <input
+                <Input
                     value={consent.note}
                     onChange={(e) => setConsent({ ...consent, note: e.target.value })}
                     maxLength={300}
-                    className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                 />
             </FormField>
             {/* B4.11 — attach the scanned signed form (posts
@@ -445,9 +442,9 @@ export default function Worklist({ lanes, stats, filters, roomOptions = [], cons
             {can('B4.11.create') && (
                 <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf"
+                        <Input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf"
                             onChange={(e) => setDocFiles(Array.from(e.target.files ?? []))}
-                            className="w-full text-xs file:mr-2 file:rounded file:border-0 file:bg-teal-50 file:px-2 file:py-1 file:text-xs file:text-teal-700" />
+                            className="text-xs file:mr-2 file:rounded file:border-0 file:bg-teal-50 file:px-2 file:py-1 file:text-xs file:text-teal-700" />
                         <Button type="button" size="sm" variant="outline" className="h-8 text-xs"
                             disabled={docFiles.length === 0 || docUploading}
                             onClick={() => uploadDocs(i.id)}>
@@ -518,12 +515,18 @@ export default function Worklist({ lanes, stats, filters, roomOptions = [], cons
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Slot" required hint="Date + time the procedure is booked for">
-                        <input
-                            type="datetime-local"
-                            value={slot}
-                            onChange={(e) => setSlot(e.target.value)}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
-                        />
+                        <div className="flex gap-2">
+                            <DatePicker
+                                value={slot.split('T')[0] ?? ''}
+                                onChange={(d) => setSlot(d ? `${d}T${slot.split('T')[1]?.slice(0, 5) ?? '09:00'}` : '')}
+                            />
+                            <Input
+                                type="time"
+                                value={slot.split('T')[1]?.slice(0, 5) ?? ''}
+                                onChange={(e) => setSlot(slot.split('T')[0] ? `${slot.split('T')[0]}T${e.target.value}` : slot)}
+                                className="w-28"
+                            />
+                        </div>
                     </FormField>
                     <FormField label="Room"
                         hint={scheduleTarget?.theatre
@@ -558,11 +561,10 @@ export default function Worklist({ lanes, stats, filters, roomOptions = [], cons
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" hint="Optional — audited either way">
-                        <input
+                        <Input
                             value={dropReason}
                             onChange={(e) => setDropReason(e.target.value)}
                             maxLength={300}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                         />
                     </FormField>
                     <DialogFooter>
@@ -607,11 +609,10 @@ export default function Worklist({ lanes, stats, filters, roomOptions = [], cons
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Outcome / completion note" hint="How it went, findings, instructions — optional">
-                        <input
+                        <Input
                             value={performNote}
                             onChange={(e) => setPerformNote(e.target.value)}
                             maxLength={500}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                         />
                     </FormField>
 
@@ -658,11 +659,11 @@ export default function Worklist({ lanes, stats, filters, roomOptions = [], cons
                                                     options={consumableOptions}
                                                 />
                                             )}
-                                            <input
+                                            <Input
                                                 type="number" min="0" step="any"
                                                 value={m.qty_used}
                                                 onChange={(e) => setMat(i, { qty_used: e.target.value })}
-                                                className="h-8 w-20 rounded-md border border-input bg-white px-2 text-right text-sm shadow-sm"
+                                                className="h-8 w-20 px-2 text-right"
                                             />
                                             {m.unit && <span className="w-10 text-xs text-muted-foreground">{m.unit}</span>}
                                             <button type="button" onClick={() => removeMat(i)}
@@ -673,38 +674,35 @@ export default function Worklist({ lanes, stats, filters, roomOptions = [], cons
                                         {m.drug_id !== '' && (
                                             <div className="flex items-center gap-2">
                                                 <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                                    <input
-                                                        type="checkbox"
+                                                    <Checkbox
                                                         checked={m.manual}
                                                         onChange={(e) => {
                                                             setMat(i, { manual: e.target.checked, batch_id: '', pick_reason: '' });
                                                             if (e.target.checked) loadBatches(completeTarget, m.drug_id);
                                                         }}
-                                                        className="h-3 w-3 rounded border-input"
+                                                        className="h-3 w-3"
                                                     />
                                                     pick batch manually (FEFO bypass)
                                                 </label>
                                                 {m.manual && (
                                                     <>
-                                                        <select
+                                                        <SearchableSelect
                                                             value={m.batch_id}
-                                                            onChange={(e) => setMat(i, { batch_id: e.target.value })}
-                                                            className="h-7 flex-1 rounded-md border border-input bg-white px-1.5 text-xs"
-                                                        >
-                                                            <option value="">— batch —</option>
-                                                            {(batchFeeds[m.drug_id]?.batches ?? []).map((b) => (
-                                                                <option key={b.id} value={b.id} disabled={!b.issuable}>
-                                                                    {b.batch_no} · {b.qty} on hand{b.expires_at ? ` · exp ${b.expires_at}` : ''}
-                                                                    {!b.issuable ? ' (not issuable)' : ''}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                        <input
+                                                            onChange={(v) => setMat(i, { batch_id: v })}
+                                                            placeholder="— batch —"
+                                                            options={(batchFeeds[m.drug_id]?.batches ?? []).map((b) => ({
+                                                                value: String(b.id),
+                                                                label: `${b.batch_no} · ${b.qty} on hand${b.expires_at ? ` · exp ${b.expires_at}` : ''}${!b.issuable ? ' (not issuable)' : ''}`,
+                                                                disabled: !b.issuable,
+                                                            }))}
+                                                            className="h-7 flex-1 px-1.5 text-xs"
+                                                        />
+                                                        <Input
                                                             value={m.pick_reason}
                                                             onChange={(e) => setMat(i, { pick_reason: e.target.value })}
                                                             placeholder="reason (required)"
                                                             maxLength={200}
-                                                            className="h-7 flex-1 rounded-md border border-input bg-white px-2 text-xs"
+                                                            className="h-7 flex-1 px-2 text-xs"
                                                         />
                                                     </>
                                                 )}

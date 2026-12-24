@@ -26,7 +26,7 @@ import { formatCurrency } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'outline' };
 const STATUS_LABEL = {
@@ -303,19 +303,19 @@ export default function WalkIn({ orders, genders = [], anesthesiaOptions = [] })
                                 ) : (
                                     <div className="grid gap-3 sm:grid-cols-3">
                                         <FormField label="First name" required error={form.errors.buyer_first_name}>
-                                            <input value={buyer.first_name} maxLength={60} className={inputClass}
+                                            <Input value={buyer.first_name} maxLength={60}
                                                 onChange={(e) => setBuyer((b) => ({ ...b, first_name: e.target.value }))} />
                                         </FormField>
                                         <FormField label="Second name" error={form.errors.buyer_middle_name}>
-                                            <input value={buyer.middle_name} maxLength={60} className={inputClass}
+                                            <Input value={buyer.middle_name} maxLength={60}
                                                 onChange={(e) => setBuyer((b) => ({ ...b, middle_name: e.target.value }))} />
                                         </FormField>
                                         <FormField label="Last name" required error={form.errors.buyer_last_name}>
-                                            <input value={buyer.last_name} maxLength={60} className={inputClass}
+                                            <Input value={buyer.last_name} maxLength={60}
                                                 onChange={(e) => setBuyer((b) => ({ ...b, last_name: e.target.value }))} />
                                         </FormField>
                                         <FormField label="Age" error={form.errors.buyer_age}>
-                                            <input type="number" min="0" max="150" value={buyer.age} className={inputClass}
+                                            <Input type="number" min="0" max="150" value={buyer.age}
                                                 onChange={(e) => setBuyer((b) => ({ ...b, age: e.target.value }))} />
                                         </FormField>
                                         <FormField label="Gender" required error={form.errors.buyer_gender_id}
@@ -381,7 +381,7 @@ export default function WalkIn({ orders, genders = [], anesthesiaOptions = [] })
                                             {t.price != null
                                                 ? <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(t.price)}</Badge>
                                                 : <Badge variant="warning" className="text-[10px]">no price</Badge>}
-                                            <input className="h-7 w-36 rounded-md border border-input bg-white px-2 text-xs"
+                                            <Input className="h-7 w-36 px-2 text-xs"
                                                 value={t.site} maxLength={100} placeholder="site… e.g. left forearm"
                                                 onChange={(e) => procField(t.key, 'site', e.target.value)} />
                                             <SearchableSelect className="h-7 w-32 text-xs" value={t.anesthesia}

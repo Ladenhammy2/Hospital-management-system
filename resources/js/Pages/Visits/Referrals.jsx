@@ -16,7 +16,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
+import { Checkbox, DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -350,7 +350,7 @@ export default function Referrals({ rows, stats, direction, referrerOptions, spe
                             required={!create.data.referrer_id}>
                             <div className="space-y-1.5">
                                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                                    <input type="checkbox" checked={otherFacility}
+                                    <Checkbox checked={otherFacility}
                                         onChange={(e) => {
                                             setOtherFacility(e.target.checked);
                                             if (e.target.checked) create.setData('referrer_id', '');

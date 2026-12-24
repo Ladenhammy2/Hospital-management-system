@@ -8,6 +8,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker, Input } from '@/src/components/ui/inputs';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -16,7 +17,7 @@ import { FormField } from '@/src/components/ui/forms';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate } from '@/src/lib/formatters';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const EMPTY = { service_item_id: '', patient_category_id: '', price: '', effective_from: '' };
 
 /** A9.4 — effective-dated service tariffs (M-2). New rows land
@@ -161,11 +162,11 @@ export default function ServicePrices({ rows, serviceOptions, categoryOptions, r
                                 options={categoryOptions} />
                         </FormField>
                         <FormField label="Effective from" required>
-                            <input type="date" value={form.effective_from} className={inputClass}
-                                onChange={(e) => setForm((f) => ({ ...f, effective_from: e.target.value }))} />
+                            <DatePicker value={form.effective_from}
+                                onChange={(d) => setForm((f) => ({ ...f, effective_from: d }))} />
                         </FormField>
                         <FormField label="Price" required className="sm:col-span-2">
-                            <input type="number" step="any" min="0" value={form.price} className={inputClass}
+                            <Input type="number" step="any" min="0" value={form.price}
                                 onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} />
                         </FormField>
                     </div>

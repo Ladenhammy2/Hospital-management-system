@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -17,7 +18,7 @@ import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const statusVariant = {
     pending_match: 'warning', matched: 'info', variance: 'destructive',
     paid: 'success', cancelled: 'secondary',
@@ -235,8 +236,8 @@ export default function SupplierInvoiceShow({ invoice, items, payments, paymentM
                         <Section title="Post payment" description="Recorded against this invoice — reversed only by another user.">
                             <div className="space-y-3">
                                 <FormField label="Amount" required>
-                                    <input type="number" min="0" step="0.01" value={form.amount}
-                                        onChange={(e) => setForm({ ...form, amount: e.target.value })} className={inputClass} />
+                                    <Input type="number" min="0" step="0.01" value={form.amount}
+                                        onChange={(e) => setForm({ ...form, amount: e.target.value })} />
                                 </FormField>
                                 <FormField label="Method" required>
                                     <SearchableSelect value={form.method} onChange={(v) => setForm({ ...form, method: v })}
@@ -244,8 +245,8 @@ export default function SupplierInvoiceShow({ invoice, items, payments, paymentM
                                 </FormField>
                                 {needsReference && (
                                     <FormField label="Reference" required>
-                                        <input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })}
-                                            placeholder="cheque no / bank ref / txn id" className={inputClass} />
+                                        <Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })}
+                                            placeholder="cheque no / bank ref / txn id" />
                                     </FormField>
                                 )}
                                 <Button className="w-full" disabled={!valid} onClick={pay}>
@@ -264,8 +265,8 @@ export default function SupplierInvoiceShow({ invoice, items, payments, paymentM
                         <DialogDescription>A bill entered wrongly or never owed — mandatory reason, audited (U-2).</DialogDescription>
                     </DialogHeader>
                     <FormField label="Cancellation reason" required>
-                        <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setCancelOpen(false)}>Back</Button>
@@ -283,8 +284,8 @@ export default function SupplierInvoiceShow({ invoice, items, payments, paymentM
                         <DialogDescription>Mandatory reason — the invoice reopens as matched (U-2/F-1).</DialogDescription>
                     </DialogHeader>
                     <FormField label="Reversal reason" required>
-                        <textarea value={reverseReason} onChange={(e) => setReverseReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={reverseReason} onChange={(e) => setReverseReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setReverseTarget(null)}>Back</Button>

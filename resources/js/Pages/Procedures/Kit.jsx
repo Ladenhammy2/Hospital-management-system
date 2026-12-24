@@ -8,7 +8,7 @@ import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
-import { Input } from '@/src/components/ui/inputs';
+import { Checkbox, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
@@ -49,10 +49,10 @@ export default function Kit({ procedure, kit = [], consumableOptions = [] }) {
             cell: ({ row }) => {
                 const l = row.original;
                 return editing?.id === l.id ? (
-                    <input type="number" min="0.001" step="any"
+                    <Input type="number" min="0.001" step="any"
                         value={editing.default_qty}
                         onChange={(e) => setEditing({ ...editing, default_qty: e.target.value })}
-                        className="h-7 w-20 rounded-md border border-input bg-white px-1.5 text-right text-sm shadow-sm" />
+                        className="h-7 w-20 px-1.5 text-right" />
                 ) : <span className="tabular-nums">{l.default_qty}</span>;
             },
         },
@@ -61,9 +61,9 @@ export default function Kit({ procedure, kit = [], consumableOptions = [] }) {
             cell: ({ row }) => {
                 const l = row.original;
                 return editing?.id === l.id ? (
-                    <input value={editing.unit_label} maxLength={20}
+                    <Input value={editing.unit_label} maxLength={20}
                         onChange={(e) => setEditing({ ...editing, unit_label: e.target.value })}
-                        className="h-7 w-20 rounded-md border border-input bg-white px-1.5 text-sm shadow-sm" />
+                        className="h-7 w-20 px-1.5" />
                 ) : <span className="text-muted-foreground">{l.unit ?? '—'}</span>;
             },
         },
@@ -72,9 +72,8 @@ export default function Kit({ procedure, kit = [], consumableOptions = [] }) {
             cell: ({ row }) => {
                 const l = row.original;
                 return editing?.id === l.id ? (
-                    <input type="checkbox" checked={!!editing.required}
-                        onChange={(e) => setEditing({ ...editing, required: e.target.checked })}
-                        className="h-4 w-4 rounded border-input" />
+                    <Checkbox checked={!!editing.required}
+                        onChange={(e) => setEditing({ ...editing, required: e.target.checked })} />
                 ) : l.required ? <Badge variant="warning" className="text-[10px]">required</Badge>
                     : <span className="text-xs text-muted-foreground">optional</span>;
             },
@@ -84,9 +83,8 @@ export default function Kit({ procedure, kit = [], consumableOptions = [] }) {
             cell: ({ row }) => {
                 const l = row.original;
                 return editing?.id === l.id ? (
-                    <input type="checkbox" checked={!!editing.billable}
-                        onChange={(e) => setEditing({ ...editing, billable: e.target.checked })}
-                        className="h-4 w-4 rounded border-input" />
+                    <Checkbox checked={!!editing.billable}
+                        onChange={(e) => setEditing({ ...editing, billable: e.target.checked })} />
                 ) : l.billable ? <Badge variant="secondary" className="text-[10px]">billable</Badge>
                     : <span className="text-xs text-muted-foreground">absorbed</span>;
             },
@@ -161,16 +159,14 @@ export default function Kit({ procedure, kit = [], consumableOptions = [] }) {
                                 onChange={(e) => setForm({ ...form, unit_label: e.target.value })} />
                         </FormField>
                         <label className={cn('mb-2 flex items-center gap-1.5 text-xs text-muted-foreground')}>
-                            <input type="checkbox" checked={form.required}
-                                onChange={(e) => setForm({ ...form, required: e.target.checked })}
-                                className="h-3.5 w-3.5 rounded border-input" />
+                            <Checkbox checked={form.required}
+                                onChange={(e) => setForm({ ...form, required: e.target.checked })} />
                             kit-required
                         </label>
                         <label className={cn('mb-2 flex items-center gap-1.5 text-xs text-muted-foreground')}
                             title="Billable lines invoice with the procedure (the package); off = absorbed in the procedure price — stock still deducts">
-                            <input type="checkbox" checked={form.billable}
-                                onChange={(e) => setForm({ ...form, billable: e.target.checked })}
-                                className="h-3.5 w-3.5 rounded border-input" />
+                            <Checkbox checked={form.billable}
+                                onChange={(e) => setForm({ ...form, billable: e.target.checked })} />
                             billable
                         </label>
                         <Button className="mb-0.5" onClick={add}

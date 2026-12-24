@@ -272,6 +272,17 @@ const DRUG_MASTER_MENU = [
     { label: 'Return Reasons', href: 'masters/stock-return-reasons', icon: Undo2, permission: 'A8.23.view' },
 ];
 
+/** View caps for every report catalogued on /reports — the hub link
+ *  shows when the actor holds any of them (each report still gates
+ *  itself server-side). Mirrors config/reports.php keys. */
+const REPORT_CAPS = [
+    'B14.1.view', 'B14.2.view', 'B14.3.view', 'B14.4.view', 'B14.5.view',
+    'B14.6.view', 'B14.7.view', 'B14.8.view', 'B14.9.view', 'B14.10.view',
+    'B14.11.view', 'B14.12.view', 'B6.7.view', 'B9.9.view', 'B9.10.view',
+    'B10.13.view', 'B12.2.view', 'B12.3.view', 'B12.5.view',
+    'A1.5.view', 'A1.7.view',
+];
+
 const OTHER_MENU = [
     { label: 'Statistics', href: 'statistics', icon: BarChart3, permission: 'B14.11.view' },
     { label: 'Help & Center', href: 'help', icon: HelpCircle },
@@ -280,7 +291,7 @@ const OTHER_MENU = [
     { label: 'Settings', href: 'settings', icon: Settings, permission: 'A1.6.view' },
     { label: 'Login audit', href: 'login-audit', icon: Activity, permission: 'A1.5.view' },
     { label: 'Audit trail', href: 'audit-trail', icon: FileText, permission: 'A1.7.view' },
-    { label: 'Reports', href: 'reports', icon: FileText, permission: 'B14.1.view' },
+    { label: 'Reports', href: 'reports', icon: FileText, permission: REPORT_CAPS },
 ];
 
 const STORAGE_KEY = 'clinic.sidebar.collapsed';
@@ -302,7 +313,11 @@ export function Sidebar({ className }) {
     }, [collapsed]);
 
     const visibleItems = (items) =>
-        items.filter((item) => !item.permission || can(item.permission));
+        items.filter((item) => {
+            const p = item.permission;
+            if (!p) return true;
+            return Array.isArray(p) ? p.some((slug) => can(slug)) : can(p);
+        });
 
     const NavItem = ({ item }) => {
         const active = currentPath.startsWith(`/${item.href}`);

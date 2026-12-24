@@ -13,12 +13,14 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 export default function SupplierPaymentsIndex({ payments, openInvoices, bankAccounts, methods, referenceRequired, filters, stats }) {
     const { can } = usePermissions();
@@ -272,30 +274,24 @@ export default function SupplierPaymentsIndex({ payments, openInvoices, bankAcco
             {/* Payment History Register */}
             <Section title="Supplier Disbursements Register" description="Audit log of all processed supplier payments.">
                 <form onSubmit={applyFilters} className="mb-4 flex flex-wrap items-center gap-3">
-                    <input
-                        type="date"
-                        className="h-9 rounded-md border border-input bg-white px-3 text-sm"
+                    <DatePicker
+                        clearable
                         value={filterForm.from}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, from: e.target.value }))}
-                        title="From Date"
+                        onChange={(d) => setFilterForm((f) => ({ ...f, from: d }))}
                     />
                     <span className="text-muted-foreground">to</span>
-                    <input
-                        type="date"
-                        className="h-9 rounded-md border border-input bg-white px-3 text-sm"
+                    <DatePicker
+                        clearable
                         value={filterForm.to}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, to: e.target.value }))}
-                        title="To Date"
+                        onChange={(d) => setFilterForm((f) => ({ ...f, to: d }))}
                     />
-                    <select
-                        className="h-9 rounded-md border border-input bg-white px-3 text-sm"
+                    <SearchableSelect
+                        className="w-40"
                         value={filterForm.status}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, status: e.target.value }))}
-                    >
-                        <option value="">All Statuses</option>
-                        <option value="posted">Posted</option>
-                        <option value="reversed">Reversed</option>
-                    </select>
+                        onChange={(v) => setFilterForm((f) => ({ ...f, status: v }))}
+                        placeholder="All Statuses"
+                        options={[['posted', 'Posted'], ['reversed', 'Reversed']]}
+                    />
                     <Button type="submit" size="sm" variant="outline">
                         <Filter className="mr-1 h-3.5 w-3.5" /> Filter
                     </Button>
@@ -328,44 +324,38 @@ export default function SupplierPaymentsIndex({ payments, openInvoices, bankAcco
                         </DialogHeader>
                         <div className="space-y-4 py-4">
                             <FormField label="Amount to Disburse" required error={payErrors.amount}>
-                                <input
+                                <Input
                                     type="number"
                                     step="0.01"
                                     min="0.01"
                                     max={payingInvoice?.balance_due}
-                                    className={`${inputClass} font-mono`}
+                                    className="font-mono"
                                     value={payForm.amount}
                                     onChange={(e) => setPayForm((f) => ({ ...f, amount: e.target.value }))}
                                 />
                             </FormField>
 
                             <FormField label="Payment Method" required error={payErrors.method}>
-                                <select
-                                    className={inputClass}
+                                <SearchableSelect
                                     value={payForm.method}
-                                    onChange={(e) => setPayForm((f) => ({ ...f, method: e.target.value }))}
-                                >
-                                    <option value="bank">Bank Transfer</option>
-                                    <option value="cheque">Cheque</option>
-                                    <option value="mobile">Mobile Money</option>
-                                    <option value="cash">Cash on Hand</option>
-                                </select>
+                                    onChange={(v) => v !== '' && setPayForm((f) => ({ ...f, method: v }))}
+                                    options={[
+                                        ['bank', 'Bank Transfer'],
+                                        ['cheque', 'Cheque'],
+                                        ['mobile', 'Mobile Money'],
+                                        ['cash', 'Cash on Hand'],
+                                    ]}
+                                />
                             </FormField>
 
                             {['bank', 'cheque'].includes(payForm.method) && (
                                 <FormField label="Disbursing Bank Account" required error={payErrors.bank_account_id}>
-                                    <select
-                                        className={inputClass}
+                                    <SearchableSelect
                                         value={payForm.bank_account_id}
-                                        onChange={(e) => setPayForm((f) => ({ ...f, bank_account_id: e.target.value }))}
-                                    >
-                                        <option value="">Select Bank Account…</option>
-                                        {bankAccounts.map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                                {b.label}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        onChange={(v) => setPayForm((f) => ({ ...f, bank_account_id: v }))}
+                                        placeholder="Select Bank Account…"
+                                        options={bankAccounts.map((b) => ({ value: b.id, label: b.label }))}
+                                    />
                                 </FormField>
                             )}
 
@@ -374,8 +364,7 @@ export default function SupplierPaymentsIndex({ payments, openInvoices, bankAcco
                                 required={referenceRequired.includes(payForm.method)}
                                 error={payErrors.reference}
                             >
-                                <input
-                                    className={inputClass}
+                                <Input
                                     placeholder="Cheque #, EFT transaction code, or M-Pesa ref"
                                     value={payForm.reference}
                                     onChange={(e) => setPayForm((f) => ({ ...f, reference: e.target.value }))}
@@ -407,8 +396,7 @@ export default function SupplierPaymentsIndex({ payments, openInvoices, bankAcco
                         </DialogHeader>
                         <div className="py-4">
                             <FormField label="Mandatory Reversal Reason" required error={reverseError}>
-                                <textarea
-                                    className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
+                                <Textarea
                                     rows={3}
                                     placeholder="State why this supplier disbursement is being reversed…"
                                     value={reverseReason}

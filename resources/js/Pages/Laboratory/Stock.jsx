@@ -19,13 +19,13 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const EMPTY_REAGENT = { code: '', name: '', unit_of_measure_id: '', reorder_level: '' };
 const EMPTY_MOVE = { lab_reagent_id: '', type: 'receipt', direction: 'in', quantity: '', batch_no: '', expires_at: '', reason: '' };
 
@@ -291,12 +291,12 @@ export default function Stock({ reagents, movements, unitOptions, stats, filters
                     <div className="grid gap-4 sm:grid-cols-2">
                         {reagentDialog?.mode === 'new' && (
                             <FormField label="Code" required hint="Short unique code">
-                                <input value={reagentForm.code} maxLength={30} className={inputClass}
+                                <Input value={reagentForm.code} maxLength={30}
                                     onChange={(e) => setReagentForm((f) => ({ ...f, code: e.target.value }))} />
                             </FormField>
                         )}
                         <FormField label="Name" required className={reagentDialog?.mode === 'new' ? '' : 'sm:col-span-2'}>
-                            <input value={reagentForm.name} maxLength={120} className={inputClass}
+                            <Input value={reagentForm.name} maxLength={120}
                                 onChange={(e) => setReagentForm((f) => ({ ...f, name: e.target.value }))} />
                         </FormField>
                         <FormField label="Unit" hint="What a quantity of one means">
@@ -306,13 +306,13 @@ export default function Stock({ reagents, movements, unitOptions, stats, filters
                                 options={unitOptions} />
                         </FormField>
                         <FormField label="Reorder level" hint="Balance at/below this flags LOW">
-                            <input type="number" step="any" min="0" value={reagentForm.reorder_level} className={inputClass}
+                            <Input type="number" step="any" min="0" value={reagentForm.reorder_level}
                                 onChange={(e) => setReagentForm((f) => ({ ...f, reorder_level: e.target.value }))} />
                         </FormField>
                         {reagentDialog?.mode === 'edit' && (
                             <FormField label="Active" hint="Inactive reagents can't take movements">
                                 <label className="flex h-9 items-center gap-2 text-sm">
-                                    <input type="checkbox" checked={!!reagentForm.active}
+                                    <Checkbox checked={!!reagentForm.active}
                                         onChange={(e) => setReagentForm((f) => ({ ...f, active: e.target.checked }))} />
                                     Active
                                 </label>
@@ -358,7 +358,7 @@ export default function Stock({ reagents, movements, unitOptions, stats, filters
                                 ]} />
                         </FormField>
                         <FormField label="Quantity" required>
-                            <input type="number" step="any" min="0" value={moveForm.quantity} className={inputClass}
+                            <Input type="number" step="any" min="0" value={moveForm.quantity}
                                 onChange={(e) => setMoveForm((f) => ({ ...f, quantity: e.target.value }))} />
                         </FormField>
                         {moveForm.type === 'adjustment' && (
@@ -370,19 +370,19 @@ export default function Stock({ reagents, movements, unitOptions, stats, filters
                         )}
                         <FormField label="Batch no."
                             hint={moveForm.type === 'usage' ? 'Blank → earliest-expiry batch drawn' : 'Lot reference'}>
-                            <input value={moveForm.batch_no} maxLength={60} className={inputClass}
+                            <Input value={moveForm.batch_no} maxLength={60}
                                 onChange={(e) => setMoveForm((f) => ({ ...f, batch_no: e.target.value }))} />
                         </FormField>
                         {moveForm.type === 'receipt' && (
                             <FormField label="Expires" hint="Batch expiry date">
-                                <input type="date" value={moveForm.expires_at} className={inputClass}
-                                    onChange={(e) => setMoveForm((f) => ({ ...f, expires_at: e.target.value }))} />
+                                <DatePicker clearable value={moveForm.expires_at}
+                                    onChange={(d) => setMoveForm((f) => ({ ...f, expires_at: d }))} />
                             </FormField>
                         )}
                         <FormField label={moveForm.type === 'receipt' ? 'Reason' : 'Reason (required)'}
                             required={moveForm.type !== 'receipt'} className="sm:col-span-2"
                             hint={moveForm.type === 'receipt' ? 'Optional — e.g. PO number' : 'Why stock is leaving or changing (I-5)'}>
-                            <input value={moveForm.reason} maxLength={300} className={inputClass}
+                            <Input value={moveForm.reason} maxLength={300}
                                 onChange={(e) => setMoveForm((f) => ({ ...f, reason: e.target.value }))} />
                         </FormField>
                     </div>

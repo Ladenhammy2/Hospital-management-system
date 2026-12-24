@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Services\ArApReportService;
 use App\Services\AuditLogger;
 use App\Support\TenantContext;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *  F-10: Derived ledger calculation of debtor and creditor positions. */
 class ArApReportController extends Controller
 {
+    use StreamsCsv;
+
     public function __construct(private readonly ArApReportService $service) {}
 
     /** GET /finance/ar-ap — AR and AP aging grids and summaries. */
@@ -55,45 +58,37 @@ class ArApReportController extends Controller
             module: 'finance', pageKey: 'B12.2', reason: "AR/AP aging CSV exported as of {$asOf}"
         );
 
-        $filename = "ar_ap_aging_{$asOf}.csv";
-
-        return response()->streamDownload(function () use ($report, $type) {
-            $handle = fopen('php://output', 'w');
-
-            if (in_array($type, ['all', 'ar'], true)) {
-                fputcsv($handle, ['--- PATIENT ACCOUNTS RECEIVABLE ---']);
-                fputcsv($handle, ['Invoice #', 'Patient Name', 'MRN', 'Invoice Date', 'Total', 'Paid', 'Due Balance', 'Age (Days)', 'Aging Bracket']);
-                foreach ($report['patient_ar']['rows'] as $r) {
-                    fputcsv($handle, [
-                        $r['number'], $r['debtor'], $r['mrn'], $r['date'], $r['total'], $r['paid'], $r['due'], $r['age_days'], $r['bucket'],
-                    ]);
-                }
-
-                fputcsv($handle, []);
-                fputcsv($handle, ['--- INSURER / SPONSOR RECEIVABLE ---']);
-                fputcsv($handle, ['Claim #', 'Insurer / Sponsor Name', 'Submission Date', 'Claimed', 'Remitted', 'Due Balance', 'Age (Days)', 'Aging Bracket']);
-                foreach ($report['insurer_ar']['rows'] as $r) {
-                    fputcsv($handle, [
-                        $r['number'], $r['debtor'], $r['date'], $r['total'], $r['paid'], $r['due'], $r['age_days'], $r['bucket'],
-                    ]);
-                }
+        $rows = [];
+        if (in_array($type, ['all', 'ar'], true)) {
+            $rows[] = ['--- PATIENT ACCOUNTS RECEIVABLE ---'];
+            $rows[] = ['Invoice #', 'Patient Name', 'MRN', 'Invoice Date', 'Total', 'Paid', 'Due Balance', 'Age (Days)', 'Aging Bracket'];
+            foreach ($report['patient_ar']['rows'] as $r) {
+                $rows[] = [
+                    $r['number'], $r['debtor'], $r['mrn'], $r['date'], $r['total'], $r['paid'], $r['due'], $r['age_days'], $r['bucket'],
+                ];
             }
 
-            if (in_array($type, ['all', 'ap'], true)) {
-                fputcsv($handle, []);
-                fputcsv($handle, ['--- ACCOUNTS PAYABLE (SUPPLIERS) ---']);
-                fputcsv($handle, ['Supplier Invoice #', 'Supplier Name', 'Invoice Date', 'Invoice Total', 'Paid Amount', 'Balance Due', 'Age (Days)', 'Aging Bracket']);
-                foreach ($report['supplier_ap']['rows'] as $r) {
-                    fputcsv($handle, [
-                        $r['number'], $r['creditor'], $r['date'], $r['total'], $r['paid'], $r['due'], $r['age_days'], $r['bucket'],
-                    ]);
-                }
+            $rows[] = [];
+            $rows[] = ['--- INSURER / SPONSOR RECEIVABLE ---'];
+            $rows[] = ['Claim #', 'Insurer / Sponsor Name', 'Submission Date', 'Claimed', 'Remitted', 'Due Balance', 'Age (Days)', 'Aging Bracket'];
+            foreach ($report['insurer_ar']['rows'] as $r) {
+                $rows[] = [
+                    $r['number'], $r['debtor'], $r['date'], $r['total'], $r['paid'], $r['due'], $r['age_days'], $r['bucket'],
+                ];
             }
+        }
 
-            fclose($handle);
-        }, $filename, [
-            'Content-Type' => 'text/csv',
-            'Cache-Control' => 'no-cache, no-store, must-revalidate',
-        ]);
+        if (in_array($type, ['all', 'ap'], true)) {
+            $rows[] = [];
+            $rows[] = ['--- ACCOUNTS PAYABLE (SUPPLIERS) ---'];
+            $rows[] = ['Supplier Invoice #', 'Supplier Name', 'Invoice Date', 'Invoice Total', 'Paid Amount', 'Balance Due', 'Age (Days)', 'Aging Bracket'];
+            foreach ($report['supplier_ap']['rows'] as $r) {
+                $rows[] = [
+                    $r['number'], $r['creditor'], $r['date'], $r['total'], $r['paid'], $r['due'], $r['age_days'], $r['bucket'],
+                ];
+            }
+        }
+
+        return $this->streamCsv("ar_ap_aging_{$asOf}.csv", $rows);
     }
 }

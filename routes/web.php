@@ -1321,6 +1321,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/supplier-returns/{supplierReturn}/refund', [\App\Http\Controllers\SupplierReturnController::class, 'refund'])
         ->middleware('permission:B10.11,edit')->name('supplier-returns.refund');
 
+    // B14 — reporting hub: a permission-free catalog filtered to the
+    // entries the actor can view; each report route gates itself.
+    Route::get('/reports', [\App\Http\Controllers\ReportsController::class, 'index'])
+        ->name('reports.index');
+
     // B10.13 — consumption reports: a derived ledger rollup. Consumption
     // (dispense/issue/usage) vs losses (write-offs/returns/adjustments);
     // transfers memo'd. Store filter rides assigned stores (I-9).
@@ -1328,6 +1333,19 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B10.13,view')->name('reports.consumption');
     Route::get('/reports/consumption-export', [\App\Http\Controllers\ConsumptionReportController::class, 'export'])
         ->middleware('permission:B10.13,export')->name('reports.consumption.export');
+
+    // B14.1 / B14.3 — clinical reports: daily OPD statistics and patient
+    // demographics (registrations + census). Derived reads (F-10); view
+    // and export audited. Engines: DailyOpdReportService /
+    // DemographicsReportService; window via ReportRange.
+    Route::get('/reports/daily-opd', [\App\Http\Controllers\ClinicalReportsController::class, 'dailyOpd'])
+        ->middleware('permission:B14.1,view')->name('reports.daily-opd');
+    Route::get('/reports/daily-opd-export', [\App\Http\Controllers\ClinicalReportsController::class, 'dailyOpdExport'])
+        ->middleware('permission:B14.1,export')->name('reports.daily-opd.export');
+    Route::get('/reports/demographics', [\App\Http\Controllers\ClinicalReportsController::class, 'demographics'])
+        ->middleware('permission:B14.3,view')->name('reports.demographics');
+    Route::get('/reports/demographics-export', [\App\Http\Controllers\ClinicalReportsController::class, 'demographicsExport'])
+        ->middleware('permission:B14.3,export')->name('reports.demographics.export');
 
     // B12.1 — General Ledger journal entries: manual vouchers, draft/post
     // lifecycle, and immutable reversal (F-1).

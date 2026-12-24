@@ -13,7 +13,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
 import { EmptyState } from '@/src/components/ui/feedback';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
@@ -126,19 +126,16 @@ export default function ShiftsIndex({ rows, filters, ownOpenShift, supervisor, s
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Opening float" required>
-                        <input type="number" step="any" min="0" value={form.opening_float}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
+                        <Input type="number" step="any" min="0" value={form.opening_float}
                             onChange={(e) => setForm((f) => ({ ...f, opening_float: e.target.value }))} />
                     </FormField>
                     <FormField label="Counter / till">
-                        <input value={form.counter}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
+                        <Input value={form.counter}
                             placeholder="e.g. Main counter"
                             onChange={(e) => setForm((f) => ({ ...f, counter: e.target.value }))} />
                     </FormField>
                     <FormField label="Note">
-                        <input value={form.note}
-                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
+                        <Input value={form.note}
                             onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
                     </FormField>
                     <DialogFooter>

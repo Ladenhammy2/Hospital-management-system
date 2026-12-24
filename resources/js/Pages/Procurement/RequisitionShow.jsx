@@ -14,6 +14,7 @@ import {
 import { FormField } from '@/src/components/ui/forms';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { Alert } from '@/src/components/ui/feedback';
+import { Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -214,8 +215,8 @@ export default function RequisitionShow({ requisition: req, items, orders }) {
                         <DialogDescription>Mandatory reason — audited (U-2). Approved requisitions are committed; cancel the PO instead.</DialogDescription>
                     </DialogHeader>
                     <FormField label="Cancellation reason" required>
-                        <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setCancelOpen(false)}>Back</Button>
@@ -233,8 +234,8 @@ export default function RequisitionShow({ requisition: req, items, orders }) {
                         <DialogDescription>Mandatory reason — the requester sees this and the rejection is audited (U-2).</DialogDescription>
                     </DialogHeader>
                     <FormField label="Rejection reason" required>
-                        <textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setRejectOpen(false)}>Back</Button>

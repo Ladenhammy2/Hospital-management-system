@@ -1030,6 +1030,42 @@ Every request is evaluated against all dimensions that apply. All must pass.
 >   (P-5); self-service `/hr/my-payslips` + payslip view/print for the
 >   staff-linked employee only (P-1 — denied views audit). Pages
 >   `/hr/payroll` register + `/hr/payroll/{run}` review.
+>
+> **Built:** B14 Reporting hub + conventions — `GET /reports` is a
+> permission-free catalog (`ReportsController`) driven by
+> `config/reports.php`, filtered server-side by
+> `User::hasPermission({key}, 'view')`; entries carry
+> `available => false` "coming soon" tiles until their report ships, so
+> the hub ships first and B14.x pages land under it. Every report follows
+> the same contract: `GET /reports/{slug}` (view audited, U-1) +
+> `GET /reports/{slug}-export` under `{key}.export`, `from`/`to` windows
+> resolved by `App\Support\ReportRange` (month-to-date default, ≤366
+> days), CSV streamed via the `App\Http\Controllers\Concerns\StreamsCsv`
+> trait, and the page's filter bar is the shared `ReportToolbar`
+> component (`resources/js/src/components/reports/`). The sidebar
+> `Reports` entry shows when the actor holds any catalogued `*.view` cap.
+> - **B14.1 Daily OPD statistics** (`/reports/daily-opd`,
+>   `DailyOpdReportService`): attendances = non-cancelled visits in the
+>   window; "new" is the MoH convention — the patient's first-ever
+>   non-cancelled visit at this facility (`MIN(id)` subquery), all later
+>   ones revisit; splits by day, visit type, status, referral source,
+>   doctor, and the age×sex MoH grid; consultation wait from
+>   `queue_tokens.called_at − arrived_at` (avg/median/max).
+> - **B14.3 Demographic reports** (`/reports/demographics`,
+>   `DemographicsReportService`): two lenses — registrations inside the
+>   window (per-day + age×sex + category/referral/location) and the
+>   registered-base census at the window end (`registered_at ≤ to`,
+>   `merged_into_id` excluded — merged records are duplicates, not
+>   people). Ages resolve via `Patient::ageYears()` (dob → estimated
+>   years → estimated months ⇒ under 1 → "Not recorded") bucketed by
+>   `App\Support\AgeBands` over `config/clinic.php`
+>   `report_age_bands` (MoH bands, env-retunable); sex buckets map the
+>   HL7 `genders.standard_code` (M/F → male/female, rest → other).
+> Pending reports: B14.2 morbidity, B14.4 doctor performance, B14.5
+> revenue, B14.6 lab workload/TAT, B14.7 stock valuation, B14.8 expiry,
+> B14.9 notifiable disease, B14.10 MoH/DHIS2, B14.11 dashboard, B14.12
+> audit reports — the hub already indexes the existing reports (B6.7,
+> B9.9, B9.10, B10.13, B12.2, B12.3, B12.5, A1.5, A1.7) alongside them.
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 
@@ -1212,7 +1248,7 @@ Every request is evaluated against all dimensions that apply. All must pass.
 - **K-5** Background jobs are idempotent, retry safely, run under a service identity with explicit scope, and log without patient data.
 - **K-6** Code is typed, documented and free of dead code and unreported placeholders. No commented-out secrets, test accounts or debug switches in any committed file.
 - **K-7** Feature flags and configuration never disable a security control in production.
-- **K-8** Pages use the shared component library (`resources/js/src/`) exclusively. Raw `<input>`, `<select>` and `<textarea>` elements and hardcoded ad-hoc form styling are forbidden; every form control is `Input`, `Textarea`, `SearchableSelect` or a shared wrapper, every date/range/month field is `DatePicker`/`DateRangePicker`/`MonthPicker` (never `type="date"`/`month`/`datetime-local`), every list view is `DataTable`, every shell is `AppLayout`, and all money and dates render through `formatters.js`/`MoneyDisplay` with the tenant defaults (currency, precision, timezone, date format). New UI needs land in the shared library first, then in pages.
+- **K-8** Pages use the shared component library (`resources/js/src/`) exclusively. Raw `<input>`, `<select>` and `<textarea>` elements and hardcoded ad-hoc form styling are forbidden; every form control is `Input`, `Textarea`, `SearchableSelect` or a shared wrapper, every date/range/month field is `DatePicker`/`DateRangePicker`/`MonthPicker` (never `type="date"`/`month`/`datetime-local`), every report filter bar is `ReportToolbar`, every list view is `DataTable`, every shell is `AppLayout`, and all money and dates render through `formatters.js`/`MoneyDisplay` with the tenant defaults (currency, precision, timezone, date format). New UI needs land in the shared library first, then in pages.
 
 ## 14. Testing and CI (T)
 

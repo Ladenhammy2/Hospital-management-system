@@ -23,7 +23,7 @@ import {
     DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Input, Textarea } from '@/src/components/ui/inputs';
+import { DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -310,10 +310,9 @@ export default function Allergies({ patient, allergies, conditions, allergenOpti
                                 />
                             </FormField>
                             <FormField label="First noted" error={errors?.noted_on}>
-                                <Input
-                                    type="date"
+                                <DatePicker clearable
                                     value={allergyForm.data.noted_on}
-                                    onChange={(e) => allergyForm.setData('noted_on', e.target.value)}
+                                    onChange={(d) => allergyForm.setData('noted_on', d)}
                                 />
                             </FormField>
                         </div>
@@ -389,10 +388,9 @@ export default function Allergies({ patient, allergies, conditions, allergenOpti
                                 />
                             </FormField>
                             <FormField label="Diagnosed on" error={errors?.diagnosed_on}>
-                                <Input
-                                    type="date"
+                                <DatePicker clearable
                                     value={conditionForm.data.diagnosed_on}
-                                    onChange={(e) => conditionForm.setData('diagnosed_on', e.target.value)}
+                                    onChange={(d) => conditionForm.setData('diagnosed_on', d)}
                                 />
                             </FormField>
                         </div>

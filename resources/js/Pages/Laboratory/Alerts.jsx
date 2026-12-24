@@ -18,7 +18,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -243,12 +243,11 @@ export default function Alerts({ open, acknowledged, stats, filters }) {
                     </DialogHeader>
                     <FormField label="Acknowledgement note" required
                         hint="e.g. Dr X informed at 14:30 — repeat sample sent">
-                        <textarea
+                        <Textarea
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
                             maxLength={300}
                             rows={3}
-                            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
                         />
                     </FormField>
                     <DialogFooter>

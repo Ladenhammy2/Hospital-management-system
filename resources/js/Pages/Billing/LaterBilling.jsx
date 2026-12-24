@@ -8,7 +8,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -160,10 +160,10 @@ export default function LaterBilling({ rows, filters, stats, sponsors }) {
             <Section title="Corporate / sponsor bills"
                 description="One row per patient coverage — the unit a claim paper goes out on. Prepare and submit it from here.">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <input value={q} onChange={(e) => setQ(e.target.value)}
+                    <Input value={q} onChange={(e) => setQ(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && apply()}
                         placeholder="Invoice, patient, MRN or sponsor…"
-                        className="h-9 w-64 rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                        className="w-64" />
                     <SearchableSelect value={status} onChange={(v) => { setStatus(v); apply({ status: v }); }}
                         options={STATUS_OPTS} className="w-52" />
                     <SearchableSelect value={sponsor} onChange={(v) => { setSponsor(v); apply({ sponsor: v }); }}

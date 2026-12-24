@@ -6,10 +6,12 @@ import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
 import { Alert } from '@/src/components/ui/feedback';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker, Input } from '@/src/components/ui/inputs';
 import { formatCurrency } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 export default function JournalForm({ glAccounts, costCenters, defaultDate, currency }) {
     const [form, setForm] = useState({
@@ -89,16 +91,13 @@ export default function JournalForm({ glAccounts, costCenters, defaultDate, curr
                 <Section title="Voucher Header" description="Specify entry date, fiscal parameters, and overall purpose.">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <FormField label="Entry Date" required error={errors.entry_date}>
-                            <input
-                                type="date"
-                                className={inputClass}
+                            <DatePicker
                                 value={form.entry_date}
-                                onChange={(e) => setForm((f) => ({ ...f, entry_date: e.target.value }))}
+                                onChange={(d) => setForm((f) => ({ ...f, entry_date: d }))}
                             />
                         </FormField>
                         <FormField label="Voucher Memo / Description" required error={errors.memo}>
-                            <input
-                                className={inputClass}
+                            <Input
                                 placeholder="e.g. Monthly accruals, bank charge adjustment"
                                 value={form.memo}
                                 onChange={(e) => setForm((f) => ({ ...f, memo: e.target.value }))}
@@ -138,58 +137,47 @@ export default function JournalForm({ glAccounts, costCenters, defaultDate, curr
                                 {form.lines.map((line, idx) => (
                                     <tr key={idx} className="border-b last:border-0">
                                         <td className="py-2 pr-2">
-                                            <select
-                                                className={inputClass}
+                                            <SearchableSelect
+                                                className="h-9 min-w-44"
                                                 value={line.gl_account_id}
-                                                onChange={(e) => updateLine(idx, 'gl_account_id', e.target.value)}
-                                            >
-                                                <option value="">Select Account…</option>
-                                                {glAccounts.map((a) => (
-                                                    <option key={a.id} value={a.id}>
-                                                        {a.label}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                                onChange={(v) => updateLine(idx, 'gl_account_id', v)}
+                                                placeholder="Select Account…"
+                                                options={glAccounts.map((a) => ({ value: a.id, label: a.label }))}
+                                            />
                                         </td>
                                         <td className="py-2 pr-2">
-                                            <select
-                                                className={inputClass}
+                                            <SearchableSelect
+                                                className="h-9 min-w-32"
                                                 value={line.cost_center_id}
-                                                onChange={(e) => updateLine(idx, 'cost_center_id', e.target.value)}
-                                            >
-                                                <option value="">None</option>
-                                                {costCenters.map((c) => (
-                                                    <option key={c.id} value={c.id}>
-                                                        {c.label}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                                onChange={(v) => updateLine(idx, 'cost_center_id', v)}
+                                                placeholder="None"
+                                                options={costCenters.map((c) => ({ value: c.id, label: c.label }))}
+                                            />
                                         </td>
                                         <td className="py-2 pr-2">
-                                            <input
-                                                className={inputClass}
+                                            <Input
                                                 placeholder="Optional line memo"
                                                 value={line.memo}
                                                 onChange={(e) => updateLine(idx, 'memo', e.target.value)}
                                             />
                                         </td>
                                         <td className="py-2 pr-2">
-                                            <input
+                                            <Input
                                                 type="number"
                                                 step="0.01"
                                                 min="0"
-                                                className={`${inputClass} text-right font-mono`}
+                                                className="text-right font-mono"
                                                 placeholder="0.00"
                                                 value={line.debit}
                                                 onChange={(e) => updateLine(idx, 'debit', e.target.value)}
                                             />
                                         </td>
                                         <td className="py-2 pr-2">
-                                            <input
+                                            <Input
                                                 type="number"
                                                 step="0.01"
                                                 min="0"
-                                                className={`${inputClass} text-right font-mono`}
+                                                className="text-right font-mono"
                                                 placeholder="0.00"
                                                 value={line.credit}
                                                 onChange={(e) => updateLine(idx, 'credit', e.target.value)}

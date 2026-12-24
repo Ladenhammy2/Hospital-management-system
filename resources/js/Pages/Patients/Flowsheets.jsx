@@ -12,11 +12,12 @@ import {
 import { DataTable } from '@/src/components/data-display/data-table';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
+import { DatePicker, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 const KIND_ICON = { growth: Baby, anc: Activity, chronic: LineChart };
 
@@ -115,26 +116,26 @@ export default function Flowsheets({ patient, flowsheets, kinds }) {
                         <DialogDescription>{opening?.hint}</DialogDescription>
                     </DialogHeader>
                     <FormField label="Title (optional)" error={errors.title}>
-                        <input className={inputClass} placeholder={opening?.label}
+                        <Input placeholder={opening?.label}
                             value={form.title ?? ''} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
                     </FormField>
 
                     {opening?.kind === 'anc' && (
                         <div className="grid grid-cols-2 gap-3">
                             <FormField label="Last menstrual period" required error={errors.lmp}>
-                                <input type="date" className={inputClass}
-                                    value={form.lmp ?? ''} onChange={(e) => setForm((f) => ({ ...f, lmp: e.target.value }))} />
+                                <DatePicker clearable
+                                    value={form.lmp ?? ''} onChange={(d) => setForm((f) => ({ ...f, lmp: d }))} />
                             </FormField>
                             <FormField label="EDD (derived if blank)" error={errors.edd}>
-                                <input type="date" className={inputClass}
-                                    value={form.edd ?? ''} onChange={(e) => setForm((f) => ({ ...f, edd: e.target.value }))} />
+                                <DatePicker clearable
+                                    value={form.edd ?? ''} onChange={(d) => setForm((f) => ({ ...f, edd: d }))} />
                             </FormField>
                             <FormField label="Gravida" error={errors.gravida}>
-                                <input type="number" min="0" max="30" className={inputClass}
+                                <Input type="number" min="0" max="30"
                                     value={form.gravida ?? ''} onChange={(e) => setForm((f) => ({ ...f, gravida: e.target.value }))} />
                             </FormField>
                             <FormField label="Para" error={errors.para}>
-                                <input type="number" min="0" max="30" className={inputClass}
+                                <Input type="number" min="0" max="30"
                                     value={form.para ?? ''} onChange={(e) => setForm((f) => ({ ...f, para: e.target.value }))} />
                             </FormField>
                         </div>
@@ -142,7 +143,7 @@ export default function Flowsheets({ patient, flowsheets, kinds }) {
 
                     {opening?.kind === 'chronic' && (
                         <FormField label="Linked diagnosis ID (optional)" error={errors.diagnosis_id}>
-                            <input type="number" min="1" className={inputClass} placeholder="diagnosis id from a past visit"
+                            <Input type="number" min="1" placeholder="diagnosis id from a past visit"
                                 value={form.diagnosis_id ?? ''} onChange={(e) => setForm((f) => ({ ...f, diagnosis_id: e.target.value }))} />
                         </FormField>
                     )}

@@ -10,6 +10,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
+import { Input } from '@/src/components/ui/inputs';
 import { Alert } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -17,7 +18,7 @@ import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const statusVariant = { open: 'success', closed: 'warning', approved: 'secondary' };
 
 /** B9.8 — shift detail: the cash ledger legs bound to the till, the
@@ -214,12 +215,12 @@ export default function ShiftShow({ shift, payments, refunds }) {
                     </DialogHeader>
                     <FormField label="Counted cash" required
                         hint={`Ledger expects ${shift.expected} in the drawer.`}>
-                        <input type="number" step="any" min="0" value={declared} className={inputClass}
+                        <Input type="number" step="any" min="0" value={declared}
                             onChange={(e) => setDeclared(e.target.value)} />
                     </FormField>
                     {needsReason && (
                         <FormField label={`Variance reason (${previewVariance > 0 ? '+' : ''}${previewVariance})`} required>
-                            <input value={varianceReason} className={inputClass}
+                            <Input value={varianceReason}
                                 placeholder="e.g. Missing receipt, miscounted coins"
                                 onChange={(e) => setVarianceReason(e.target.value)} />
                         </FormField>
@@ -244,7 +245,7 @@ export default function ShiftShow({ shift, payments, refunds }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Note (optional)">
-                        <input value={approvalNote} className={inputClass}
+                        <Input value={approvalNote}
                             onChange={(e) => setApprovalNote(e.target.value)} />
                     </FormField>
                     <DialogFooter>

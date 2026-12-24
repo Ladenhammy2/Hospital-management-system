@@ -14,6 +14,7 @@ import {
 import { FormField } from '@/src/components/ui/forms';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { Alert } from '@/src/components/ui/feedback';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -246,8 +247,8 @@ export default function OrderShow({ order, items, grns }) {
                         <DialogDescription>Mandatory reason — audited (U-2). Once stock has arrived, returns-to-supplier is the path.</DialogDescription>
                     </DialogHeader>
                     <FormField label="Cancellation reason" required>
-                        <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setCancelOpen(false)}>Back</Button>
@@ -267,13 +268,12 @@ export default function OrderShow({ order, items, grns }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Recipient" required>
-                        <input type="email" value={emailTo} onChange={(e) => setEmailTo(e.target.value)}
-                            placeholder={order.supplier_detail?.email ?? 'supplier@example.com'}
-                            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Input type="email" value={emailTo} onChange={(e) => setEmailTo(e.target.value)}
+                            placeholder={order.supplier_detail?.email ?? 'supplier@example.com'} />
                     </FormField>
                     <FormField label="Note (optional)">
-                        <textarea value={emailNote} onChange={(e) => setEmailNote(e.target.value)}
-                            rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={emailNote} onChange={(e) => setEmailNote(e.target.value)}
+                            rows={3} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setEmailOpen(false)}>Back</Button>

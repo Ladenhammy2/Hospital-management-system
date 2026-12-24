@@ -7,10 +7,9 @@ import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { FormField } from '@/src/components/ui/forms';
 import { Alert } from '@/src/components/ui/feedback';
+import { DatePicker, Input } from '@/src/components/ui/inputs';
 import { formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
-
-const inputClass = 'h-8 w-full rounded-md border border-input bg-white px-2 text-sm shadow-sm';
 
 /** B10.3 — post a GRN against the order's open quantities. Each
  *  accepted line calls the locked receive path server-side: batch
@@ -104,28 +103,28 @@ export default function GrnForm({ order, items }) {
                                     </td>
                                     <td className="py-2 text-right font-mono">{formatNumber(l.open)}</td>
                                     <td className="py-2 pr-2">
-                                        <input type="number" min="0" step="any" value={l.qty_received}
-                                            onChange={(e) => setLine(i, { qty_received: e.target.value })} className={inputClass} />
+                                        <Input type="number" min="0" step="any" value={l.qty_received}
+                                            onChange={(e) => setLine(i, { qty_received: e.target.value })} className="h-8 px-2" />
                                     </td>
                                     <td className="py-2 pr-2">
-                                        <input value={l.batch_no} onChange={(e) => setLine(i, { batch_no: e.target.value })}
-                                            placeholder="required" className={inputClass} />
+                                        <Input value={l.batch_no} onChange={(e) => setLine(i, { batch_no: e.target.value })}
+                                            placeholder="required" className="h-8 px-2" />
                                     </td>
                                     <td className="py-2 pr-2">
-                                        <input type="date" value={l.expires_at}
-                                            onChange={(e) => setLine(i, { expires_at: e.target.value })} className={inputClass} />
+                                        <DatePicker clearable value={l.expires_at}
+                                            onChange={(d) => setLine(i, { expires_at: d })} className="h-8 px-2" />
                                     </td>
                                     <td className="py-2 pr-2">
-                                        <input type="number" min="0" step="0.01" value={l.unit_cost}
-                                            onChange={(e) => setLine(i, { unit_cost: e.target.value })} className={inputClass} />
+                                        <Input type="number" min="0" step="0.01" value={l.unit_cost}
+                                            onChange={(e) => setLine(i, { unit_cost: e.target.value })} className="h-8 px-2" />
                                     </td>
                                     <td className="py-2 pr-2">
-                                        <input type="number" min="0" step="any" value={l.qty_rejected}
-                                            onChange={(e) => setLine(i, { qty_rejected: e.target.value })} className={inputClass} />
+                                        <Input type="number" min="0" step="any" value={l.qty_rejected}
+                                            onChange={(e) => setLine(i, { qty_rejected: e.target.value })} className="h-8 px-2" />
                                     </td>
                                     <td className="py-2">
-                                        <input value={l.reject_reason} onChange={(e) => setLine(i, { reject_reason: e.target.value })}
-                                            placeholder="required if rejecting" className={inputClass} />
+                                        <Input value={l.reject_reason} onChange={(e) => setLine(i, { reject_reason: e.target.value })}
+                                            placeholder="required if rejecting" className="h-8 px-2" />
                                     </td>
                                 </tr>
                             ))}
@@ -135,8 +134,8 @@ export default function GrnForm({ order, items }) {
 
                 <div className="mt-4 flex items-center gap-3">
                     <FormField label="GRN note" className="flex-1">
-                        <input value={note} onChange={(e) => setNote(e.target.value)}
-                            placeholder="delivery note, vehicle, condition…" className={inputClass} />
+                        <Input value={note} onChange={(e) => setNote(e.target.value)}
+                            placeholder="delivery note, vehicle, condition…" className="h-8 px-2" />
                     </FormField>
                     <Button disabled={!valid || !order.receivable || !order.assigned} onClick={submit} className="mt-5">
                         <PackageCheck className="h-4 w-4" /> Post GRN

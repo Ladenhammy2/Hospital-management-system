@@ -19,13 +19,13 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 const EMPTY = {
     lab_test_id: '', lab_test_parameter_id: '', control_level: '',
@@ -215,19 +215,19 @@ export default function Qc({ records, stats, testOptions, parameterOptions, filt
                                 options={parameterOptions.map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))} />
                         </FormField>
                         <FormField label="Control level" required hint="e.g. Level 1, Normal, Pathological">
-                            <input value={form.control_level} onChange={set('control_level')} maxLength={60} className={inputClass} />
+                            <Input value={form.control_level} onChange={set('control_level')} maxLength={60} />
                         </FormField>
                         <FormField label="Instrument" hint="Analyzer name / serial">
-                            <input value={form.instrument_name} onChange={set('instrument_name')} maxLength={120} className={inputClass} />
+                            <Input value={form.instrument_name} onChange={set('instrument_name')} maxLength={120} />
                         </FormField>
                         <FormField label="Expected low" hint="Numeric band — optional">
-                            <input type="number" step="any" value={form.expected_low} onChange={set('expected_low')} className={inputClass} />
+                            <Input type="number" step="any" value={form.expected_low} onChange={set('expected_low')} />
                         </FormField>
                         <FormField label="Expected high" hint="Numeric band — optional">
-                            <input type="number" step="any" value={form.expected_high} onChange={set('expected_high')} className={inputClass} />
+                            <Input type="number" step="any" value={form.expected_high} onChange={set('expected_high')} />
                         </FormField>
                         <FormField label="Observed value" required>
-                            <input value={form.observed_value} onChange={set('observed_value')} maxLength={100} className={inputClass} />
+                            <Input value={form.observed_value} onChange={set('observed_value')} maxLength={100} />
                         </FormField>
                         <FormField label="Verdict" hint="Auto when a numeric band is given">
                             <SearchableSelect value={form.verdict} onChange={set('verdict')}
@@ -235,7 +235,7 @@ export default function Qc({ records, stats, testOptions, parameterOptions, filt
                                 options={[['pass', 'Pass'], ['fail', 'Fail']]} />
                         </FormField>
                         <FormField label="Notes" className="sm:col-span-2">
-                            <input value={form.notes} onChange={set('notes')} maxLength={500} className={inputClass} />
+                            <Input value={form.notes} onChange={set('notes')} maxLength={500} />
                         </FormField>
                     </div>
                     <DialogFooter>
@@ -258,8 +258,8 @@ export default function Qc({ records, stats, testOptions, parameterOptions, filt
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Void reason" required>
-                        <input value={voidReason} onChange={(e) => setVoidReason(e.target.value)}
-                            maxLength={300} className={inputClass} />
+                        <Input value={voidReason} onChange={(e) => setVoidReason(e.target.value)}
+                            maxLength={300} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setVoidTarget(null)}>Cancel</Button>

@@ -8,7 +8,7 @@ import { Button } from '@/src/components/ui/buttons';
 import { Section } from '@/src/components/ui/cards';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { FormField } from '@/src/components/ui/forms';
-import { Input, Textarea } from '@/src/components/ui/inputs';
+import { DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
@@ -116,13 +116,12 @@ export default function Book({ doctorOptions, sourceOptions }) {
                             />
                         </FormField>
                         <FormField label="Date" required error={form.errors.date}>
-                            <Input
-                                type="date"
+                            <DatePicker
                                 min={new Date().toISOString().slice(0, 10)}
                                 value={form.data.date}
-                                onChange={(e) => {
-                                    form.setData('date', e.target.value);
-                                    loadSlots(form.data.doctor_profile_id, e.target.value);
+                                onChange={(d) => {
+                                    form.setData('date', d);
+                                    loadSlots(form.data.doctor_profile_id, d);
                                 }}
                             />
                         </FormField>

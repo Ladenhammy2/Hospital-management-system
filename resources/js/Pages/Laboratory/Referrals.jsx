@@ -19,14 +19,14 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DatePicker, DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
 const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'outline' };
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 
 /** B6.11 — send-out tracking. Three lanes: received samples that can
@@ -280,21 +280,21 @@ export default function Referrals({ sendable, live, history, stats, filters }) {
                     </DialogHeader>
                     <div className="space-y-4">
                         <FormField label="Referred to" required hint="The outside laboratory">
-                            <input value={sendForm.referred_to} maxLength={150} className={inputClass}
+                            <Input value={sendForm.referred_to} maxLength={150}
                                 onChange={(e) => setSendForm((f) => ({ ...f, referred_to: e.target.value }))} />
                         </FormField>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <FormField label="Their reference" hint="Optional — the referral's own ref">
-                                <input value={sendForm.reference} maxLength={80} className={inputClass}
+                                <Input value={sendForm.reference} maxLength={80}
                                     onChange={(e) => setSendForm((f) => ({ ...f, reference: e.target.value }))} />
                             </FormField>
                             <FormField label="Expected back" hint="Overdue flags on this date">
-                                <input type="date" value={sendForm.expected_back_on} className={inputClass}
-                                    onChange={(e) => setSendForm((f) => ({ ...f, expected_back_on: e.target.value }))} />
+                                <DatePicker clearable value={sendForm.expected_back_on}
+                                    onChange={(d) => setSendForm((f) => ({ ...f, expected_back_on: d }))} />
                             </FormField>
                         </div>
                         <FormField label="Notes">
-                            <input value={sendForm.notes} maxLength={500} className={inputClass}
+                            <Input value={sendForm.notes} maxLength={500}
                                 onChange={(e) => setSendForm((f) => ({ ...f, notes: e.target.value }))} />
                         </FormField>
                     </div>
@@ -318,9 +318,8 @@ export default function Referrals({ sendable, live, history, stats, filters }) {
                     </DialogHeader>
                     <FormField label="Result summary" required
                         hint="e.g. CD4 420 cells/µL — report scanned to chart">
-                        <textarea value={summary} onChange={(e) => setSummary(e.target.value)}
-                            maxLength={1000} rows={4}
-                            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={summary} onChange={(e) => setSummary(e.target.value)}
+                            maxLength={1000} rows={4} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setReceiveTarget(null)}>Cancel</Button>
@@ -340,8 +339,8 @@ export default function Referrals({ sendable, live, history, stats, filters }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Cancel reason" required>
-                        <input value={reason} onChange={(e) => setReason(e.target.value)}
-                            maxLength={300} className={inputClass} />
+                        <Input value={reason} onChange={(e) => setReason(e.target.value)}
+                            maxLength={300} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setCancelTarget(null)}>Cancel</Button>

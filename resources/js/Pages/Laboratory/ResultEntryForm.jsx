@@ -5,6 +5,7 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input } from '@/src/components/ui/inputs';
 import { FormField } from '@/src/components/ui/forms';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { url } from '@/src/lib/url';
@@ -75,10 +76,6 @@ export default function ResultEntryForm({ item, parameters, draft, amending, rea
         }
     };
 
-    const inputCls = (flag) => cn(
-        'h-9 w-full rounded-md border bg-white px-3 text-sm shadow-sm',
-        FLAG_STYLE[flag]
-    );
 
     return (
         <AppLayout
@@ -171,13 +168,13 @@ export default function ResultEntryForm({ item, parameters, draft, amending, rea
                                                 className={FLAG_STYLE[flag]}
                                             />
                                         ) : (
-                                            <input
+                                            <Input
                                                 type={p.value_type === 'numeric' ? 'number' : 'text'}
                                                 step="any"
                                                 value={values[p.id] ?? ''}
                                                 onChange={(e) => setValues((v) => ({ ...v, [p.id]: e.target.value }))}
                                                 disabled={read_only}
-                                                className={inputCls(flag)}
+                                                className={FLAG_STYLE[flag]}
                                             />
                                         )}
                                     </td>
@@ -202,23 +199,21 @@ export default function ResultEntryForm({ item, parameters, draft, amending, rea
                 {amending ? (
                     <div className="rounded-lg border bg-white p-4 shadow-sm lg:col-span-2">
                         <FormField label="Amendment reason" required hint={`Why v${amending.version} is being corrected — kept on the record (C-5)`}>
-                            <input
+                            <Input
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
                                 maxLength={300}
                                 placeholder="e.g. Diluted specimen rerun — corrected value"
-                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                             />
                         </FormField>
                     </div>
                 ) : (
                     <div className="rounded-lg border bg-white p-4 shadow-sm lg:col-span-2">
                         <FormField label="Result note" hint="Optional comment printed on the report">
-                            <input
+                            <Input
                                 value={notes}
                                 onChange={(e) => setNotes(e.target.value)}
                                 maxLength={500}
-                                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
                             />
                         </FormField>
                     </div>

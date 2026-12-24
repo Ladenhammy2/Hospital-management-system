@@ -8,12 +8,14 @@ import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { DataTable } from '@/src/components/data-display/data-table';
 import { EmptyState } from '@/src/components/ui/feedback';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 export default function ExpensesIndex({ expenses, categories, filters, stats }) {
     const { can } = usePermissions();
@@ -146,42 +148,31 @@ export default function ExpensesIndex({ expenses, categories, filters, stats }) 
 
             <Section title="Filter Expenses" className="mb-6">
                 <form onSubmit={applyFilters} className="flex flex-wrap items-center gap-3">
-                    <input
-                        type="date"
-                        className={inputClass}
+                    <DatePicker
+                        clearable
                         value={filterForm.from}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, from: e.target.value }))}
-                        title="From Date"
+                        onChange={(d) => setFilterForm((f) => ({ ...f, from: d }))}
                     />
                     <span className="text-muted-foreground">to</span>
-                    <input
-                        type="date"
-                        className={inputClass}
+                    <DatePicker
+                        clearable
                         value={filterForm.to}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, to: e.target.value }))}
-                        title="To Date"
+                        onChange={(d) => setFilterForm((f) => ({ ...f, to: d }))}
                     />
-                    <select
-                        className={inputClass}
+                    <SearchableSelect
+                        className="w-52"
                         value={filterForm.category_id}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, category_id: e.target.value }))}
-                    >
-                        <option value="">All Categories</option>
-                        {categories.map((c) => (
-                            <option key={c.id} value={c.id}>
-                                {c.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        className={inputClass}
+                        onChange={(v) => setFilterForm((f) => ({ ...f, category_id: v }))}
+                        placeholder="All Categories"
+                        options={categories.map((c) => ({ value: c.id, label: c.name }))}
+                    />
+                    <SearchableSelect
+                        className="w-40"
                         value={filterForm.status}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, status: e.target.value }))}
-                    >
-                        <option value="">All Statuses</option>
-                        <option value="posted">Posted</option>
-                        <option value="voided">Voided</option>
-                    </select>
+                        onChange={(v) => setFilterForm((f) => ({ ...f, status: v }))}
+                        placeholder="All Statuses"
+                        options={[['posted', 'Posted'], ['voided', 'Voided']]}
+                    />
                     <Button type="submit" size="sm" variant="outline">
                         <Filter className="mr-1 h-3.5 w-3.5" /> Filter
                     </Button>

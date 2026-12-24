@@ -28,7 +28,7 @@ import {
     DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
+import { DatePicker, DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import {
     Tooltip,
     TooltipContent,
@@ -296,13 +296,12 @@ export default function Index({ rows, filters, doctorOptions, statusOptions }) {
                     </DialogHeader>
                     <div className="space-y-4">
                         <FormField label="New date" required>
-                            <Input
-                                type="date"
+                            <DatePicker
                                 min={today}
                                 value={reschedDate}
-                                onChange={(e) => {
-                                    setReschedDate(e.target.value);
-                                    loadSlots(rescheduling.doctor_profile_id, e.target.value, rescheduling.id);
+                                onChange={(d) => {
+                                    setReschedDate(d);
+                                    loadSlots(rescheduling.doctor_profile_id, d, rescheduling.id);
                                 }}
                             />
                         </FormField>

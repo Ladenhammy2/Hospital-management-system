@@ -14,7 +14,7 @@ import { formatCurrency } from '@/src/lib/formatters';
 import { cn } from '@/src/lib/utils';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const EMPTY_LINE = {
     drug_id: '', other_drug: '',
     dose_amount: '', dose_unit: 'tab', frequency_id: '', duration_days: '',
@@ -164,19 +164,19 @@ export default function CounterSale({ drugOptions, patientSearchUrl, vocab, gend
                 ) : (
                     <div className="grid gap-4 sm:grid-cols-3">
                         <FormField label="First name" required>
-                            <input value={buyer.first_name} maxLength={100} className={inputClass}
+                            <Input value={buyer.first_name} maxLength={100}
                                 onChange={(e) => setBuyer((b) => ({ ...b, first_name: e.target.value }))} />
                         </FormField>
                         <FormField label="Second name">
-                            <input value={buyer.middle_name} maxLength={100} className={inputClass}
+                            <Input value={buyer.middle_name} maxLength={100}
                                 onChange={(e) => setBuyer((b) => ({ ...b, middle_name: e.target.value }))} />
                         </FormField>
                         <FormField label="Last name" required>
-                            <input value={buyer.last_name} maxLength={100} className={inputClass}
+                            <Input value={buyer.last_name} maxLength={100}
                                 onChange={(e) => setBuyer((b) => ({ ...b, last_name: e.target.value }))} />
                         </FormField>
                         <FormField label="Age">
-                            <input type="number" min="0" max="150" value={buyer.age} className={inputClass}
+                            <Input type="number" min="0" max="150" value={buyer.age}
                                 onChange={(e) => setBuyer((b) => ({ ...b, age: e.target.value }))} />
                         </FormField>
                         <FormField label="Gender" required>

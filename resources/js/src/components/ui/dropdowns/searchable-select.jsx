@@ -5,9 +5,13 @@ import { cn } from '@/src/lib/utils';
 
 const toOption = (o) =>
     Array.isArray(o)
-        ? { value: o[0], label: String(o[1]) }
+        ? { value: o[0], label: String(o[1]), disabled: !!o[2] }
         : typeof o === 'object' && o !== null
-            ? { value: o.value ?? o.id, label: String(o.label ?? o.name ?? o.value ?? o.id) }
+            ? {
+                value: o.value ?? o.id,
+                label: String(o.label ?? o.name ?? o.value ?? o.id),
+                disabled: !!o.disabled,
+            }
             : { value: o, label: String(o) };
 
 /**
@@ -15,6 +19,8 @@ const toOption = (o) =>
  * in forms and dialogs. Renders as the standard h-9 field; opening it
  * shows a search box that filters the option list. Options may be
  * {value,label}, {id,name}, [value,label] tuples, or plain primitives.
+ * An option's `disabled` flag (or a third tuple element) makes it
+ * unselectable, like a disabled <option>.
  * `placeholder` also becomes the clear/empty option, like <option value="">.
  */
 export function SearchableSelect({
@@ -84,7 +90,8 @@ export function SearchableSelect({
                             <ComboboxOption
                                 key={String(o.value)}
                                 value={o}
-                                className="group flex cursor-pointer select-none items-center justify-between gap-2 rounded px-2 py-1.5 text-sm data-[focus]:bg-[#0d6b58]/10"
+                                disabled={o.disabled}
+                                className="group flex cursor-pointer select-none items-center justify-between gap-2 rounded px-2 py-1.5 text-sm data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[focus]:bg-[#0d6b58]/10"
                             >
                                 <span className="truncate">{o.label}</span>
                                 <Check className="h-3.5 w-3.5 shrink-0 text-[#0d6b58] opacity-0 group-data-[selected]:opacity-100" />

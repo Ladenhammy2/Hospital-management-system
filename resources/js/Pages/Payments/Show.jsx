@@ -6,6 +6,7 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input } from '@/src/components/ui/inputs';
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
     DialogHeader, DialogTitle,
@@ -18,7 +19,7 @@ import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const statusVariant = { unpaid: 'warning', part_paid: 'info', paid: 'success', cancelled: 'destructive' };
 
 /** B9.3 — invoice detail + collect card. C-1: patient identity (name,
@@ -300,8 +301,7 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                                     {openShift.counter ? ` · ${openShift.counter}` : ''}
                                 </p>
                                 <FormField label="Amount" required>
-                                    <input type="number" step="any" min="0" value={form.amount}
-                                        className={inputClass}
+                                    <Input type="number" step="any" min="0" value={form.amount}
                                         onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
                                 </FormField>
                                 <FormField label="Method" required>
@@ -312,8 +312,7 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                                 {needsReference && (
                                     <FormField label="Transaction reference" required
                                         hint="Mobile-money code, card auth or bank slip no.">
-                                        <input value={form.reference}
-                                            className={inputClass}
+                                        <Input value={form.reference}
                                             onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} />
                                     </FormField>
                                 )}
@@ -345,8 +344,7 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                             description="Credit balance from returns — the payout is capped at the refundable amount and needs a reason.">
                             <div className="space-y-3">
                                 <FormField label="Amount" required>
-                                    <input type="number" step="any" min="0" value={refundForm.amount}
-                                        className={inputClass}
+                                    <Input type="number" step="any" min="0" value={refundForm.amount}
                                         onChange={(e) => setRefundForm((f) => ({ ...f, amount: e.target.value }))} />
                                 </FormField>
                                 <FormField label="Method" required>
@@ -357,13 +355,12 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                                 {refundNeedsReference && (
                                     <FormField label="Transaction reference" required
                                         hint="Mobile-money code, card reversal or bank slip no.">
-                                        <input value={refundForm.reference}
-                                            className={inputClass}
+                                        <Input value={refundForm.reference}
                                             onChange={(e) => setRefundForm((f) => ({ ...f, reference: e.target.value }))} />
                                     </FormField>
                                 )}
                                 <FormField label="Reason" required>
-                                    <input value={refundForm.reason} className={inputClass}
+                                    <Input value={refundForm.reason}
                                         placeholder="e.g. Returned dispensed items"
                                         onChange={(e) => setRefundForm((f) => ({ ...f, reason: e.target.value }))} />
                                 </FormField>
@@ -390,7 +387,7 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <input value={reverseReason} className={inputClass}
+                        <Input value={reverseReason}
                             onChange={(e) => setReverseReason(e.target.value)}
                             placeholder="e.g. Wrong amount tendered" />
                     </FormField>
@@ -413,7 +410,7 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <input value={reverseRefundReason} className={inputClass}
+                        <Input value={reverseRefundReason}
                             onChange={(e) => setReverseRefundReason(e.target.value)}
                             placeholder="e.g. Refund issued to the wrong person" />
                     </FormField>

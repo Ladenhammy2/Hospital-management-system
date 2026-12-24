@@ -6,6 +6,7 @@ use App\Models\Drug;
 use App\Models\PharmacyStockMovement;
 use App\Models\Store;
 use App\Models\User;
+use App\Support\ReportRange;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -38,9 +39,6 @@ class ConsumptionReportService
 
     /** Exits reported as memo only — stock moved, not consumed. */
     public const MEMO_TYPES = ['transfer_out'];
-
-    /** The widest window a single report may span. */
-    public const MAX_DAYS = 366;
 
     public function __construct(
         protected PharmacyStockService $stock,
@@ -76,19 +74,10 @@ class ConsumptionReportService
         return $store;
     }
 
-    /** Clamp the window: from ≤ to ≤ MAX_DAYS. */
+    /** Clamp the window: from ≤ to ≤ ReportRange::MAX_DAYS. */
     public function range(?string $from, ?string $to): array
     {
-        $from = $from ?: now()->startOfMonth()->toDateString();
-        $to = $to ?: now()->toDateString();
-        if ($from > $to) {
-            throw ValidationException::withMessages(['from' => 'Start date must be on or before the end date.']);
-        }
-        if (\Carbon\Carbon::parse($from)->diffInDays(\Carbon\Carbon::parse($to)) > self::MAX_DAYS) {
-            throw ValidationException::withMessages(['to' => 'The report window may not exceed '.self::MAX_DAYS.' days.']);
-        }
-
-        return [$from, $to];
+        return ReportRange::resolve($from, $to);
     }
 
     /**

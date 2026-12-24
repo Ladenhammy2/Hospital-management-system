@@ -13,13 +13,13 @@ import {
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input } from '@/src/components/ui/inputs';
 import { Alert } from '@/src/components/ui/feedback';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-8 w-24 rounded-md border border-input bg-white px-2 text-sm text-right shadow-sm';
 const statusVariant = { open: 'info', submitted: 'warning', approved: 'success', cancelled: 'secondary' };
 
 /** B10.10 — the count sheet. While `open` the counter fills counted
@@ -146,8 +146,8 @@ export default function StockTakeShow({ take, lines, reasons, drugs }) {
                                     <td className="py-2 pr-2 text-right">{l.system}</td>
                                     <td className="py-2 pr-2 text-right">
                                         {open ? (
-                                            <input type="number" step="any" min="0" value={counts[l.id]}
-                                                className={inputClass}
+                                            <Input type="number" step="any" min="0" value={counts[l.id]}
+                                                className="h-8 w-24 px-2 text-right"
                                                 onChange={(e) => setCounts((c) => ({ ...c, [l.id]: e.target.value }))} />
                                         ) : (l.counted ?? '—')}
                                     </td>
@@ -193,11 +193,11 @@ export default function StockTakeShow({ take, lines, reasons, drugs }) {
                                 placeholder="Search drug…" />
                         </FormField>
                         <FormField label="Batch no">
-                            <input value={newFound.batch_no} className={cn(inputClass, 'w-32 text-left')}
+                            <Input value={newFound.batch_no} className="h-8 w-32 px-2 text-left"
                                 onChange={(e) => setNewFound((f) => ({ ...f, batch_no: e.target.value }))} />
                         </FormField>
                         <FormField label="Counted">
-                            <input type="number" step="any" min="0" value={newFound.counted} className={inputClass}
+                            <Input type="number" step="any" min="0" value={newFound.counted} className="h-8 w-24 px-2 text-right"
                                 onChange={(e) => setNewFound((f) => ({ ...f, counted: e.target.value }))} />
                         </FormField>
                         <Button variant="ghost" size="sm"
@@ -272,7 +272,7 @@ export default function StockTakeShow({ take, lines, reasons, drugs }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <input value={cancelReason} className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm"
+                        <Input value={cancelReason}
                             placeholder="e.g. Count paused — rescheduled"
                             onChange={(e) => setCancelReason(e.target.value)} />
                     </FormField>

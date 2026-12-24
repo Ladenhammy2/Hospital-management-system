@@ -11,6 +11,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { Alert, EmptyState } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import {
     CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
@@ -18,7 +19,7 @@ import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B5.14 — one flowsheet's grid: vital types × capture sessions.
  *  Record rides the B4.1 vitals contract — a live visit (triage or
@@ -220,24 +221,24 @@ export default function FlowsheetShow({ patient, flowsheet, anchors, types, colu
                                 <p className="mb-1 text-sm font-medium">{t.name}{t.unit ? ` (${t.unit})` : ''}</p>
                                 {t.value_kind === 'bp' ? (
                                     <div className="flex items-center gap-2">
-                                        <input className={inputClass} placeholder="sys"
+                                        <Input placeholder="sys"
                                             value={form.values?.[t.id]?.value ?? ''} onChange={(e) => setVal(t.id, 'value', e.target.value)} />
                                         <span className="text-muted-foreground">/</span>
-                                        <input className={inputClass} placeholder="dia"
+                                        <Input placeholder="dia"
                                             value={form.values?.[t.id]?.value_2 ?? ''} onChange={(e) => setVal(t.id, 'value_2', e.target.value)} />
                                     </div>
                                 ) : t.value_kind === 'text' ? (
-                                    <input className={inputClass}
+                                    <Input
                                         value={form.values?.[t.id]?.value_text ?? ''} onChange={(e) => setVal(t.id, 'value_text', e.target.value)} />
                                 ) : (
-                                    <input className={inputClass} type="number" step="any"
+                                    <Input type="number" step="any"
                                         value={form.values?.[t.id]?.value ?? ''} onChange={(e) => setVal(t.id, 'value', e.target.value)} />
                                 )}
                             </div>
                         ))}
                     </div>
                     <FormField label="Session note" error={errors.note}>
-                        <input className={inputClass} value={form.note ?? ''}
+                        <Input value={form.note ?? ''}
                             onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
                     </FormField>
                     {errors.readings && <p className="text-sm text-red-600">{errors.readings}</p>}
@@ -259,7 +260,7 @@ export default function FlowsheetShow({ patient, flowsheet, anchors, types, colu
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Close reason" required error={errors.reason}>
-                        <textarea rows={2} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
+                        <Textarea rows={2}
                             placeholder="e.g. pregnancy delivered, course completed, transferred out"
                             value={form.reason ?? ''} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
                     </FormField>

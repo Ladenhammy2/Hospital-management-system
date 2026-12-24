@@ -28,7 +28,7 @@ export const monthGrid = (m) => {
     return Array.from({ length: 42 }, (_, i) => addDays(start, i));
 };
 
-export function MonthCalendar({ label, month, onMonth, from, to, onPick }) {
+export function MonthCalendar({ label, month, onMonth, from, to, onPick, min, max }) {
     const cells = monthGrid(month);
     const f = parse(from); const t = parse(to);
     return (
@@ -48,12 +48,15 @@ export function MonthCalendar({ label, month, onMonth, from, to, onPick }) {
                 {DAY_HEADS.map((d, i) => <div key={i} className="py-0.5 text-[10px] font-semibold text-muted-foreground">{d}</div>)}
                 {cells.map((d) => {
                     const outside = d.getMonth() !== month.getMonth();
+                    const out = (min && iso(d) < min) || (max && iso(d) > max);
                     const isEnd = (f && iso(d) === iso(f)) || (t && iso(d) === iso(t));
                     const inRange = f && t && d > f && d < t;
                     return (
-                        <button key={iso(d)} type="button" onClick={() => onPick(iso(d))}
+                        <button key={iso(d)} type="button" disabled={out}
+                            onClick={() => onPick(iso(d))}
                             className={cn('h-7 w-full text-xs transition-colors',
                                 outside && 'text-muted-foreground/40',
+                                out && 'cursor-not-allowed opacity-30',
                                 inRange && 'bg-[#0d6b58]/10',
                                 isEnd ? 'rounded bg-[#0d6b58] font-semibold text-white' : 'rounded hover:bg-accent')}>
                             {d.getDate()}

@@ -7,7 +7,7 @@ import { DataTable } from '@/src/components/data-display/data-table';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -119,10 +119,10 @@ export default function InvoicesIndex({ rows, filters, stats }) {
                 <div className="ml-auto flex items-center gap-2">
                     <DateRangePicker className="w-72" value={{ from: filters.from ?? '', to: filters.to ?? '' }}
                         onChange={(r) => apply({ from: r.from, to: r.to })} />
-                    <input value={q} onChange={(e) => setQ(e.target.value)}
+                    <Input value={q} onChange={(e) => setQ(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && apply()}
                         placeholder="Invoice # / MRN / name…"
-                        className="h-9 w-56 rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                        className="w-56" />
                     <Button size="sm" variant="outline" onClick={() => apply()}>Search</Button>
                     {can('B9.1.create') && (
                         <Button size="sm" asChild>

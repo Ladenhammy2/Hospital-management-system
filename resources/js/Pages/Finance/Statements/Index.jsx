@@ -19,12 +19,14 @@ import { Section } from '@/src/components/ui/cards';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 export default function StatementsIndex({ tab, filters, data, accounts }) {
     const { can } = usePermissions();
@@ -157,32 +159,25 @@ export default function StatementsIndex({ tab, filters, data, accounts }) {
             <Section title="Reporting Parameters" className="mb-6">
                 <form onSubmit={handleFilterSubmit} className="flex flex-wrap items-center gap-3">
                     <span className="text-sm font-medium text-muted-foreground">From:</span>
-                    <input
-                        type="date"
-                        className={inputClass}
+                    <DatePicker
+                        clearable
                         value={filterForm.from}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, from: e.target.value }))}
+                        onChange={(d) => setFilterForm((f) => ({ ...f, from: d }))}
                     />
                     <span className="text-sm font-medium text-muted-foreground">To / As Of:</span>
-                    <input
-                        type="date"
-                        className={inputClass}
+                    <DatePicker
+                        clearable
                         value={filterForm.to}
-                        onChange={(e) => setFilterForm((f) => ({ ...f, to: e.target.value }))}
+                        onChange={(d) => setFilterForm((f) => ({ ...f, to: d }))}
                     />
 
                     {tab === 'ledger' && (
-                        <select
-                            className={`${inputClass} max-w-xs`}
+                        <SearchableSelect
+                            className="w-full max-w-xs"
                             value={filterForm.account_id}
-                            onChange={(e) => setFilterForm((f) => ({ ...f, account_id: e.target.value }))}
-                        >
-                            {accounts.map((a) => (
-                                <option key={a.id} value={a.id}>
-                                    {a.label}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={(v) => v !== '' && setFilterForm((f) => ({ ...f, account_id: v }))}
+                            options={accounts.map((a) => ({ value: a.id, label: a.label }))}
+                        />
                     )}
 
                     <Button type="submit" size="sm" variant="outline">

@@ -6,12 +6,13 @@ import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker, Input } from '@/src/components/ui/inputs';
 import { Alert } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
 import { formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B10.8 — raise an indent: your department asks a store for stock.
  *  Approving/issuing is the store's side — FEFO picks happen at issue. */
@@ -66,11 +67,11 @@ export default function Form({ departments, stores, drugs }) {
                             </div>
                             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <FormField label="Needed by" error={errors.needed_by}>
-                                    <input type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} className={inputClass} />
+                                    <DatePicker clearable value={neededBy} onChange={setNeededBy} placeholder="Pick a date" />
                                 </FormField>
                                 <FormField label="Note" error={errors.note}>
-                                    <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
-                                        placeholder="e.g. crash-cart restock" className={inputClass} />
+                                    <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
+                                        placeholder="e.g. crash-cart restock" />
                                 </FormField>
                             </div>
                         </Section>
@@ -95,14 +96,14 @@ export default function Form({ departments, stores, drugs }) {
                                                 {errors[`items.${i}.drug_id`] && <p className="mt-1 text-xs text-red-600">{errors[`items.${i}.drug_id`]}</p>}
                                             </td>
                                             <td className="py-2 pr-2">
-                                                <input type="number" min="0" step="any" value={l.quantity}
+                                                <Input type="number" min="0" step="any" value={l.quantity}
                                                     onChange={(e) => setLine(i, { quantity: e.target.value })}
-                                                    className={`${inputClass} text-right`} />
+                                                    className="text-right" />
                                                 {errors[`items.${i}.quantity`] && <p className="mt-1 text-xs text-red-600">{errors[`items.${i}.quantity`]}</p>}
                                             </td>
                                             <td className="py-2 pr-2">
-                                                <input value={l.note} onChange={(e) => setLine(i, { note: e.target.value })}
-                                                    maxLength={300} className={inputClass} />
+                                                <Input value={l.note} onChange={(e) => setLine(i, { note: e.target.value })}
+                                                    maxLength={300} />
                                             </td>
                                             <td className="py-2 text-right">
                                                 <button type="button" onClick={() => dropLine(i)} disabled={lines.length === 1}

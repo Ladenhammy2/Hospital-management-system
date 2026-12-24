@@ -17,6 +17,8 @@ import {
 import { FormField } from '@/src/components/ui/forms';
 import { Alert, EmptyState } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -340,14 +342,12 @@ export default function ClaimShow({ claim, invoices, remittances, events }) {
                     </DialogHeader>
                     <FormField label={dialog === 'cancel' || dialog === 'reject' ? 'Reason' : 'Note'}
                         required={dialog !== 'resubmit'}>
-                        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500}
-                            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} />
                     </FormField>
                     {dialog === 'reject' && (
                         <FormField label="Insurer reference">
-                            <input value={insurerRef} onChange={(e) => setInsurerRef(e.target.value)} maxLength={80}
-                                placeholder="Rejection letter / case no."
-                                className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                            <Input value={insurerRef} onChange={(e) => setInsurerRef(e.target.value)} maxLength={80}
+                                placeholder="Rejection letter / case no." />
                         </FormField>
                     )}
                     <DialogFooter>
@@ -379,25 +379,19 @@ export default function ClaimShow({ claim, invoices, remittances, events }) {
                     </DialogHeader>
                     <div className="grid grid-cols-2 gap-3">
                         <FormField label="Amount" required>
-                            <input type="number" min="0" step="0.01" value={remit.amount}
-                                onChange={(e) => setRemitAmount(e.target.value)}
-                                className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                            <Input type="number" min="0" step="0.01" value={remit.amount}
+                                onChange={(e) => setRemitAmount(e.target.value)} />
                         </FormField>
                         <FormField label="Method" required>
-                            <select value={remit.method}
-                                onChange={(e) => setRemit((r) => ({ ...r, method: e.target.value }))}
-                                className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm">
-                                {['bank', 'cheque', 'mobile', 'cash'].map((m) => (
-                                    <option key={m} value={m}>{m}</option>
-                                ))}
-                            </select>
+                            <SearchableSelect value={remit.method}
+                                onChange={(v) => v !== '' && setRemit((r) => ({ ...r, method: v }))}
+                                options={['bank', 'cheque', 'mobile', 'cash']} />
                         </FormField>
                     </div>
                     <FormField label={`Reference${needsRef ? ' (required)' : ''}`} required={needsRef}>
-                        <input value={remit.reference}
+                        <Input value={remit.reference}
                             onChange={(e) => setRemit((r) => ({ ...r, reference: e.target.value }))}
-                            placeholder="TT / cheque / mobile ref"
-                            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                            placeholder="TT / cheque / mobile ref" />
                     </FormField>
                     <div className="rounded-md border">
                         <table className="w-full text-sm">
@@ -414,12 +408,12 @@ export default function ClaimShow({ claim, invoices, remittances, events }) {
                                         <td className="px-3 py-1.5 font-mono text-xs">{inv.number}</td>
                                         <td className="px-3 py-1.5 text-right"><MoneyDisplay amount={inv.due} /></td>
                                         <td className="px-3 py-1.5">
-                                            <input type="number" min="0" step="0.01"
+                                            <Input type="number" min="0" step="0.01"
                                                 value={remit.legs[inv.id] ?? ''}
                                                 onChange={(e) => setRemit((r) => ({
                                                     ...r, legs: { ...r.legs, [inv.id]: e.target.value },
                                                 }))}
-                                                className="w-full rounded-md border border-input bg-white px-2 py-1 text-right text-xs shadow-sm" />
+                                                className="h-7 px-2 text-right text-xs" />
                                         </td>
                                     </tr>
                                 ))}
@@ -448,8 +442,7 @@ export default function ClaimShow({ claim, invoices, remittances, events }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500}
-                            className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm" />
+                        <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setReverseTarget(null)}>Close</Button>

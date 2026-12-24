@@ -14,7 +14,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
 import { EmptyState } from '@/src/components/ui/feedback';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { PatientSearch } from '@/src/components/medical/patient';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -22,7 +22,7 @@ import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 const statusVariant = { posted: 'success', exhausted: 'secondary', reversed: 'destructive' };
 
 /** B9.11 — deposits / advances: money held on account for a patient
@@ -190,7 +190,7 @@ export default function DepositsIndex({ rows, filters, stats, paymentMethods, re
                         )}
                     </FormField>
                     <FormField label="Amount" required>
-                        <input type="number" step="any" min="0" value={form.amount} className={inputClass}
+                        <Input type="number" step="any" min="0" value={form.amount}
                             onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
                     </FormField>
                     <FormField label="Method" required>
@@ -200,7 +200,7 @@ export default function DepositsIndex({ rows, filters, stats, paymentMethods, re
                     </FormField>
                     {needsReference && (
                         <FormField label="Transaction reference" required>
-                            <input value={form.reference} maxLength={60} className={inputClass}
+                            <Input value={form.reference} maxLength={60}
                                 onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} />
                         </FormField>
                     )}
@@ -222,7 +222,7 @@ export default function DepositsIndex({ rows, filters, stats, paymentMethods, re
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <input value={reverseReason} maxLength={300} className={inputClass}
+                        <Input value={reverseReason} maxLength={300}
                             onChange={(e) => setReverseReason(e.target.value)} />
                     </FormField>
                     <DialogFooter>

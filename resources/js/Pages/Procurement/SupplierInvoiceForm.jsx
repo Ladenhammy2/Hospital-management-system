@@ -5,13 +5,14 @@ import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
+import { DatePicker, Input } from '@/src/components/ui/inputs';
 import { FormField } from '@/src/components/ui/forms';
 import { Alert } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B10.4 — enter or edit the supplier's invoice. Picking a PO
  *  pre-fills lines linked to its items so the server runs the I-7
@@ -121,14 +122,14 @@ export default function SupplierInvoiceForm({ suppliers, drugs, orders, invoice 
                                         </div>
                                         <div className="col-span-3">
                                             <FormField label={i === 0 ? 'Qty invoiced' : ''} required={i === 0}>
-                                                <input type="number" min="0" step="any" value={l.quantity}
-                                                    onChange={(e) => setItem(i, { quantity: e.target.value })} className={inputClass} />
+                                                <Input type="number" min="0" step="any" value={l.quantity}
+                                                    onChange={(e) => setItem(i, { quantity: e.target.value })} />
                                             </FormField>
                                         </div>
                                         <div className="col-span-3">
                                             <FormField label={i === 0 ? 'Unit price' : ''} required={i === 0}>
-                                                <input type="number" min="0" step="0.01" value={l.unit_price}
-                                                    onChange={(e) => setItem(i, { unit_price: e.target.value })} className={inputClass} />
+                                                <Input type="number" min="0" step="0.01" value={l.unit_price}
+                                                    onChange={(e) => setItem(i, { unit_price: e.target.value })} />
                                             </FormField>
                                         </div>
                                         <div className="col-span-1 pb-1">
@@ -162,12 +163,12 @@ export default function SupplierInvoiceForm({ suppliers, drugs, orders, invoice 
                                     options={poOptions} />
                             </FormField>
                             <FormField label="Supplier invoice no" required>
-                                <input value={form.invoice_no} onChange={(e) => setForm({ ...form, invoice_no: e.target.value })}
-                                    className={inputClass} placeholder="as printed on their bill" />
+                                <Input value={form.invoice_no} onChange={(e) => setForm({ ...form, invoice_no: e.target.value })}
+                                    placeholder="as printed on their bill" />
                             </FormField>
                             <FormField label="Invoice date" required>
-                                <input type="date" value={form.invoice_date}
-                                    onChange={(e) => setForm({ ...form, invoice_date: e.target.value })} className={inputClass} />
+                                <DatePicker value={form.invoice_date}
+                                    onChange={(d) => setForm({ ...form, invoice_date: d })} />
                             </FormField>
                             <div className="flex items-center justify-between border-t pt-3">
                                 <span className="text-sm text-muted-foreground">Invoice total (derived)</span>

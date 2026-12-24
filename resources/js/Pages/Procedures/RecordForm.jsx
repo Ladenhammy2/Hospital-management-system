@@ -25,7 +25,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
-import { Input } from '@/src/components/ui/inputs';
+import { Input, Textarea } from '@/src/components/ui/inputs';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { url } from '@/src/lib/url';
@@ -163,7 +163,6 @@ export default function RecordForm({ item, op_note, anaesthesia, required_docs, 
         url(`procedure-room/records/${record.id}/amend`), { reason: amendReason },
         { preserveScroll: true });
 
-    const textarea = 'w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm';
     const L = DOC_LABEL[doc];
     const pendingDocs = required_docs.filter(
         (d) => !(docs[d] && docs[d].approved));
@@ -272,20 +271,19 @@ export default function RecordForm({ item, op_note, anaesthesia, required_docs, 
                         {isDraftEditable ? (
                             <div className="space-y-4">
                                 <FormField label={L.technique} hint={L.techniqueHint}>
-                                    <textarea rows={3} value={form.technique} onChange={set('technique')} className={textarea} />
+                                    <Textarea rows={3} value={form.technique} onChange={set('technique')} />
                                 </FormField>
                                 <FormField label={L.findings} hint={L.findingsHint}>
-                                    <textarea rows={6} value={form.findings} onChange={set('findings')} className={textarea} />
+                                    <Textarea rows={6} value={form.findings} onChange={set('findings')} />
                                 </FormField>
                                 <FormField label={L.outcome} required hint={L.outcomeHint}>
-                                    <textarea rows={3} value={form.outcome} onChange={set('outcome')} className={textarea} />
+                                    <Textarea rows={3} value={form.outcome} onChange={set('outcome')} />
                                 </FormField>
                                 <FormField label={L.complications} hint={L.complicationsHint}>
-                                    <textarea rows={2} value={form.complications} onChange={set('complications')} className={textarea} />
+                                    <Textarea rows={2} value={form.complications} onChange={set('complications')} />
                                 </FormField>
                                 <FormField label="Internal note" hint="Desk note — not part of the printed record">
-                                    <input value={form.notes} onChange={set('notes')} maxLength={500}
-                                        className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                                    <Input value={form.notes} onChange={set('notes')} maxLength={500} />
                                 </FormField>
                                 <div className="flex justify-end gap-2">
                                     <Button variant="outline" onClick={saveDraft}>
@@ -459,9 +457,9 @@ export default function RecordForm({ item, op_note, anaesthesia, required_docs, 
                             {can('B4.11.create') && (
                                 <div className="mt-3 space-y-2 border-t pt-3">
                                     <div className="flex items-center gap-2">
-                                        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                        <Input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf"
                                             onChange={(e) => setDocFiles(Array.from(e.target.files ?? []))}
-                                            className="w-full text-xs file:mr-2 file:rounded file:border-0 file:bg-teal-50 file:px-2 file:py-1 file:text-xs file:text-teal-700" />
+                                            className="text-xs file:mr-2 file:rounded file:border-0 file:bg-teal-50 file:px-2 file:py-1 file:text-xs file:text-teal-700" />
                                         <Button size="sm" variant="outline" disabled={docFiles.length === 0 || docUploading} onClick={uploadDocs}>
                                             <Upload className="h-3.5 w-3.5" />
                                             Attach{docFiles.length > 1 ? ` (${docFiles.length})` : ''}
@@ -503,11 +501,11 @@ export default function RecordForm({ item, op_note, anaesthesia, required_docs, 
                                             <span className="flex-1 font-medium">{m.drug}</span>
                                         )}
                                         {materialsEditable ? (
-                                            <input
+                                            <Input
                                                 type="number" min="0" step="any"
                                                 value={m.qty_used}
                                                 onChange={(e) => setMatRow(i, { qty_used: e.target.value })}
-                                                className="h-7 w-16 rounded-md border border-input bg-white px-1.5 text-right text-xs shadow-sm"
+                                                className="h-7 w-16 px-1.5 text-right text-xs"
                                             />
                                         ) : (
                                             <span className="w-16 text-right tabular-nums">{m.qty_used}</span>

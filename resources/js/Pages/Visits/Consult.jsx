@@ -34,7 +34,7 @@ import { PriorityBadge } from '@/src/components/scheduling';
 import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
-import { Input, Textarea } from '@/src/components/ui/inputs';
+import { Checkbox, DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/tables';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDate, formatDateTime } from '@/src/lib/formatters';
@@ -1868,7 +1868,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             <div className="mt-1.5 flex items-center gap-2">
                                                                 <label className={cn('flex items-center gap-1.5 text-xs font-medium',
                                                                     t.consent_obtained ? 'text-emerald-700' : 'text-amber-700')}>
-                                                                    <input type="checkbox" checked={!!t.consent_obtained}
+                                                                    <Checkbox checked={!!t.consent_obtained}
                                                                         onChange={(e) => testConsent(t.id, { consent_obtained: e.target.checked })} />
                                                                     Patient consent recorded (C-11)
                                                                 </label>
@@ -2455,9 +2455,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                             <SearchableSelect value={procForm.data.priority}
                                                 onChange={(v) => procForm.setData('priority', v)}
                                                 options={[['routine', 'routine'], ['urgent', 'urgent'], ['stat', 'STAT']]} />
-                                            <Input type="date" value={procForm.data.requested_for}
-                                                onChange={(e) => procForm.setData('requested_for', e.target.value)}
-                                                title="Requested date" />
+                                            <DatePicker clearable value={procForm.data.requested_for}
+                                                onChange={(d) => procForm.setData('requested_for', d)}
+                                                placeholder="Requested date" />
                                             <div className="sm:col-span-2">
                                                 <Input placeholder="Clinical note for the procedure room (optional)"
                                                     value={procForm.data.clinical_note}
@@ -2776,18 +2776,17 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                             <div>
                                                 <div className="mb-1 text-[10px] font-medium text-muted-foreground">Rest from</div>
-                                                <Input type="date" value={certForm.data.valid_from}
-                                                    onChange={(e) => certForm.setData('valid_from', e.target.value)} />
+                                                <DatePicker clearable value={certForm.data.valid_from}
+                                                    onChange={(d) => certForm.setData('valid_from', d)} />
                                             </div>
                                             <div>
                                                 <div className="mb-1 text-[10px] font-medium text-muted-foreground">To (inclusive)</div>
-                                                <Input type="date" value={certForm.data.valid_to}
-                                                    onChange={(e) => certForm.setData('valid_to', e.target.value)} />
+                                                <DatePicker clearable value={certForm.data.valid_to}
+                                                    onChange={(d) => certForm.setData('valid_to', d)} />
                                             </div>
                                             <label className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                                                <input type="checkbox" checked={certForm.data.attach_diagnoses}
-                                                    onChange={(e) => certForm.setData('attach_diagnoses', e.target.checked)}
-                                                    className="h-3.5 w-3.5 rounded border-input" />
+                                                <Checkbox checked={certForm.data.attach_diagnoses}
+                                                    onChange={(e) => certForm.setData('attach_diagnoses', e.target.checked)} />
                                                 Attach active diagnoses to the certificate
                                             </label>
                                         </div>
@@ -2884,8 +2883,8 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                         placeholder="Doctor…"
                                                         onChange={(v) => bookForm.setData('doctor_profile_id', v)}
                                                         options={fuMeta.doctors.map((d) => ({ value: d.id, label: d.label }))} />
-                                                    <Input type="date" value={bookForm.data.date}
-                                                        onChange={(e) => bookForm.setData('date', e.target.value)} />
+                                                    <DatePicker clearable value={bookForm.data.date}
+                                                        onChange={(d) => bookForm.setData('date', d)} />
                                                 </div>
                                                 {fuSlots?.holiday && (
                                                     <p className="text-xs text-amber-700">Selected date is a holiday — slots may be unavailable.</p>
@@ -2952,8 +2951,8 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     {d} d
                                                 </button>
                                             ))}
-                                            <Input type="date" className="w-auto" value={fuForm.data.review_date}
-                                                onChange={(e) => fuForm.setData((d) => ({ ...d, review_date: e.target.value, interval_days: '' }))} />
+                                            <DatePicker clearable className="w-auto" value={fuForm.data.review_date}
+                                                onChange={(v) => fuForm.setData((d) => ({ ...d, review_date: v, interval_days: '' }))} />
                                         </div>
                                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                             <SearchableSelect value={fuForm.data.doctor_profile_id}

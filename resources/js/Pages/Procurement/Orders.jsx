@@ -8,7 +8,7 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { ActionButton, Button } from '@/src/components/ui/buttons';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
-import { DateRangePicker } from '@/src/components/ui/inputs';
+import { DateRangePicker, Input } from '@/src/components/ui/inputs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
@@ -113,10 +113,10 @@ export default function Orders({ rows, filters, stats }) {
                     </Button>
                 )}>
                 <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <input value={q} onChange={(e) => setQ(e.target.value)}
+                    <Input value={q} onChange={(e) => setQ(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
                         placeholder="PO number or supplier…"
-                        className="h-9 w-56 rounded-md border border-input bg-white px-3 text-sm shadow-sm" />
+                        className="w-56" />
                     <SearchableSelect value={status} onChange={(v) => { setStatus(v); applyFilters({ status: v }); }}
                         options={STATUS_OPTS} className="w-52" />
                     <DateRangePicker className="w-72" value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}

@@ -11,11 +11,12 @@ import {
 } from '@/src/components/ui/dialogs';
 import { Alert, EmptyState } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
+import { DatePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
+
 
 /** B5.15 — the vaccination card: catalogue × dose cells. Posted doses
  *  stamp date + vaccinator; doses beyond schedule flag catch-up; a
@@ -169,28 +170,28 @@ export default function Vaccinations({ patient, card, due }) {
                     </DialogHeader>
                     <div className="grid grid-cols-2 gap-3">
                         <FormField label="Dose number" error={errors.dose_no}>
-                            <input type="number" min="1" max="10" className={inputClass}
+                            <Input type="number" min="1" max="10"
                                 value={form.dose_no ?? ''} onChange={(e) => setForm((f) => ({ ...f, dose_no: e.target.value }))} />
                         </FormField>
                         <FormField label="Date given" error={errors.administered_at}>
-                            <input type="date" className={inputClass}
-                                value={form.administered_at ?? ''} onChange={(e) => setForm((f) => ({ ...f, administered_at: e.target.value }))} />
+                            <DatePicker clearable
+                                value={form.administered_at ?? ''} onChange={(d) => setForm((f) => ({ ...f, administered_at: d }))} />
                         </FormField>
                         <FormField label="Vaccinator" error={errors.vaccinator}>
-                            <input className={inputClass} placeholder="who administered (external records)"
+                            <Input placeholder="who administered (external records)"
                                 value={form.vaccinator ?? ''} onChange={(e) => setForm((f) => ({ ...f, vaccinator: e.target.value }))} />
                         </FormField>
                         <FormField label="Lot / batch" error={errors.lot}>
-                            <input className={inputClass}
+                            <Input
                                 value={form.lot ?? ''} onChange={(e) => setForm((f) => ({ ...f, lot: e.target.value }))} />
                         </FormField>
                         <FormField label="Site" error={errors.site}>
-                            <input className={inputClass} value={form.site ?? ''}
+                            <Input value={form.site ?? ''}
                                 onChange={(e) => setForm((f) => ({ ...f, site: e.target.value }))} />
                         </FormField>
                     </div>
                     <FormField label="Adverse reaction note" error={errors.adverse_note}>
-                        <textarea rows={2} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
+                        <Textarea rows={2}
                             value={form.adverse_note ?? ''} onChange={(e) => setForm((f) => ({ ...f, adverse_note: e.target.value }))} />
                     </FormField>
                     <p className="text-xs text-muted-foreground">
@@ -214,7 +215,7 @@ export default function Vaccinations({ patient, card, due }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Void reason" required error={errors.reason}>
-                        <textarea rows={2} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
+                        <Textarea rows={2}
                             value={form.reason ?? ''} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
                     </FormField>
                     <DialogFooter>
