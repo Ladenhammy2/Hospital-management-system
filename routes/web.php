@@ -1387,6 +1387,93 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B12.5,view')->name('finance.statements.index');
     Route::get('/finance/statements-export', [\App\Http\Controllers\FinancialStatementsController::class, 'export'])
         ->middleware('permission:B12.5,export')->name('finance.statements.export');
+
+    // B13.3 — duty roster: branch + department + month plans. Cells are
+    // edited only on drafts; publish feeds B13.1 attendance; reopening
+    // is refused once attendance references a shift. Rules: DutyRosterService.
+    Route::get('/hr/roster', [\App\Http\Controllers\DutyRosterController::class, 'index'])
+        ->middleware('permission:B13.3,view')->name('hr.roster.index');
+    Route::post('/hr/roster', [\App\Http\Controllers\DutyRosterController::class, 'store'])
+        ->middleware('permission:B13.3,create')->name('hr.roster.store');
+    Route::get('/hr/roster/{roster}', [\App\Http\Controllers\DutyRosterController::class, 'show'])
+        ->middleware('permission:B13.3,view')->name('hr.roster.show');
+    Route::post('/hr/roster/{roster}/shifts', [\App\Http\Controllers\DutyRosterController::class, 'assign'])
+        ->middleware('permission:B13.3,create')->name('hr.roster.assign');
+    Route::post('/hr/roster/{roster}/publish', [\App\Http\Controllers\DutyRosterController::class, 'publish'])
+        ->middleware('permission:B13.3,edit')->name('hr.roster.publish');
+    Route::post('/hr/roster/{roster}/reopen', [\App\Http\Controllers\DutyRosterController::class, 'reopen'])
+        ->middleware('permission:B13.3,edit')->name('hr.roster.reopen');
+    Route::post('/hr/roster/{roster}/archive', [\App\Http\Controllers\DutyRosterController::class, 'archive'])
+        ->middleware('permission:B13.3,edit')->name('hr.roster.archive');
+    Route::delete('/hr/roster/{roster}', [\App\Http\Controllers\DutyRosterController::class, 'destroy'])
+        ->middleware('permission:B13.3,void')->name('hr.roster.destroy');
+    Route::get('/hr/roster/{roster}/export', [\App\Http\Controllers\DutyRosterController::class, 'export'])
+        ->middleware('permission:B13.3,export')->name('hr.roster.export');
+
+    // B13.2 — leave management: requests (Z-4 two-person approval), derived
+    // yearly balances (F-10), private-disk documents (S-17). Rules: LeaveService.
+    Route::get('/hr/leaves', [\App\Http\Controllers\LeaveController::class, 'index'])
+        ->middleware('permission:B13.2,view')->name('hr.leaves.index');
+    Route::post('/hr/leaves', [\App\Http\Controllers\LeaveController::class, 'store'])
+        ->middleware('permission:B13.2,create')->name('hr.leaves.store');
+    Route::post('/hr/leaves/{leaveRequest}/approve', [\App\Http\Controllers\LeaveController::class, 'approve'])
+        ->middleware('permission:B13.2,approve')->name('hr.leaves.approve');
+    Route::post('/hr/leaves/{leaveRequest}/reject', [\App\Http\Controllers\LeaveController::class, 'reject'])
+        ->middleware('permission:B13.2,edit')->name('hr.leaves.reject');
+    Route::post('/hr/leaves/{leaveRequest}/cancel', [\App\Http\Controllers\LeaveController::class, 'cancel'])
+        ->middleware('permission:B13.2,void')->name('hr.leaves.cancel');
+    Route::get('/hr/leaves/{leaveRequest}/document', [\App\Http\Controllers\LeaveController::class, 'document'])
+        ->middleware('permission:B13.2,view')->name('hr.leaves.document');
+    Route::post('/hr/leaves/balances/adjust', [\App\Http\Controllers\LeaveController::class, 'adjustBalance'])
+        ->middleware('permission:B13.2,edit')->name('hr.leaves.balance-adjust');
+    Route::get('/hr/leaves-export', [\App\Http\Controllers\LeaveController::class, 'export'])
+        ->middleware('permission:B13.2,export')->name('hr.leaves.export');
+
+    // B13.1 — attendance: punches + supervisor sheet measured against the
+    // PUBLISHED roster; verification is the month-end freeze payroll reads.
+    // Rules: AttendanceService.
+    Route::get('/hr/attendance', [\App\Http\Controllers\AttendanceController::class, 'index'])
+        ->middleware('permission:B13.1,view')->name('hr.attendance.index');
+    Route::post('/hr/attendance/clock', [\App\Http\Controllers\AttendanceController::class, 'clock'])
+        ->middleware('permission:B13.1,create')->name('hr.attendance.clock');
+    Route::post('/hr/attendance/sheet', [\App\Http\Controllers\AttendanceController::class, 'sheet'])
+        ->middleware('permission:B13.1,create')->name('hr.attendance.sheet');
+    Route::put('/hr/attendance/{record}', [\App\Http\Controllers\AttendanceController::class, 'update'])
+        ->middleware('permission:B13.1,edit')->name('hr.attendance.update');
+    Route::post('/hr/attendance/verify', [\App\Http\Controllers\AttendanceController::class, 'verify'])
+        ->middleware('permission:B13.1,approve')->name('hr.attendance.verify');
+    Route::post('/hr/attendance/close-day', [\App\Http\Controllers\AttendanceController::class, 'closeDay'])
+        ->middleware('permission:B13.1,create')->name('hr.attendance.close-day');
+    Route::get('/hr/attendance-export', [\App\Http\Controllers\AttendanceController::class, 'export'])
+        ->middleware('permission:B13.1,export')->name('hr.attendance.export');
+
+    // B13.4 — payroll: prepare → calculate → approve (Z-4 + GL accrual
+    // JE) → pay (GL settlement JE). Payslip self-view for the linked
+    // employee; everything else behind B13.4 caps. Engine: PayrollService.
+    Route::get('/hr/my-payslips', [\App\Http\Controllers\PayrollController::class, 'myPayslips'])
+        ->name('hr.my-payslips');
+    Route::get('/hr/payroll', [\App\Http\Controllers\PayrollController::class, 'index'])
+        ->middleware('permission:B13.4,view')->name('hr.payroll.index');
+    Route::post('/hr/payroll', [\App\Http\Controllers\PayrollController::class, 'store'])
+        ->middleware('permission:B13.4,create')->name('hr.payroll.store');
+    Route::get('/hr/payroll/{run}', [\App\Http\Controllers\PayrollController::class, 'show'])
+        ->middleware('permission:B13.4,view')->name('hr.payroll.show');
+    Route::post('/hr/payroll/{run}/recalculate', [\App\Http\Controllers\PayrollController::class, 'recalculate'])
+        ->middleware('permission:B13.4,edit')->name('hr.payroll.recalculate');
+    Route::post('/hr/payroll/{run}/approve', [\App\Http\Controllers\PayrollController::class, 'approve'])
+        ->middleware('permission:B13.4,approve')->name('hr.payroll.approve');
+    Route::post('/hr/payroll/{run}/pay', [\App\Http\Controllers\PayrollController::class, 'pay'])
+        ->middleware('permission:B13.4,approve')->name('hr.payroll.pay');
+    Route::post('/hr/payroll/{run}/cancel', [\App\Http\Controllers\PayrollController::class, 'cancel'])
+        ->middleware('permission:B13.4,void')->name('hr.payroll.cancel');
+    Route::put('/hr/payroll/profiles/{staff}', [\App\Http\Controllers\PayrollController::class, 'saveProfile'])
+        ->middleware('permission:B13.4,edit')->name('hr.payroll.profiles.save');
+    Route::get('/hr/payroll/payslips/{payslip}', [\App\Http\Controllers\PayrollController::class, 'payslip'])
+        ->name('hr.payroll.payslip');
+    Route::get('/hr/payroll/payslips/{payslip}/print', [\App\Http\Controllers\PayrollController::class, 'payslipPrint'])
+        ->name('hr.payroll.payslip.print');
+    Route::get('/hr/payroll/{run}/bank-export', [\App\Http\Controllers\PayrollController::class, 'bankExport'])
+        ->middleware('permission:B13.4,export')->name('hr.payroll.bank-export');
 });
 
 require __DIR__.'/auth.php';

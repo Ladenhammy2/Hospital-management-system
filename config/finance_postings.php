@@ -31,5 +31,10 @@ return [
         'cogs_pharmacy' => '5100',
         'stock_writeoff' => '5200',
         'expense_general' => '5900',
+
+        // B13.4 payroll postings
+        'salaries_expense' => '5400',
+        'statutory_payable' => '2300',
+        'payroll_accrual' => '2400',
     ],
 ];

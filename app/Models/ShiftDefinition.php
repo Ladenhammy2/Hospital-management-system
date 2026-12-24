@@ -58,7 +58,10 @@ class ShiftDefinition extends Model
     public function usageCount(): int
     {
         return DoctorSchedule::withoutGlobalScopes()
-            ->where('shift_definition_id', $this->id)->count();
+            ->where('shift_definition_id', $this->id)->count()
+            // B13.3 — rostered shifts pin the template too (D-7).
+            + DutyRosterShift::withoutGlobalScopes()
+                ->where('shift_definition_id', $this->id)->count();
     }
 
     public function isInUse(): bool

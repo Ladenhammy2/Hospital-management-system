@@ -982,6 +982,54 @@ Every request is evaluated against all dimensions that apply. All must pass.
 >   Cash & Bank), Cost Center & Departmental Performance (P&L analyzed per cost center
 >   reconciles with Net Operating Income), and interactive Account Ledger drilldown
 >   with running balance, streamed CSV export.
+>
+> **Built:** B13 Human Resources module — the Roster → Leave → Attendance →
+> Payroll chain, where each stage consumes the previous stage's verified state:
+> - **B13.3 Duty Roster** (`duty_rosters` + `duty_roster_shifts`, shift rows
+>   scoped through the parent roster): one live roster per facility +
+>   department + month (row-locked, K-4), paint-brush scheduling matrix at
+>   `/hr/roster/{id}` with A3.8 holiday/weekend shading, cross-roster
+>   double-booking refused, approved leave **refuses** cells while pending
+>   leave warns (re-checked at publish), publish → reopen (reason +
+>   refused once attendance references any shift) → archive → discard
+>   (draft only, D-7). Shift definitions pinned once rostered.
+> - **B13.2 Leave Management** (`leave_requests` + `leave_balances`):
+>   `days_count` derived server-side (V-9), overlap refused across types,
+>   entitlement caps from F-10 derived balances (entitled + carried +
+>   manual adjustment − approved − pending), gender/consecutive-day/document
+>   rules from the type master, `DocumentUploadService` private-disk
+>   attachments (S-17, hidden path), Z-4 — a staff-linked user cannot
+>   approve/reject own leave, approvals re-lock + re-check balance,
+>   `requires_approval=false` types auto-approve. Pages `/hr/leaves`
+>   (requests + balances tabs, adjust dialog, authorised document stream).
+> - **B13.1 Attendance** (`attendance_records`, unique staff+date): clock
+>   punches resolve the published-roster shift + approved leave; overnight
+>   out-punches pair with yesterday's open record; `late`/`overtime`/
+>   `worked` minutes derived vs the shift definition (half-day < half
+>   shift); supervisor bulk sheet + close-day stamps `absent`/`on_leave`
+>   for unpunched rostered staff (idempotent); corrections need a mandatory
+>   reason (U-2); `verify()` is the month-end freeze — verified rows refuse
+>   punches and edits and are the **only** rows payroll reads. Pages
+>   `/hr/attendance` (daily sheet + staff × day register).
+> - **B13.4 Payroll** (`staff_salary_profiles`, `payroll_runs`, `payslips`):
+>   `PayrollService` computes slips from active profiles + verified
+>   attendance — base (hourly staff: rate × verified minutes), fixed
+>   allowances, overtime ×1.5 hourly-equivalent, unpaid-absence proration
+>   (base ÷ 26), statutory from `config/payroll.php` (NSSF 6% capped,
+>   SHIF 2.75% floor, Housing Levy 1.5%, progressive PAYE bands − relief).
+>   Lifecycle draft → calculated → approved → paid | cancelled; one live
+>   run per facility + month (K-4); **Z-4** preparer ≠ approver; approval
+>   posts the accrual voucher `DR 5400 gross−absences / CR 2300 statutory /
+>   CR 2400 net+other deductions` and settlement posts `DR 2400 / CR bank
+>   GL` through GlService (F-7 period guard inside); `PAY-*`/`PSLIP-*`
+>   sequences (F-9); runs + slips **sealed** on approval (F-1 — model-level
+>   too, only payment columns mutable); payslip print counts copies with
+>   COPY watermark (F-9); bank export CSV decrypts account numbers
+>   server-side only (P-6); salary profile bank/PIN/NSSF/SHIF fields are
+>   `encrypted` at rest (P-2), `$hidden` + masked-last-4 in every response
+>   (P-5); self-service `/hr/my-payslips` + payslip view/print for the
+>   staff-linked employee only (P-1 — denied views audit). Pages
+>   `/hr/payroll` register + `/hr/payroll/{run}` review.
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 
