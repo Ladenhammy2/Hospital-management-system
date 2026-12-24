@@ -13,12 +13,13 @@ import {
 } from '@/src/components/ui/dialogs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
+import { DatePicker, Input, MonthPicker, Textarea } from '@/src/components/ui/inputs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 const STATUS_VARIANT = { present: 'success', late: 'warning', absent: 'destructive', half_day: 'warning', on_leave: 'secondary', rest_day: 'outline' };
 const STATUS_LABEL = { present: 'Present', late: 'Late', absent: 'Absent', half_day: 'Half day', on_leave: 'On leave', rest_day: 'Rest' };
 const CELL = { present: 'P', late: 'L', absent: 'A', half_day: 'H', on_leave: 'LV', rest_day: 'R' };
@@ -180,11 +181,11 @@ export default function AttendanceIndex({ date, month, departmentId, departments
             }
         >
             <div className="mb-4 flex flex-wrap items-center gap-3">
-                <select className={`${inputClass} w-56`} value={departmentId ?? ''}
-                    onChange={(e) => reload({ department_id: e.target.value })}>
-                    <option value="">All departments</option>
-                    {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
+                <div className="w-56">
+                    <SearchableSelect value={departmentId ?? ''} placeholder="All departments"
+                        options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                        onChange={(v) => reload({ department_id: v })} />
+                </div>
             </div>
 
             <div className="mb-6 grid gap-4 sm:grid-cols-4">
@@ -203,8 +204,8 @@ export default function AttendanceIndex({ date, month, departmentId, departments
                 <TabsContent value="daily">
                     <Section title={`Attendance — ${date}`} description="Rostered staff appear as 'expected' until they punch or the day is closed.">
                         <div className="mb-4">
-                            <input type="date" className={`${inputClass} w-44`} value={date}
-                                onChange={(e) => reload({ date: e.target.value })} />
+                            <DatePicker className="w-44" value={date}
+                                onChange={(d) => reload({ date: d })} />
                         </div>
                         {sheet.length === 0 ? (
                             <EmptyState icon={Clock} title="Nobody rostered" description="No published roster or punches for this date at this facility." />
@@ -217,8 +218,8 @@ export default function AttendanceIndex({ date, month, departmentId, departments
                 <TabsContent value="register">
                     <Section title={`Register — ${month}`} description="P present · L late · A absent · H half-day · LV leave · R rest.">
                         <div className="mb-4">
-                            <input type="month" className={`${inputClass} w-44`} value={month}
-                                onChange={(e) => reload({ month: e.target.value })} />
+                            <MonthPicker className="w-44" value={month}
+                                onChange={(m) => reload({ month: m })} />
                         </div>
                         {register.staff.length === 0 ? (
                             <EmptyState icon={CalendarCheck} title="No records" description="Close days or accept punches to build the month." />
@@ -277,29 +278,36 @@ export default function AttendanceIndex({ date, month, departmentId, departments
                     </DialogHeader>
                     <div className="space-y-3">
                         <FormField label="Status" required error={errors.status}>
-                            <select className={inputClass} value={form.status}
-                                onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}>
-                                {Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                            </select>
+                            <SearchableSelect value={form.status} placeholder="Select status…"
+                                options={Object.entries(STATUS_LABEL).map(([v, l]) => ({ value: v, label: l }))}
+                                onChange={(v) => setForm((f) => ({ ...f, status: v }))} />
                         </FormField>
                         <div className="grid grid-cols-2 gap-3">
                             <FormField label="Clock in" error={errors.clock_in_at}>
-                                <input type="datetime-local" className={inputClass} value={form.clock_in_at}
-                                    onChange={(e) => setForm((f) => ({ ...f, clock_in_at: e.target.value }))} />
+                                <div className="flex gap-1.5">
+                                    <DatePicker className="flex-1" clearable value={form.clock_in_at.slice(0, 10)}
+                                        onChange={(d) => setForm((f) => ({ ...f, clock_in_at: d ? `${d}T${f.clock_in_at.slice(11, 16) || '00:00'}` : '' }))} />
+                                    <Input type="time" className="w-24" value={form.clock_in_at.slice(11, 16)}
+                                        onChange={(e) => setForm((f) => ({ ...f, clock_in_at: `${f.clock_in_at.slice(0, 10) || date}T${e.target.value}` }))} />
+                                </div>
                             </FormField>
                             <FormField label="Clock out" error={errors.clock_out_at}>
-                                <input type="datetime-local" className={inputClass} value={form.clock_out_at}
-                                    onChange={(e) => setForm((f) => ({ ...f, clock_out_at: e.target.value }))} />
+                                <div className="flex gap-1.5">
+                                    <DatePicker className="flex-1" clearable value={form.clock_out_at.slice(0, 10)}
+                                        onChange={(d) => setForm((f) => ({ ...f, clock_out_at: d ? `${d}T${f.clock_out_at.slice(11, 16) || '00:00'}` : '' }))} />
+                                    <Input type="time" className="w-24" value={form.clock_out_at.slice(11, 16)}
+                                        onChange={(e) => setForm((f) => ({ ...f, clock_out_at: `${f.clock_out_at.slice(0, 10) || date}T${e.target.value}` }))} />
+                                </div>
                             </FormField>
                         </div>
                         <FormField label="Notes" error={errors.notes}>
-                            <input className={inputClass} value={form.notes}
+                            <Input value={form.notes}
                                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
                         </FormField>
                         {editing?.record && (
                             <FormField label="Reason for correction" required error={errors.reason}>
-                                <textarea rows={2} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
-                                    value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
+                                <Textarea rows={2} value={form.reason}
+                                    onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
                             </FormField>
                         )}
                     </div>

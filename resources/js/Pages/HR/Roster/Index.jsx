@@ -13,11 +13,12 @@ import {
 } from '@/src/components/ui/dialogs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
+import { Input, MonthPicker, Textarea } from '@/src/components/ui/inputs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 const STATUS_VARIANT = { draft: 'secondary', published: 'success', archived: 'warning' };
 
 /** B13.3 — duty roster register: one plan per department + month. */
@@ -95,20 +96,19 @@ export default function RosterIndex({ rosters, filters, departments, defaultMont
 
             <Section title="Filter" className="mb-6">
                 <form onSubmit={applyFilter} className="flex flex-wrap items-center gap-3">
-                    <input type="month" className={`${inputClass} w-44`} value={filter.month}
-                        onChange={(e) => setFilter((f) => ({ ...f, month: e.target.value }))} />
-                    <select className={`${inputClass} w-56`} value={filter.department_id}
-                        onChange={(e) => setFilter((f) => ({ ...f, department_id: e.target.value }))}>
-                        <option value="">All departments</option>
-                        {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                    </select>
-                    <select className={`${inputClass} w-40`} value={filter.status}
-                        onChange={(e) => setFilter((f) => ({ ...f, status: e.target.value }))}>
-                        <option value="">All statuses</option>
-                        <option value="draft">Draft</option>
-                        <option value="published">Published</option>
-                        <option value="archived">Archived</option>
-                    </select>
+                    <MonthPicker className="w-44" clearable placeholder="All months"
+                        value={filter.month}
+                        onChange={(m) => setFilter((f) => ({ ...f, month: m }))} />
+                    <div className="w-56">
+                        <SearchableSelect value={filter.department_id} placeholder="All departments"
+                            options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                            onChange={(v) => setFilter((f) => ({ ...f, department_id: v }))} />
+                    </div>
+                    <div className="w-44">
+                        <SearchableSelect value={filter.status} placeholder="All statuses"
+                            options={[{ value: 'draft', label: 'Draft' }, { value: 'published', label: 'Published' }, { value: 'archived', label: 'Archived' }]}
+                            onChange={(v) => setFilter((f) => ({ ...f, status: v }))} />
+                    </div>
                     <Button type="submit" size="sm" variant="outline"><Filter className="mr-1 h-3.5 w-3.5" /> Filter</Button>
                 </form>
             </Section>
@@ -129,23 +129,21 @@ export default function RosterIndex({ rosters, filters, departments, defaultMont
                     </DialogHeader>
                     <div className="space-y-3">
                         <FormField label="Department" required error={errors.department_id}>
-                            <select className={inputClass} value={form.department_id}
-                                onChange={(e) => setForm((f) => ({ ...f, department_id: e.target.value }))}>
-                                <option value="">Select department…</option>
-                                {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                            </select>
+                            <SearchableSelect value={form.department_id} placeholder="Select department…"
+                                options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                                onChange={(v) => setForm((f) => ({ ...f, department_id: v }))} />
                         </FormField>
                         <FormField label="Month" required error={errors.period_month}>
-                            <input type="month" className={inputClass} value={form.period_month}
-                                onChange={(e) => setForm((f) => ({ ...f, period_month: e.target.value }))} />
+                            <MonthPicker value={form.period_month} placeholder="Pick a month"
+                                onChange={(m) => setForm((f) => ({ ...f, period_month: m }))} />
                         </FormField>
                         <FormField label="Title (optional)" error={errors.title}>
-                            <input className={inputClass} placeholder="Defaults to “Department — Mon YYYY”" value={form.title}
+                            <Input placeholder="Defaults to “Department — Mon YYYY”" value={form.title}
                                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
                         </FormField>
                         <FormField label="Notes" error={errors.notes}>
-                            <textarea rows={2} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
-                                value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
+                            <Textarea rows={2} value={form.notes}
+                                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
                         </FormField>
                     </div>
                     <DialogFooter>

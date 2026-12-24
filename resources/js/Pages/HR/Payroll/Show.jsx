@@ -12,11 +12,12 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs';
 import { FormField } from '@/src/components/ui/forms';
+import { Textarea } from '@/src/components/ui/inputs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 const STATUS_VARIANT = { draft: 'secondary', calculated: 'warning', approved: 'success', paid: 'success', cancelled: 'destructive' };
 
 /** B13.4 — payroll run review: payslip register + lifecycle actions.
@@ -156,10 +157,9 @@ export default function PayrollShow({ run, bankAccounts }) {
                         <DialogDescription>Posts the settlement journal (DR accrued payroll / CR bank) and marks all payslips paid.</DialogDescription>
                     </DialogHeader>
                     <FormField label="Paying bank account" required error={errors.bank_account_id}>
-                        <select className={inputClass} value={bankId} onChange={(e) => setBankId(e.target.value)}>
-                            <option value="">Choose…</option>
-                            {bankAccounts.map((b) => <option key={b.id} value={b.id}>{b.name} — {b.bank_name} ({b.currency})</option>)}
-                        </select>
+                        <SearchableSelect value={bankId} placeholder="Choose…"
+                            options={bankAccounts.map((b) => ({ value: b.id, label: `${b.name} — ${b.bank_name} (${b.currency})` }))}
+                            onChange={setBankId} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setPayDialog(false)}>Cancel</Button>
@@ -177,8 +177,7 @@ export default function PayrollShow({ run, bankAccounts }) {
                         <DialogDescription>Draft payslips are removed; the month can be re-run. A reason is required.</DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required error={errors.reason}>
-                        <textarea rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
-                            value={reason} onChange={(e) => setReason(e.target.value)} />
+                        <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setCancelDialog(false)}>Keep</Button>

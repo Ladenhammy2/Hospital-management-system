@@ -12,6 +12,7 @@ import {
 } from '@/src/components/ui/dialogs';
 import { Alert, EmptyState } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
+import { Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
@@ -255,8 +256,7 @@ export default function RosterShow({ roster, matrix, shiftDefinitions }) {
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <textarea rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
-                            value={reason} onChange={(e) => setReason(e.target.value)} />
+                        <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button>

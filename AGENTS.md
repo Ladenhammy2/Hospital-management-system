@@ -36,10 +36,16 @@ The app lives in `htdocs/clinic` and is served under the `/clinic` path:
 
 ## Project rules
 
-1. **Shared components only.** All pages must use the shared library in
-   `resources/js/src/` — especially `DataTable` for every list view,
+1. **Shared components only (K-8).** All pages must use the shared library in
+   `resources/js/src/` — `DataTable` for every list view,
    `AppLayout`/`DashboardLayout`/`AuthLayout` for page shells, `PageHeader`,
-   `StatCard`, `Badge`, `Button`, `FormField`, `Dialog`, etc.
+   `StatCard`, `Badge`, `Button`, `FormField`, `Dialog`, etc. Form controls
+   are never raw HTML: use `Input`, `Textarea` and `SearchableSelect` from
+   the shared library — no `<input>`/`<select>`/`<textarea>` and no
+   hardcoded per-page `inputClass`-style styling. All date entry goes
+   through `DatePicker`, `DateRangePicker` or `MonthPicker` — never
+   `type="date"`, `type="month"` or `type="datetime-local"`. If a needed
+   control does not exist, add it to the shared library first.
    **Titled card panels** (`rounded-lg border bg-white p-6 shadow-sm` + `<h2>`)
    must come from `Section` in `ui/cards` (`title`/`icon`/`count`/
    `description`/`actions`/`empty`/`grid`/`className`) — never define a

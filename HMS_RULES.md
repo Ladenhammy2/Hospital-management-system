@@ -1212,6 +1212,7 @@ Every request is evaluated against all dimensions that apply. All must pass.
 - **K-5** Background jobs are idempotent, retry safely, run under a service identity with explicit scope, and log without patient data.
 - **K-6** Code is typed, documented and free of dead code and unreported placeholders. No commented-out secrets, test accounts or debug switches in any committed file.
 - **K-7** Feature flags and configuration never disable a security control in production.
+- **K-8** Pages use the shared component library (`resources/js/src/`) exclusively. Raw `<input>`, `<select>` and `<textarea>` elements and hardcoded ad-hoc form styling are forbidden; every form control is `Input`, `Textarea`, `SearchableSelect` or a shared wrapper, every date/range/month field is `DatePicker`/`DateRangePicker`/`MonthPicker` (never `type="date"`/`month`/`datetime-local`), every list view is `DataTable`, every shell is `AppLayout`, and all money and dates render through `formatters.js`/`MoneyDisplay` with the tenant defaults (currency, precision, timezone, date format). New UI needs land in the shared library first, then in pages.
 
 ## 14. Testing and CI (T)
 
@@ -1238,6 +1239,7 @@ A page, API or report is NOT done until every line below is true. Copy this chec
 
 - [ ] Specification page ID(s) and rule IDs cited in the description.
 - [ ] Fields, types, required and conditional rules, status lists and business rules match the specification exactly.
+- [ ] Shared components only — no raw `<input>`/`<select>`/`<textarea>` or hand-rolled lists. Use `Input`/`Textarea`/`SearchableSelect`, `DataTable` for every list, `FormField`, `Dialog`, `Button`, and `formatters.js`/`MoneyDisplay` for all money and dates.
 - [ ] Locked work untouched (L-1 to L-8), conventions matched.
 - [ ] Permission names defined, seeded and checked on the server for each action (Z-1).
 - [ ] Scope applied through the central layer on every read and write (S-1 to S-7), including search, export, print and attachments.

@@ -13,12 +13,13 @@ import {
 } from '@/src/components/ui/dialogs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
+import { DatePicker, Input, MonthPicker } from '@/src/components/ui/inputs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatCurrency } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 const STATUS_VARIANT = { draft: 'secondary', calculated: 'warning', approved: 'success', paid: 'success', cancelled: 'destructive' };
 const EMPTY_ITEM = { name: '', amount: '' };
 
@@ -84,9 +85,9 @@ export default function PayrollIndex({ runs, profiles, unprofiled, filters }) {
             <div className="space-y-2">
                 {form[key].map((it, i) => (
                     <div key={i} className="flex items-center gap-2">
-                        <input className={`${inputClass} flex-1`} placeholder="Name" value={it.name}
+                        <Input className="flex-1" placeholder="Name" value={it.name}
                             onChange={(e) => setItem(key, i, 'name', e.target.value)} />
-                        <input className={`${inputClass} w-32`} type="number" min="0" step="0.01" placeholder="Amount"
+                        <Input className="w-32" type="number" min="0" step="0.01" placeholder="Amount"
                             value={it.amount} onChange={(e) => setItem(key, i, 'amount', e.target.value)} />
                         <Button type="button" size="sm" variant="ghost"
                             onClick={() => setForm((f) => ({ ...f, [key]: f[key].filter((_, j) => j !== i) }))}>
@@ -194,13 +195,14 @@ export default function PayrollIndex({ runs, profiles, unprofiled, filters }) {
                 <TabsContent value="runs">
                     <Section title="Runs" description="draft → calculated → approved → paid. Approval posts the GL accrual voucher.">
                         <div className="mb-4 flex flex-wrap gap-3">
-                            <input type="month" className={`${inputClass} w-44`} value={filters.month ?? ''}
-                                onChange={(e) => reload({ month: e.target.value })} />
-                            <select className={`${inputClass} w-40`} value={filters.status ?? ''}
-                                onChange={(e) => reload({ status: e.target.value })}>
-                                <option value="">All statuses</option>
-                                {['draft', 'calculated', 'approved', 'paid', 'cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
-                            </select>
+                            <MonthPicker className="w-44" clearable placeholder="All months"
+                                value={filters.month ?? ''}
+                                onChange={(m) => reload({ month: m })} />
+                            <div className="w-44">
+                                <SearchableSelect value={filters.status ?? ''} placeholder="All statuses"
+                                    options={['draft', 'calculated', 'approved', 'paid', 'cancelled'].map((s) => ({ value: s, label: s }))}
+                                    onChange={(v) => reload({ status: v })} />
+                            </div>
                         </div>
                         {runs.data?.length === 0 ? (
                             <EmptyState icon={Wallet} title="No payroll runs" description="Open a month to calculate staff pay from verified attendance." />
@@ -240,11 +242,11 @@ export default function PayrollIndex({ runs, profiles, unprofiled, filters }) {
                     </DialogHeader>
                     <div className="space-y-3">
                         <FormField label="Period month" required error={runErrors.period_month}>
-                            <input type="month" className={inputClass} value={runForm.period_month}
-                                onChange={(e) => setRunForm((f) => ({ ...f, period_month: e.target.value }))} />
+                            <MonthPicker value={runForm.period_month} placeholder="Pick a month"
+                                onChange={(m) => setRunForm((f) => ({ ...f, period_month: m }))} />
                         </FormField>
                         <FormField label="Notes" error={runErrors.notes}>
-                            <input className={inputClass} value={runForm.notes}
+                            <Input value={runForm.notes}
                                 onChange={(e) => setRunForm((f) => ({ ...f, notes: e.target.value }))} />
                         </FormField>
                     </div>
@@ -265,50 +267,48 @@ export default function PayrollIndex({ runs, profiles, unprofiled, filters }) {
                     {editing && (
                         <div className="grid gap-3 sm:grid-cols-2">
                             <FormField label="Salary type" required error={errors.salary_type}>
-                                <select className={inputClass} value={form.salary_type}
-                                    onChange={(e) => setForm((f) => ({ ...f, salary_type: e.target.value }))}>
-                                    {['monthly', 'hourly', 'contract'].map((t) => <option key={t} value={t}>{t}</option>)}
-                                </select>
+                                <SearchableSelect value={form.salary_type} placeholder="Select…"
+                                    options={['monthly', 'hourly', 'contract'].map((t) => ({ value: t, label: t }))}
+                                    onChange={(v) => setForm((f) => ({ ...f, salary_type: v }))} />
                             </FormField>
                             <FormField label="Active">
-                                <select className={inputClass} value={form.active ? '1' : '0'}
-                                    onChange={(e) => setForm((f) => ({ ...f, active: e.target.value === '1' }))}>
-                                    <option value="1">Active</option><option value="0">Inactive</option>
-                                </select>
+                                <SearchableSelect value={form.active ? '1' : '0'} placeholder="Active"
+                                    options={[{ value: '1', label: 'Active' }, { value: '0', label: 'Inactive' }]}
+                                    onChange={(v) => setForm((f) => ({ ...f, active: v === '1' }))} />
                             </FormField>
                             {form.salary_type === 'hourly' ? (
                                 <FormField label="Hourly rate" required error={errors.hourly_rate}>
-                                    <input type="number" min="0" step="0.01" className={inputClass} value={form.hourly_rate}
+                                    <Input type="number" min="0" step="0.01" value={form.hourly_rate}
                                         onChange={(e) => setForm((f) => ({ ...f, hourly_rate: e.target.value }))} />
                                 </FormField>
                             ) : (
                                 <FormField label="Base salary" required error={errors.base_salary}>
-                                    <input type="number" min="0" step="0.01" className={inputClass} value={form.base_salary}
+                                    <Input type="number" min="0" step="0.01" value={form.base_salary}
                                         onChange={(e) => setForm((f) => ({ ...f, base_salary: e.target.value }))} />
                                 </FormField>
                             )}
                             <FormField label="Effective from" error={errors.effective_from}>
-                                <input type="date" className={inputClass} value={form.effective_from}
-                                    onChange={(e) => setForm((f) => ({ ...f, effective_from: e.target.value }))} />
+                                <DatePicker clearable value={form.effective_from} placeholder="Pick a date"
+                                    onChange={(d) => setForm((f) => ({ ...f, effective_from: d }))} />
                             </FormField>
                             <FormField label="Bank name" error={errors.bank_name}>
-                                <input className={inputClass} value={form.bank_name}
+                                <Input value={form.bank_name}
                                     onChange={(e) => setForm((f) => ({ ...f, bank_name: e.target.value }))} />
                             </FormField>
                             <FormField label={`Account number ${editing.bank_account ? `(${editing.bank_account})` : ''}`} error={errors.bank_account_no}>
-                                <input className={inputClass} autoComplete="off" value={form.bank_account_no}
+                                <Input autoComplete="off" value={form.bank_account_no}
                                     onChange={(e) => setForm((f) => ({ ...f, bank_account_no: e.target.value }))} placeholder="Leave blank to keep" />
                             </FormField>
                             <FormField label={`Tax PIN ${editing.tax_pin ? `(${editing.tax_pin})` : ''}`} error={errors.tax_pin}>
-                                <input className={inputClass} autoComplete="off" value={form.tax_pin}
+                                <Input autoComplete="off" value={form.tax_pin}
                                     onChange={(e) => setForm((f) => ({ ...f, tax_pin: e.target.value }))} placeholder="Leave blank to keep" />
                             </FormField>
                             <FormField label={`NSSF no ${editing.nssf_no ? `(${editing.nssf_no})` : ''}`} error={errors.nssf_no}>
-                                <input className={inputClass} autoComplete="off" value={form.nssf_no}
+                                <Input autoComplete="off" value={form.nssf_no}
                                     onChange={(e) => setForm((f) => ({ ...f, nssf_no: e.target.value }))} placeholder="Leave blank to keep" />
                             </FormField>
                             <FormField label={`SHIF/NHIF no ${editing.nhif_no ? `(${editing.nhif_no})` : ''}`} error={errors.nhif_no}>
-                                <input className={inputClass} autoComplete="off" value={form.nhif_no}
+                                <Input autoComplete="off" value={form.nhif_no}
                                     onChange={(e) => setForm((f) => ({ ...f, nhif_no: e.target.value }))} placeholder="Leave blank to keep" />
                             </FormField>
                             <div className="sm:col-span-2">{itemRows('fixed_allowances', 'Fixed allowances')}</div>

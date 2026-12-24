@@ -13,13 +13,15 @@ import {
 } from '@/src/components/ui/dialogs';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { FormField } from '@/src/components/ui/forms';
+import { DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
-const inputClass = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-sm';
 const STATUS_VARIANT = { pending: 'warning', approved: 'success', rejected: 'destructive', cancelled: 'secondary' };
+const STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
 
 /** B13.2 — leave management: requests with two-person approval (Z-4)
  *  and derived yearly balances (F-10). */
@@ -45,6 +47,9 @@ export default function LeavesIndex({
     const [adjForm, setAdjForm] = useState({
         leave_type_id: '', entitled_days: '', carried_forward_days: '', manual_adjustment_days: 0, notes: '',
     });
+
+    const staffOpts = staff.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }));
+    const typeOpts = leaveTypes.map((t) => ({ value: t.id, label: t.name }));
 
     const applyFilter = (e) => {
         e.preventDefault();
@@ -199,25 +204,24 @@ export default function LeavesIndex({
                 <TabsContent value="requests">
                     <Section title="Filter" className="mb-4">
                         <form onSubmit={applyFilter} className="flex flex-wrap items-center gap-3">
-                            <select className={`${inputClass} w-40`} value={filter.status}
-                                onChange={(e) => setFilter((f) => ({ ...f, status: e.target.value }))}>
-                                <option value="">All statuses</option>
-                                {['pending', 'approved', 'rejected', 'cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
-                            </select>
-                            <select className={`${inputClass} w-52`} value={filter.staff_id}
-                                onChange={(e) => setFilter((f) => ({ ...f, staff_id: e.target.value }))}>
-                                <option value="">All staff</option>
-                                {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                            </select>
-                            <select className={`${inputClass} w-44`} value={filter.leave_type_id}
-                                onChange={(e) => setFilter((f) => ({ ...f, leave_type_id: e.target.value }))}>
-                                <option value="">All types</option>
-                                {leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                            </select>
-                            <input type="date" className={`${inputClass} w-40`} value={filter.from}
-                                onChange={(e) => setFilter((f) => ({ ...f, from: e.target.value }))} />
-                            <input type="date" className={`${inputClass} w-40`} value={filter.to}
-                                onChange={(e) => setFilter((f) => ({ ...f, to: e.target.value }))} />
+                            <div className="w-44">
+                                <SearchableSelect value={filter.status} placeholder="All statuses"
+                                    options={STATUSES.map((s) => ({ value: s, label: s }))}
+                                    onChange={(v) => setFilter((f) => ({ ...f, status: v }))} />
+                            </div>
+                            <div className="w-56">
+                                <SearchableSelect value={filter.staff_id} placeholder="All staff"
+                                    options={staffOpts}
+                                    onChange={(v) => setFilter((f) => ({ ...f, staff_id: v }))} />
+                            </div>
+                            <div className="w-48">
+                                <SearchableSelect value={filter.leave_type_id} placeholder="All types"
+                                    options={typeOpts}
+                                    onChange={(v) => setFilter((f) => ({ ...f, leave_type_id: v }))} />
+                            </div>
+                            <DateRangePicker className="w-72" placeholder="All dates"
+                                value={{ from: filter.from, to: filter.to }}
+                                onChange={({ from, to }) => setFilter((f) => ({ ...f, from, to }))} />
                             <Button type="submit" size="sm" variant="outline"><Filter className="mr-1 h-3.5 w-3.5" /> Filter</Button>
                         </form>
                     </Section>
@@ -234,12 +238,12 @@ export default function LeavesIndex({
                 <TabsContent value="balances">
                     <Section title="Leave Balances" description="Entitlement, carry-forward and adjustments minus derived taken/pending days (F-10)." className="mb-4">
                         <div className="mb-4 flex flex-wrap items-center gap-3">
-                            <select className={`${inputClass} w-64`} value={balanceStaff}
-                                onChange={(e) => setBalanceStaff(e.target.value)}>
-                                <option value="">Select staff member…</option>
-                                {staff.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
-                            </select>
-                            <input type="number" min="2000" max="2100" className={`${inputClass} w-28`} value={year}
+                            <div className="w-72">
+                                <SearchableSelect value={balanceStaff} placeholder="Select staff member…"
+                                    options={staffOpts}
+                                    onChange={setBalanceStaff} />
+                            </div>
+                            <Input type="number" min="2000" max="2100" className="w-28" value={year}
                                 onChange={(e) => setYear(e.target.value)} />
                             <Button size="sm" variant="outline" onClick={loadBalances} disabled={!balanceStaff}>
                                 <RotateCcw className="mr-1 h-3.5 w-3.5" /> Load
@@ -287,38 +291,29 @@ export default function LeavesIndex({
                     </DialogHeader>
                     <div className="space-y-3">
                         <FormField label="Staff member" required error={errors.staff_id}>
-                            <select className={inputClass} value={form.staff_id}
-                                onChange={(e) => setForm((f) => ({ ...f, staff_id: e.target.value }))}>
-                                <option value="">Select staff…</option>
-                                {staff.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
-                            </select>
+                            <SearchableSelect value={form.staff_id} placeholder="Select staff…"
+                                options={staffOpts}
+                                onChange={(v) => setForm((f) => ({ ...f, staff_id: v }))} />
                         </FormField>
                         <FormField label="Leave type" required error={errors.leave_type_id}
                             description={selectedType
                                 ? `${selectedType.is_paid ? 'Paid' : 'Unpaid'}${selectedType.annual_entitlement_days !== null ? ` · ${selectedType.annual_entitlement_days}d/year` : ' · uncapped'}${selectedType.max_consecutive_days ? ` · max ${selectedType.max_consecutive_days} consecutive` : ''}${selectedType.requires_document ? ' · document required' : ''}${selectedType.requires_approval ? '' : ' · auto-approved'}`
                                 : undefined}>
-                            <select className={inputClass} value={form.leave_type_id}
-                                onChange={(e) => setForm((f) => ({ ...f, leave_type_id: e.target.value }))}>
-                                <option value="">Select type…</option>
-                                {leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                            </select>
+                            <SearchableSelect value={form.leave_type_id} placeholder="Select type…"
+                                options={typeOpts}
+                                onChange={(v) => setForm((f) => ({ ...f, leave_type_id: v }))} />
                         </FormField>
-                        <div className="grid grid-cols-2 gap-3">
-                            <FormField label="From" required error={errors.starts_at}>
-                                <input type="date" className={inputClass} value={form.starts_at}
-                                    onChange={(e) => setForm((f) => ({ ...f, starts_at: e.target.value }))} />
-                            </FormField>
-                            <FormField label="To" required error={errors.ends_at}>
-                                <input type="date" className={inputClass} value={form.ends_at}
-                                    onChange={(e) => setForm((f) => ({ ...f, ends_at: e.target.value }))} />
-                            </FormField>
-                        </div>
+                        <FormField label="Leave period" required error={errors.starts_at ?? errors.ends_at}>
+                            <DateRangePicker placeholder="Pick start and end dates"
+                                value={{ from: form.starts_at, to: form.ends_at }}
+                                onChange={({ from, to }) => setForm((f) => ({ ...f, starts_at: from, ends_at: to }))} />
+                        </FormField>
                         <FormField label="Reason" required error={errors.reason}>
-                            <textarea rows={2} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
-                                value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
+                            <Textarea rows={2} value={form.reason}
+                                onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
                         </FormField>
                         <FormField label={selectedType?.requires_document ? 'Supporting document (required)' : 'Supporting document'} error={errors.document}>
-                            <input type="file" className="text-sm" accept=".pdf,.jpg,.jpeg,.png"
+                            <Input type="file" accept=".pdf,.jpg,.jpeg,.png"
                                 onChange={(e) => setForm((f) => ({ ...f, document: e.target.files?.[0] ?? null }))} />
                         </FormField>
                     </div>
@@ -343,8 +338,7 @@ export default function LeavesIndex({
                         </DialogDescription>
                     </DialogHeader>
                     <FormField label="Reason" required>
-                        <textarea rows={3} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
-                            value={reason} onChange={(e) => setReason(e.target.value)} />
+                        <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
                     </FormField>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setAction(null)}>Back</Button>
@@ -366,29 +360,27 @@ export default function LeavesIndex({
                     </DialogHeader>
                     <div className="space-y-3">
                         <FormField label="Leave type" required error={errors.leave_type_id}>
-                            <select className={inputClass} value={adjForm.leave_type_id}
-                                onChange={(e) => setAdjForm((f) => ({ ...f, leave_type_id: e.target.value }))}>
-                                <option value="">Select type…</option>
-                                {leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                            </select>
+                            <SearchableSelect value={adjForm.leave_type_id} placeholder="Select type…"
+                                options={typeOpts}
+                                onChange={(v) => setAdjForm((f) => ({ ...f, leave_type_id: v }))} />
                         </FormField>
                         <div className="grid grid-cols-3 gap-3">
                             <FormField label="Entitled" error={errors.entitled_days}>
-                                <input type="number" step="0.5" min="0" className={inputClass} value={adjForm.entitled_days}
+                                <Input type="number" step="0.5" min="0" value={adjForm.entitled_days}
                                     onChange={(e) => setAdjForm((f) => ({ ...f, entitled_days: e.target.value }))} />
                             </FormField>
                             <FormField label="Carried fwd" error={errors.carried_forward_days}>
-                                <input type="number" step="0.5" min="0" className={inputClass} value={adjForm.carried_forward_days}
+                                <Input type="number" step="0.5" min="0" value={adjForm.carried_forward_days}
                                     onChange={(e) => setAdjForm((f) => ({ ...f, carried_forward_days: e.target.value }))} />
                             </FormField>
                             <FormField label="Adjustment (+/−)" required error={errors.manual_adjustment_days}>
-                                <input type="number" step="0.5" className={inputClass} value={adjForm.manual_adjustment_days}
+                                <Input type="number" step="0.5" value={adjForm.manual_adjustment_days}
                                     onChange={(e) => setAdjForm((f) => ({ ...f, manual_adjustment_days: e.target.value }))} />
                             </FormField>
                         </div>
                         <FormField label="Reason" required error={errors.notes}>
-                            <textarea rows={2} className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-sm"
-                                value={adjForm.notes} onChange={(e) => setAdjForm((f) => ({ ...f, notes: e.target.value }))} />
+                            <Textarea rows={2} value={adjForm.notes}
+                                onChange={(e) => setAdjForm((f) => ({ ...f, notes: e.target.value }))} />
                         </FormField>
                     </div>
                     <DialogFooter>
