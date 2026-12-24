@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
@@ -60,6 +61,40 @@ class Staff extends Model
         return $this->hasOne(DoctorProfile::class);
     }
 
+    /** B13.3 — rostered shifts. */
+    public function rosterShifts(): HasMany
+    {
+        return $this->hasMany(DutyRosterShift::class);
+    }
+
+    /** B13.2 — leave requests and yearly balances. */
+    public function leaveRequests(): HasMany
+    {
+        return $this->hasMany(LeaveRequest::class);
+    }
+
+    public function leaveBalances(): HasMany
+    {
+        return $this->hasMany(LeaveBalance::class);
+    }
+
+    /** B13.1 — daily attendance. */
+    public function attendanceRecords(): HasMany
+    {
+        return $this->hasMany(AttendanceRecord::class);
+    }
+
+    /** B13.4 — compensation inputs (one active profile) and payslips. */
+    public function salaryProfile(): HasOne
+    {
+        return $this->hasOne(StaffSalaryProfile::class);
+    }
+
+    public function payslips(): HasMany
+    {
+        return $this->hasMany(Payslip::class);
+    }
+
     public function facilities(): BelongsToMany
     {
         return $this->belongsToMany(Branch::class, 'staff_branch')->withTimestamps();
@@ -95,7 +130,12 @@ class Staff extends Model
     public function usageCount(): int
     {
         return Department::withoutGlobalScopes()->where('head_staff_id', $this->id)->count()
-            + DoctorProfile::withoutGlobalScopes()->where('staff_id', $this->id)->count();
+            + DoctorProfile::withoutGlobalScopes()->where('staff_id', $this->id)->count()
+            // B13 — HR history pins the record (D-7: deactivate, never delete).
+            + DutyRosterShift::withoutGlobalScopes()->where('staff_id', $this->id)->count()
+            + LeaveRequest::withoutGlobalScopes()->where('staff_id', $this->id)->count()
+            + AttendanceRecord::withoutGlobalScopes()->where('staff_id', $this->id)->count()
+            + Payslip::withoutGlobalScopes()->where('staff_id', $this->id)->count();
     }
 
     public function isInUse(): bool
