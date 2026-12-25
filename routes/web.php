@@ -1362,6 +1362,28 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B14.5,view')->name('reports.revenue');
     Route::get('/reports/revenue-export', [\App\Http\Controllers\BillingReportController::class, 'revenueExport'])
         ->middleware('permission:B14.5,export')->name('reports.revenue.export');
+    Route::get('/reports/lab-workload', [\App\Http\Controllers\ClinicalReportsController::class, 'labWorkload'])
+        ->middleware('permission:B14.6,view')->name('reports.lab-workload');
+    Route::get('/reports/lab-workload-export', [\App\Http\Controllers\ClinicalReportsController::class, 'labWorkloadExport'])
+        ->middleware('permission:B14.6,export')->name('reports.lab-workload.export');
+    Route::get('/reports/expiry', [\App\Http\Controllers\ConsumptionReportController::class, 'expiry'])
+        ->middleware('permission:B14.8,view')->name('reports.expiry');
+    Route::get('/reports/expiry-export', [\App\Http\Controllers\ConsumptionReportController::class, 'expiryExport'])
+        ->middleware('permission:B14.8,export')->name('reports.expiry.export');
+    Route::get('/reports/stock-valuation', [\App\Http\Controllers\ConsumptionReportController::class, 'stockValuation'])
+        ->middleware('permission:B14.7,view')->name('reports.stock-valuation');
+    Route::get('/reports/stock-valuation-export', [\App\Http\Controllers\ConsumptionReportController::class, 'stockValuationExport'])
+        ->middleware('permission:B14.7,export')->name('reports.stock-valuation.export');
+    Route::get('/reports/dhis2', [\App\Http\Controllers\ClinicalReportsController::class, 'dhis2'])
+        ->middleware('permission:B14.10,view')->name('reports.dhis2');
+    Route::get('/reports/dhis2-export', [\App\Http\Controllers\ClinicalReportsController::class, 'dhis2Export'])
+        ->middleware('permission:B14.10,export')->name('reports.dhis2.export');
+    Route::get('/statistics', [\App\Http\Controllers\ManagementDashboardController::class, 'index'])
+        ->middleware('permission:B14.11,view')->name('statistics');
+    Route::get('/reports/audit', [\App\Http\Controllers\AuditReportsController::class, 'index'])
+        ->middleware('permission:B14.12,view')->name('reports.audit');
+    Route::get('/reports/audit-export', [\App\Http\Controllers\AuditReportsController::class, 'export'])
+        ->middleware('permission:B14.12,export')->name('reports.audit.export');
 
     // B12.1 — General Ledger journal entries: manual vouchers, draft/post
     // lifecycle, and immutable reversal (F-1).

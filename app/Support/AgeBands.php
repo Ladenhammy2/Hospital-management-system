@@ -21,6 +21,32 @@ class AgeBands
         );
     }
 
+    /** Every band's slug in order — pairs with labels(). */
+    public static function slugs(): array
+    {
+        return array_merge(
+            array_map(fn (array $b) => $b[1] === null ? "{$b[0]}P" : "{$b[0]}_{$b[1]}", self::bands()),
+            ['UNKNOWN']
+        );
+    }
+
+    /** Stable machine code for the band an age falls into — '0_0',
+     *  '1_4', '60P', 'UNKNOWN'. B14.10's DHIS2 categoryOptionCombo
+     *  codes derive from these, not the human display labels. */
+    public static function slug(?int $ageYears): string
+    {
+        if ($ageYears === null) {
+            return 'UNKNOWN';
+        }
+        foreach (self::bands() as [$lo, $hi]) {
+            if ($ageYears >= $lo && ($hi === null || $ageYears <= $hi)) {
+                return $hi === null ? "{$lo}P" : "{$lo}_{$hi}";
+            }
+        }
+
+        return 'UNKNOWN';
+    }
+
     /** The band label an age-in-years falls into. */
     public static function label(?int $ageYears): string
     {

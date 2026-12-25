@@ -6,10 +6,13 @@ use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Services\AuditLogger;
 use App\Services\DailyOpdReportService;
 use App\Services\DemographicsReportService;
+use App\Services\Dhis2ExportService;
 use App\Services\DoctorPerformanceReportService;
+use App\Services\LabWorkloadReportService;
 use App\Services\MorbidityReportService;
 use App\Services\NotifiableReportService;
 use App\Support\ReportRange;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -175,5 +178,73 @@ class ClinicalReportsController extends Controller
         $request->merge(['export' => true]);
 
         return $this->doctorPerformance($request, $svc);
+    }
+
+    /** B14.6 — Lab workload & TAT: pipeline funnel, staged and
+     *  end-to-end turnaround, % within target, backlog aging. */
+    public function labWorkload(Request $request, LabWorkloadReportService $svc): Response|StreamedResponse
+    {
+        [$from, $to] = ReportRange::resolve($request->input('from'), $request->input('to'));
+        $report = $svc->report($from, $to);
+
+        if ($request->boolean('export')) {
+            AuditLogger::record('export', null, module: 'reporting', pageKey: 'B14.6',
+                reason: "Lab workload report exported for {$from}–{$to}", user: $request->user());
+
+            return $this->streamCsv("lab-workload-{$from}_to_{$to}.csv", $svc->exportRows($report));
+        }
+
+        AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.6',
+            reason: "Lab workload report viewed for {$from}–{$to}", user: $request->user());
+
+        return Inertia::render('Reports/LabWorkload', [
+            'filters' => ['from' => $from, 'to' => $to],
+            'report' => $report,
+        ]);
+    }
+
+    /** The -export route lands here under B14.6.export. */
+    public function labWorkloadExport(Request $request, LabWorkloadReportService $svc): Response|StreamedResponse
+    {
+        $request->merge(['export' => true]);
+
+        return $this->labWorkload($request, $svc);
+    }
+
+    /** B14.10 — MoH / DHIS2: the monthly aggregate dataValueSet.
+     *  Driven by `month` (Y-m), not a from/to range; `format` = csv|json. */
+    public function dhis2(Request $request, Dhis2ExportService $svc): Response|StreamedResponse|JsonResponse
+    {
+        $month = $request->input('month') ?: now()->subMonth()->format('Y-m');
+        $dataset = $svc->dataset($month);
+
+        if ($request->boolean('export')) {
+            $format = $request->input('format') === 'json' ? 'json' : 'csv';
+            AuditLogger::record('export', null, new: ['month' => $dataset['month'], 'format' => $format],
+                module: 'reporting', pageKey: 'B14.10',
+                reason: "MoH/DHIS2 {$format} export for {$dataset['period']}", user: $request->user());
+            if ($format === 'json') {
+                return response()->json($svc->payload($dataset), 200,
+                    ['Content-Disposition' => 'attachment; filename="dhis2-'.$dataset['period'].'.json"']);
+            }
+
+            return $this->streamCsv("dhis2-{$dataset['period']}.csv", $svc->csvRows($dataset, $request->user()));
+        }
+
+        AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.10',
+            reason: "MoH/DHIS2 export previewed for {$dataset['month']}", user: $request->user());
+
+        return Inertia::render('Reports/Dhis2', [
+            'filters' => ['month' => $dataset['month']],
+            'dataset' => $dataset,
+        ]);
+    }
+
+    /** The -export route lands here under B14.10.export. */
+    public function dhis2Export(Request $request, Dhis2ExportService $svc): Response|StreamedResponse|JsonResponse
+    {
+        $request->merge(['export' => true]);
+
+        return $this->dhis2($request, $svc);
     }
 }

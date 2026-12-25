@@ -1101,11 +1101,99 @@ Every request is evaluated against all dimensions that apply. All must pass.
 >   collections = posted payments `received_at` in-window (B9.9's
 >   lens at summary level); outstanding = the window invoices' own
 >   remaining balance (full aging stays in B9.10/B12.2).
-> Pending reports: B14.6 lab
-> workload/TAT, B14.7 stock valuation, B14.8 expiry, B14.10 MoH/DHIS2,
-> B14.11 dashboard, B14.12 audit reports — the hub already indexes the
-> existing reports (B6.7, B9.9, B9.10, B10.13, B12.2, B12.3, B12.5,
-> A1.5, A1.7) alongside them.
+> - **B14.6 Lab workload & TAT** (`/reports/lab-workload`,
+>   `LabWorkloadReportService`): volume = `lab_order_items` on
+>   non-cancelled `lab_orders` with `ordered_at` in-window (datetime
+>   bounds). TAT rides the pipeline: ordered → first covering
+>   `lab_samples.collected_at` → `received_at` → v1 `lab_results.
+>   entered_at` → `validated_at` (amendments never move TAT, D-7);
+>   staged avg/median/p90 in PHP (sqlite-safe). SLA = `lab_tests.
+>   turnaround_hours` → % on-target is the headline KPI. Sections:
+>   funnel by item status, TAT by stage, by section/test (top 15)/
+>   priority, backlog aging (unverified items NOW — the only
+>   current-state, non-window section), rejected samples by
+>   `rejection_reasons`, `lab_referrals` send-outs, items by day.
+> - **B14.8 Expiry & near-expiry** (`/reports/expiry`,
+>   `ExpiryReportService` on `ConsumptionReportController`): forward-
+>   looking — `pharmacy_batches` with `expires_at` between today and
+>   the horizon (default today + 90d; `from`/`to` mean the EXPIRY
+>   window, not history). On-hand qty is ledger-derived from
+>   `pharmacy_stock_movements` (I-1). Bucket × store matrix
+>   (expired/≤30/31–60/61–90/>horizon). I-9: the store filter and the
+>   base query are limited to the actor's `assignedStores()`. I-8:
+>   `unit_cost`, computed value and `supplier` columns — in BOTH the
+>   page and the CSV — are gated on `B8.6.edit` (`canCost` prop);
+>   `B14.8.export` alone does not unlock cost data. Write-offs stay
+>   on the operational B8.7 page — the report links to it.
+> - **B14.10 MoH / DHIS2 export** (`/reports/dhis2`,
+>   `Dhis2ExportService`): the monthly aggregate dataValueSet —
+>   `month` (Y-m) drives it, not a from/to range; the in-progress
+>   month is flagged `partial`, future months rejected. Morbidity
+>   cells come from `MorbidityReportService::cases()` (single case
+>   definition) disaggregated to ICD × age-band × sex; OPD attendance
+>   indicators (total/new/revisit/M/F/U, B14.1's first-visit rule)
+>   ride the `default` combo. Everything exports under DHIS2
+>   `idScheme=CODE` — element/combo/orgUnit codes map through
+>   `config/dhis2.php` (`icd_map`/`combos.map`/`indicators`), orgUnit
+>   resolves config → `locations.moh_code` → `branch.code`. Zeros
+>   suppressed unless `dhis2.emit_zeros` (absent ≠ reported-zero);
+>   free-text diagnoses can't map — reconcile via B14.2. Formats:
+>   canonical DHIS2 CSV (storedby/lastupdated carry the S-16
+>   provenance — aggregate-only, no watermark) and the
+>   `/api/dataValueSets` JSON shape a future `dhis2` integration key
+>   (V-13) would POST.
+> - **B14.11 Management dashboard** (`/statistics`,
+>   `ManagementDashboardService`): the oversight layer — KPI tiles
+>   and trends are CONSUMED from the owning services (B14.1 OPD,
+>   B14.2 cases, B14.5 revenue, B14.6 lab, B14.8 expiry — never
+>   re-derived, so a tile and its report can't disagree); direct
+>   queries only for signals with no owning report (notifiable
+>   count, encounters open >24 h, receivables total, doctor/
+>   diagnosis/service-line leaderboards). Every tile and alert links
+>   through to its report. The expiry alert keeps its forward
+>   window (today → +90d) regardless of the page range. View-only —
+>   no export; the reports own that cap.
+> - **B14.12 Audit consolidation** (`/reports/audit`,
+>   `AuditReportService` on `AuditReportsController`): the
+>   aggregated reporting layer over append-only `audit_entries` —
+>   action pivot, module×action matrix, per-user activity, record
+>   hotspots, by-day. The DENIED-ATTEMPT register (RBAC rule 6) and
+>   EXPORT register (S-16) are the security signals, each capped at
+>   200 rows. Tenant scoping is EXPLICIT — AuditEntry has no
+>   BelongsToCompany/Branch traits; the report filters company_id +
+>   branch_id from TenantContext itself. Viewing/exporting the
+>   audit surface is audited under B14.12. Raw browsing +
+>   hash-chain verify stay on A1.7 (/audit-trail) — linked from
+>   the page; the report does not re-run verifyChain.
+> - **B14.7 Stock valuation** (`/reports/stock-valuation`,
+>   `StockValuationReportService` on `ConsumptionReportController`): a
+>   point-in-time SNAPSHOT, not a window — `as_of` (default today,
+>   future rejected) bounds the signed ledger so on-hand = SUM(qty)
+>   where created_at <= as_of; historical valuations reconstruct
+>   exactly (I-1). Cost basis is each batch's receipt `unit_cost`
+>   (weighted avg per drug×store); sale value resolves the GENERIC
+>   approved `DrugPrice` effective on as_of (category rows are billing,
+>   not valuation). I-8 masks avg_cost/cost_value/sale/margin (page +
+>   CSV); I-9 scopes to assigned stores. Lines flag below_reorder,
+>   expiring ≤90d, dead stock (no movement 90d), controlled; the
+>   anomaly panel surfaces negative batches (batch-level, even when
+>   the line total stays positive) and unpriced batches.
+> All 12 B14 tiles are live — the hub also indexes the pre-existing
+> reports (B6.7, B9.9, B9.10, B10.13, B12.2, B12.3, B12.5, A1.5, A1.7).
+>
+> **Report-author pitfalls (learned building B14):**
+> - Joined/overlaid date columns hydrate as raw strings — wrap in
+>   `Carbon::parse()` before date math or comparisons.
+> - Date-cast columns stored as full timestamps break
+>   `whereDate`/bounds — query datetime bounds, not date casts.
+> - Carbon 3 `diffInMinutes`/`diffInHours`/`diffInDays` are SIGNED —
+>   future-dated rows go negative and silently miss every age bucket.
+> - Factories may self-seed `company_id`/`branch_id` — pass tenant FKs
+>   explicitly in report seeds or rows vanish behind the tenant scope.
+> - `config('key.dotted_value')` misparses keys containing dots (ICD
+>   codes!) — fetch the array then index it.
+> - `Carbon::createFromFormat` THROWS on bad input — it never returns
+>   null; catch `InvalidFormatException`/`CarbonException`.
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 

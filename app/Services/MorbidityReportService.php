@@ -30,10 +30,7 @@ class MorbidityReportService
         // A case = one encounter × one code — dedupe repeated entries of
         // the same code on the same encounter, keep the first row for
         // patient context.
-        $cases = $diagnoses
-            ->filter(fn (Diagnosis $d) => $d->diagnosis_code_id !== null)
-            ->unique(fn (Diagnosis $d) => $d->encounter_id.':'.$d->diagnosis_code_id)
-            ->values();
+        $cases = self::dedupeCases($diagnoses);
         $freetext = $diagnoses->filter(fn (Diagnosis $d) => $d->diagnosis_code_id === null)->values();
 
         return [
@@ -50,6 +47,22 @@ class MorbidityReportService
             'freetext' => $this->freetext($freetext),
             'byType' => $this->byType($diagnoses),
         ];
+    }
+
+    /** The deduped coded-case collection (encounter × code) for the
+     *  window — B14.10's DHIS2 export consumes this directly so "what
+     *  counts as a case" is defined in exactly one place. */
+    public function cases(string $from, string $to): Collection
+    {
+        return self::dedupeCases($this->windowed($from, $to)->get());
+    }
+
+    private static function dedupeCases(Collection $diagnoses): Collection
+    {
+        return $diagnoses
+            ->filter(fn (Diagnosis $d) => $d->diagnosis_code_id !== null)
+            ->unique(fn (Diagnosis $d) => $d->encounter_id.':'.$d->diagnosis_code_id)
+            ->values();
     }
 
     /** Active, morbidity-counted diagnoses whose encounter's visit

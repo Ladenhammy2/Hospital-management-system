@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Services\AuditLogger;
 use App\Services\ConsumptionReportService;
+use App\Services\ExpiryReportService;
+use App\Services\StockValuationReportService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -60,5 +62,79 @@ class ConsumptionReportController extends Controller
         $request->merge(['export' => true]);
 
         return $this->index($request, $svc);
+    }
+
+    /** B14.8 — expiry & valuation: forward-looking — `from`/`to` are the
+     *  EXPIRY window (default today → +90d, matching B8.7's horizon),
+     *  not a history range. I-8: cost/value/supplier columns are
+     *  null-masked unless the actor holds B8.6.edit — in the props and
+     *  inside the CSV rows alike. */
+    public function expiry(Request $request, ExpiryReportService $svc): Response|StreamedResponse
+    {
+        $from = $request->date('from')?->toDateString() ?? today()->toDateString();
+        $to = $request->date('to')?->toDateString() ?? today()->addDays(90)->toDateString();
+        $storeId = $request->integer('store_id') ?: null;
+        $canCost = $request->user()->can('B8.6.edit');
+        $report = $svc->report($request->user(), $from, $to, $canCost, $storeId);
+
+        if ($request->boolean('export')) {
+            AuditLogger::record('export', null, module: 'reporting', pageKey: 'B14.8',
+                reason: "Expiry report exported (expires ≤ {$to})", user: $request->user());
+
+            return $this->streamCsv("expiry-{$from}_to_{$to}.csv", $svc->exportRows($report, $canCost));
+        }
+
+        AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.8',
+            reason: "Expiry report viewed (expires ≤ {$to})", user: $request->user());
+
+        return Inertia::render('Reports/Expiry', [
+            'filters' => ['from' => $from, 'to' => $to, 'store_id' => $storeId],
+            'report' => $report,
+            'canCost' => $canCost,
+        ]);
+    }
+
+    /** The -export route lands here under B14.8.export. */
+    public function expiryExport(Request $request, ExpiryReportService $svc): Response|StreamedResponse
+    {
+        $request->merge(['export' => true]);
+
+        return $this->expiry($request, $svc);
+    }
+
+    /** B14.7 — stock valuation: a SNAPSHOT, not a window — `as_of`
+     *  (default today, future rejected by the service) bounds the
+     *  ledger. I-8: cost/sale/margin columns are null-masked unless the
+     *  actor holds B8.6.edit — in the props and inside the CSV alike. */
+    public function stockValuation(Request $request, StockValuationReportService $svc): Response|StreamedResponse
+    {
+        $storeId = $request->integer('store_id') ?: null;
+        $canCost = $request->user()->can('B8.6.edit');
+        $report = $svc->report($request->user(), $request->input('as_of'), $canCost, $storeId);
+        $asOf = $report['as_of'];
+
+        if ($request->boolean('export')) {
+            AuditLogger::record('export', null, module: 'reporting', pageKey: 'B14.7',
+                reason: "Stock valuation exported as of {$asOf}", user: $request->user());
+
+            return $this->streamCsv("stock-valuation-{$asOf}.csv", $svc->exportRows($report, $canCost));
+        }
+
+        AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.7',
+            reason: "Stock valuation viewed as of {$asOf}", user: $request->user());
+
+        return Inertia::render('Reports/StockValuation', [
+            'filters' => ['as_of' => $asOf, 'store_id' => $storeId],
+            'report' => $report,
+            'canCost' => $canCost,
+        ]);
+    }
+
+    /** The -export route lands here under B14.7.export. */
+    public function stockValuationExport(Request $request, StockValuationReportService $svc): Response|StreamedResponse
+    {
+        $request->merge(['export' => true]);
+
+        return $this->stockValuation($request, $svc);
     }
 }

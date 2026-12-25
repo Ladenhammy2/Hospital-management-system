@@ -38,7 +38,7 @@ return [
             'title' => 'Doctor performance', 'route' => 'reports/doctor-performance', 'available' => true,
             'description' => 'Patients seen, services billed, and utilisation per clinician.'],
         ['key' => 'B14.6', 'group' => 'Clinical', 'icon' => 'Timer',
-            'title' => 'Lab workload & TAT', 'route' => 'reports/lab-workload', 'available' => false,
+            'title' => 'Lab workload & TAT', 'route' => 'reports/lab-workload', 'available' => true,
             'description' => 'Test volumes and turnaround time from order to verified result.'],
         ['key' => 'B6.7', 'group' => 'Clinical', 'icon' => 'FlaskConical',
             'title' => 'Lab result reports', 'route' => 'laboratory/reports', 'available' => true,
@@ -47,7 +47,7 @@ return [
             'title' => 'Notifiable disease', 'route' => 'reports/notifiable-diseases', 'available' => true,
             'description' => 'Surveillance counts for notifiable conditions, aggregated weekly.'],
         ['key' => 'B14.10', 'group' => 'Clinical', 'icon' => 'FileDown',
-            'title' => 'MoH / DHIS2 export', 'route' => 'reports/dhis2', 'available' => false,
+            'title' => 'MoH / DHIS2 export', 'route' => 'reports/dhis2', 'available' => true,
             'description' => 'Monthly aggregate export in the Ministry of Health DHIS2 format.'],
 
         // --- Pharmacy & inventory ---------------------------------------
@@ -55,10 +55,10 @@ return [
             'title' => 'Consumption reports', 'route' => 'reports/consumption', 'available' => true,
             'description' => 'Stock consumed vs lost, derived from the ledger at batch cost paid.'],
         ['key' => 'B14.7', 'group' => 'Pharmacy & inventory', 'icon' => 'Boxes',
-            'title' => 'Stock valuation', 'route' => 'reports/stock-valuation', 'available' => false,
+            'title' => 'Stock valuation', 'route' => 'reports/stock-valuation', 'available' => true,
             'description' => 'On-hand quantities and value by store — at cost and at sale price.'],
         ['key' => 'B14.8', 'group' => 'Pharmacy & inventory', 'icon' => 'PackageX',
-            'title' => 'Expiry & near-expiry', 'route' => 'reports/expiry', 'available' => false,
+            'title' => 'Expiry & near-expiry', 'route' => 'reports/expiry', 'available' => true,
             'description' => 'Batches expired or nearing expiry, with the value at risk.'],
 
         // --- Financial ---------------------------------------------------
@@ -83,7 +83,7 @@ return [
 
         // --- Oversight ---------------------------------------------------
         ['key' => 'B14.11', 'group' => 'Oversight', 'icon' => 'LayoutDashboard',
-            'title' => 'Management dashboard', 'route' => 'statistics', 'available' => false,
+            'title' => 'Management dashboard', 'route' => 'statistics', 'available' => true,
             'description' => 'Executive KPIs — census, revenue, and utilisation at a glance.'],
         ['key' => 'A1.7', 'group' => 'Oversight', 'icon' => 'ScrollText',
             'title' => 'Audit trail', 'route' => 'audit-trail', 'available' => true,
@@ -92,7 +92,7 @@ return [
             'title' => 'Login audit', 'route' => 'login-audit', 'available' => true,
             'description' => 'Authentication events — sign-ins, failures, and lockouts.'],
         ['key' => 'B14.12', 'group' => 'Oversight', 'icon' => 'FileSearch',
-            'title' => 'Audit reports', 'route' => 'reports/audit', 'available' => false,
+            'title' => 'Audit reports', 'route' => 'reports/audit', 'available' => true,
             'description' => 'Themed audit review — staff-as-patient access, voided documents, edits.'],
     ],
 ];
