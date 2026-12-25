@@ -630,6 +630,33 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > would be inert config. Do not build either until a real consumer
 > lands — a tax computation feature or a multi-currency spec.
 >
+> **A8 drug-masters batch, built.** Six catalogue masters
+> (`item_categories`, `item_subcategories` w/ `item_category_id`
+> parent, `generic_names`, `drug_classes`, `manufacturers`,
+> `storage_conditions`) hang six nullable FK columns on `drugs` —
+> selects on the A8.3 form, company-scoped exists rules, in-use
+> delete guards (a drug FK or owned sub-category = refuse). Sig
+> templates (A8.10) + durations (A8.11) are Rx-composer presets on
+> `prescriptionVocab` — picking one fills the free-text `sig` /
+> integer `duration_days`; the line still snapshots strings (no FK).
+> A8.17 is `drugs.is_formulary` tri-state — NULL unassessed, true
+> EML, false soft-warns in the drug picker + composer (not a block).
+> A8.12 shares `units_of_measure` (A6.6) as the vocabulary: drugs
+> carry `base_uom_id` (stock-keeping unit) and `/masters/uom-conversions`
+> maps pack units via `drug_uom_conversions` (1 box = 30 tabs); stock
+> math resolves through `Drug::toBaseQty` — a missing base or factor
+> returns null so callers refuse the unit rather than mis-convert.
+> `PrescriptionItem::DOSE_UNITS`/`QUANTITY_UNITS` stay fixed enums —
+> clinical vocabulary, not free CRUD (A5.3-style).
+>
+> **A8 residual — noted.** A8.18 `drugs.controlled` is already live
+> (B8.6 register + witness flow); A8.15/A8.16 interactions +
+> contraindications need relation tables AND the sign-time scan in
+> `PrescriptionService::sign` — a safety-critical slice of its own.
+> A8.20 per-store min/max and A8.21 stock bins are stock-ops slices.
+> A8.25 tax codes + A8.26 asset register are dormant for the same
+> reason as A9.7/A9.8 — no consumers exist.
+>
 > **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
 > code-level enumerations, not lookup tables: A5.1/A5.2 visit &
 > appointment "types" are `Visit::TYPES` (a behaviour-driving enum —

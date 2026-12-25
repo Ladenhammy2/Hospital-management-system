@@ -5,10 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Allergen;
 use App\Models\DosageForm;
 use App\Models\Drug;
+use App\Models\DrugClass;
 use App\Models\DrugPrice;
+use App\Models\GenericName;
+use App\Models\ItemCategory;
+use App\Models\ItemSubcategory;
+use App\Models\Manufacturer;
 use App\Models\PatientCategory;
 use App\Models\PharmacyStockMovement;
+use App\Models\StorageCondition;
 use App\Models\Store;
+use App\Models\UnitOfMeasure;
 use App\Services\PharmacyStockService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -44,7 +51,9 @@ class DrugController extends MasterController
 
     protected function extraKeys(): array
     {
-        return ['dosage_form_id', 'strength', 'controlled', 'pregnancy_caution', 'is_consumable'];
+        return ['dosage_form_id', 'strength', 'controlled', 'pregnancy_caution', 'is_consumable',
+            'item_category_id', 'item_subcategory_id', 'generic_name_id', 'drug_class_id',
+            'manufacturer_id', 'storage_condition_id', 'base_uom_id', 'is_formulary'];
     }
 
     protected function exceptKeys(): array
@@ -54,9 +63,18 @@ class DrugController extends MasterController
 
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
     {
+        $exists = fn ($table) => Rule::exists($table, 'id')->where('company_id', $companyId);
         $rules = [
-            'dosage_form_id' => ['nullable', 'integer',
-                Rule::exists('dosage_forms', 'id')->where('company_id', $companyId)],
+            'dosage_form_id' => ['nullable', 'integer', $exists('dosage_forms')],
+            // A8.1/2/4/5/13/19/12 — the catalogue-side masters.
+            'item_category_id' => ['nullable', 'integer', $exists('item_categories')],
+            'item_subcategory_id' => ['nullable', 'integer', $exists('item_subcategories')],
+            'generic_name_id' => ['nullable', 'integer', $exists('generic_names')],
+            'drug_class_id' => ['nullable', 'integer', $exists('drug_classes')],
+            'manufacturer_id' => ['nullable', 'integer', $exists('manufacturers')],
+            'storage_condition_id' => ['nullable', 'integer', $exists('storage_conditions')],
+            'base_uom_id' => ['nullable', 'integer', $exists('units_of_measure')],
+            'is_formulary' => ['nullable', 'boolean'],
             'strength' => ['nullable', 'string', 'max:60'],
             'controlled' => ['boolean'],
             'pregnancy_caution' => ['boolean'],
@@ -175,7 +193,9 @@ class DrugController extends MasterController
 
     protected function indexRelations(): array
     {
-        return ['facilities:id,name', 'dosageForm:id,name', 'allergens:id,name'];
+        return ['facilities:id,name', 'dosageForm:id,name', 'allergens:id,name',
+            'itemCategory:id,name', 'itemSubcategory:id,name', 'genericName:id,name',
+            'drugClass:id,name', 'manufacturer:id,name', 'storageCondition:id,name'];
     }
 
     /** I-9 — stock scoped to the store the VIEWER is assigned to; a
@@ -267,6 +287,16 @@ class DrugController extends MasterController
     {
         return [
             'dosage_form' => $model->dosageForm?->name,
+            'item_category' => $model->itemCategory?->name,
+            'item_subcategory' => $model->itemSubcategory?->name,
+            'generic' => $model->genericName?->name,
+            'drug_class' => $model->drugClass?->name,
+            'manufacturer' => $model->manufacturer?->name,
+            'storage_condition' => $model->storageCondition?->name,
+            'is_formulary_label' => $model->is_formulary === null ? 'Unassessed'
+                : ($model->is_formulary ? 'Formulary' : 'Non-formulary'),
+            // String form for the select options ('1'/'0'); blank = unassessed.
+            'is_formulary' => $model->is_formulary === null ? '' : ($model->is_formulary ? '1' : '0'),
             'allergens' => $model->allergens->pluck('name')->implode(', '),
             'allergen_ids' => $model->allergens->pluck('id')->all(),
             'stock' => (float) ($model->stock_balance ?? 0),
@@ -308,9 +338,29 @@ class DrugController extends MasterController
 
     protected function props(): array
     {
+        $opts = fn ($class) => $class::query()->where('active', true)
+            ->orderBy('name')->get(['id', 'name']);
+
         return [
-            'dosageFormOptions' => DosageForm::query()->where('active', true)
-                ->orderBy('name')->get(['id', 'name']),
+            'dosageFormOptions' => $opts(DosageForm::class),
+            'itemCategoryOptions' => $opts(ItemCategory::class),
+            // Subcategory options carry the parent in the label —
+            // "Medicines · Tablets" — the drug form can't cascade.
+            'itemSubcategoryOptions' => ItemSubcategory::query()->where('active', true)
+                ->with('category:id,name')->orderBy('name')
+                ->get(['id', 'name', 'item_category_id'])
+                ->map(fn ($s) => ['id' => $s->id,
+                    'name' => $s->category ? "{$s->category->name} · {$s->name}" : $s->name]),
+            'genericNameOptions' => $opts(GenericName::class),
+            'drugClassOptions' => $opts(DrugClass::class),
+            'manufacturerOptions' => $opts(Manufacturer::class),
+            'storageConditionOptions' => $opts(StorageCondition::class),
+            'uomOptions' => $opts(UnitOfMeasure::class),
+            // A8.17 — tri-state: blank = unassessed (no warning).
+            'formularyOptions' => [
+                ['value' => '1', 'label' => 'Formulary'],
+                ['value' => '0', 'label' => 'Non-formulary'],
+            ],
             'allergenOptions' => Allergen::query()->where('active', true)
                 ->where('category', 'drug')->orderBy('name')->get(['id', 'name']),
             'patientCategoryOptions' => PatientCategory::query()->where('active', true)
@@ -326,6 +376,14 @@ class DrugController extends MasterController
     protected function auditExtras(Model $model): array
     {
         return [
+            'item_category' => $model->itemCategory()->first()?->name,
+            'item_subcategory' => $model->itemSubcategory()->first()?->name,
+            'generic' => $model->genericName()->first()?->name,
+            'drug_class' => $model->drugClass()->first()?->name,
+            'manufacturer' => $model->manufacturer()->first()?->name,
+            'storage_condition' => $model->storageCondition()->first()?->name,
+            'base_uom' => $model->baseUom()->first()?->name,
+            'is_formulary' => $model->is_formulary,
             'cost_price' => $model->cost_price !== null ? (float) $model->cost_price : null,
             'margin_percent' => $model->margin_percent !== null ? (float) $model->margin_percent : null,
         ];
@@ -342,6 +400,9 @@ class DrugController extends MasterController
             'columns' => [
                 ['key' => 'strength', 'header' => 'Strength'],
                 ['key' => 'dosage_form', 'header' => 'Form'],
+                ['key' => 'item_category', 'header' => 'Category'],
+                ['key' => 'generic', 'header' => 'Generic'],
+                ['key' => 'is_formulary_label', 'header' => 'Formulary'],
                 ['key' => 'controlled', 'header' => 'Controlled', 'type' => 'boolean'],
                 ['key' => 'is_consumable', 'header' => 'Consumable', 'type' => 'boolean'],
                 ['key' => 'allergens', 'header' => 'Triggers allergy'],
@@ -355,6 +416,26 @@ class DrugController extends MasterController
                     'hint' => 'e.g. 500mg, 250mg/5ml'],
                 ['name' => 'dosage_form_id', 'label' => 'Dosage form', 'type' => 'select',
                     'optionsKey' => 'dosageFormOptions', 'span' => 'half'],
+                // A8.1/2/4/5/13/19 — the catalogue-side masters.
+                ['name' => 'item_category_id', 'label' => 'Item category', 'type' => 'select',
+                    'optionsKey' => 'itemCategoryOptions', 'span' => 'half'],
+                ['name' => 'item_subcategory_id', 'label' => 'Sub-category', 'type' => 'select',
+                    'optionsKey' => 'itemSubcategoryOptions', 'span' => 'half'],
+                ['name' => 'generic_name_id', 'label' => 'Generic name', 'type' => 'select',
+                    'optionsKey' => 'genericNameOptions', 'span' => 'half',
+                    'hint' => 'The INN substance — interactions key off this'],
+                ['name' => 'drug_class_id', 'label' => 'Drug class', 'type' => 'select',
+                    'optionsKey' => 'drugClassOptions', 'span' => 'half'],
+                ['name' => 'manufacturer_id', 'label' => 'Manufacturer', 'type' => 'select',
+                    'optionsKey' => 'manufacturerOptions', 'span' => 'half'],
+                ['name' => 'storage_condition_id', 'label' => 'Storage condition', 'type' => 'select',
+                    'optionsKey' => 'storageConditionOptions', 'span' => 'half'],
+                ['name' => 'base_uom_id', 'label' => 'Stock-keeping unit', 'type' => 'select',
+                    'optionsKey' => 'uomOptions', 'span' => 'half',
+                    'hint' => 'A8.12 — the unit stock counts in; pack conversions live on the UoM conversions page'],
+                ['name' => 'is_formulary', 'label' => 'Formulary / EML', 'type' => 'select',
+                    'optionsKey' => 'formularyOptions', 'span' => 'half',
+                    'hint' => 'A8.17 — non-formulary picks soft-warn the prescriber at Rx time'],
                 ['name' => 'controlled', 'label' => 'Controlled / restricted drug', 'type' => 'checkbox',
                     'span' => 'inline',
                     'hint' => 'Register entry + second signature at dispensing'],

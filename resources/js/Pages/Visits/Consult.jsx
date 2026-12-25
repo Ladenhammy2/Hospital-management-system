@@ -1496,6 +1496,10 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             <Badge variant="warning" className="text-[10px]">no approved price</Badge>
                                                         ) : null}
                                                         {drugSelected.controlled && <Badge variant="destructive" className="text-[10px]">controlled</Badge>}
+                                                        {/* A8.17 — soft flag, not a block. */}
+                                                        {drugSelected.is_formulary === false && (
+                                                            <Badge variant="warning" className="text-[10px]">non-formulary</Badge>
+                                                        )}
                                                         <button type="button" onClick={clearDrug}
                                                             className="text-muted-foreground hover:text-foreground">
                                                             <X className="h-3.5 w-3.5" />
@@ -1528,6 +1532,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                                     </span>
                                                                                 )}
                                                                                 {d.controlled && <span className="ml-1 text-red-600">⊘</span>}
+                                                                                {d.is_formulary === false && <span className="ml-1 text-xs text-amber-600">non-formulary</span>}
                                                                                 {conflicts.length > 0 && (
                                                                                     <span className="ml-1 font-medium text-red-600">
                                                                                         ⚠ {conflicts.join(', ')} allergy
@@ -1561,9 +1566,17 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     onChange={(v) => itemForm.setData('frequency_id', v)}
                                                     options={prescriptionVocab?.frequencies ?? []} />
                                             </div>
-                                            <div className="col-span-3 xl:col-span-1">
+                                            <div className="col-span-3 flex gap-1 xl:col-span-1">
                                                 <Input placeholder="Days" value={itemForm.data.duration_days}
                                                     onChange={(e) => itemForm.setData('duration_days', e.target.value)} />
+                                                {/* A8.11 — course-length presets; picking fills the
+                                                    integer days (line snapshots the number). */}
+                                                {(prescriptionVocab?.durations ?? []).length > 0 && (
+                                                    <SearchableSelect value="" className="w-14" placeholder="…"
+                                                        optionsClassName="w-40"
+                                                        onChange={(v) => itemForm.setData('duration_days', String(v))}
+                                                        options={(prescriptionVocab?.durations ?? []).map((d) => ({ value: d.days, label: d.label }))} />
+                                                )}
                                             </div>
                                             <div className="col-span-3 xl:col-span-2">
                                                 <div className="flex gap-1">
@@ -1607,6 +1620,12 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                 Caution in pregnancy — this patient is pregnant. Override needed at signing.
                                             </p>
                                         )}
+                                        {drugSelected?.is_formulary === false && !drugSelected.unchecked && (
+                                            <p className="rounded border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+                                                Non-formulary drug{drugSelected.generic ? ` (${drugSelected.generic})` : ''} —
+                                                consider a formulary alternative if one is available.
+                                            </p>
+                                        )}
                                         {drugSelected?.unchecked && (
                                             <p className="rounded border px-2 py-1.5 text-xs text-muted-foreground">
                                                 Unlisted drug — no formulary check possible; signing requires an override reason.
@@ -1614,10 +1633,18 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                         )}
 
                                         <div className="grid grid-cols-12 items-center gap-2">
-                                            <div className="col-span-12 xl:col-span-5">
+                                            <div className="col-span-12 flex gap-1 xl:col-span-5">
                                                 <Input placeholder="Instructions — e.g. after food, at night (optional)"
                                                     value={itemForm.data.sig}
                                                     onChange={(e) => itemForm.setData('sig', e.target.value)} />
+                                                {/* A8.10 — preset sig texts; picking fills the
+                                                    free-text field (line snapshots the string). */}
+                                                {(prescriptionVocab?.sig_templates ?? []).length > 0 && (
+                                                    <SearchableSelect value="" className="w-32" placeholder="Preset…"
+                                                        optionsClassName="left-auto right-0 w-64"
+                                                        onChange={(v) => itemForm.setData('sig', v)}
+                                                        options={(prescriptionVocab?.sig_templates ?? []).map((s) => ({ value: s.text, label: s.label }))} />
+                                                )}
                                             </div>
                                             <div className="col-span-12 xl:col-span-3">
                                                 <SearchableSelect value={itemForm.data.diagnosis_id}

@@ -29,6 +29,7 @@ class Drug extends Model
         'controlled' => 'boolean',
         'pregnancy_caution' => 'boolean',
         'is_consumable' => 'boolean',
+        'is_formulary' => 'boolean',
         'display_order' => 'integer',
         'cost_price' => 'decimal:2',
         'margin_percent' => 'decimal:2',
@@ -54,6 +55,65 @@ class Drug extends Model
     public function dosageForm(): BelongsTo
     {
         return $this->belongsTo(DosageForm::class);
+    }
+
+    // ---------- A8 drug masters (000039) ----------
+
+    public function itemCategory(): BelongsTo
+    {
+        return $this->belongsTo(ItemCategory::class);
+    }
+
+    public function itemSubcategory(): BelongsTo
+    {
+        return $this->belongsTo(ItemSubcategory::class);
+    }
+
+    /** A8.4 — the INN behind the brand; interactions key off this. */
+    public function genericName(): BelongsTo
+    {
+        return $this->belongsTo(GenericName::class);
+    }
+
+    public function drugClass(): BelongsTo
+    {
+        return $this->belongsTo(DrugClass::class);
+    }
+
+    public function manufacturer(): BelongsTo
+    {
+        return $this->belongsTo(Manufacturer::class);
+    }
+
+    public function storageCondition(): BelongsTo
+    {
+        return $this->belongsTo(StorageCondition::class);
+    }
+
+    /** A8.12 — the stock-keeping unit (units_of_measure, A6.6). */
+    public function baseUom(): BelongsTo
+    {
+        return $this->belongsTo(UnitOfMeasure::class, 'base_uom_id');
+    }
+
+    /** A8.12 — pack/outer unit → factor × base unit. */
+    public function uomConversions(): HasMany
+    {
+        return $this->hasMany(DrugUomConversion::class);
+    }
+
+    /** A8.12 — qty in a pack/outer unit → qty in the base unit.
+     *  Base unit (or unknown uom) returns the input unchanged; a
+     *  missing base_uom_id or missing conversion returns null so the
+     *  caller refuses the unit rather than silently mis-converting. */
+    public function toBaseQty(float $qty, ?int $uomId): ?float
+    {
+        if ($uomId === null || $uomId === $this->base_uom_id) {
+            return $qty;
+        }
+        $factor = $this->uomConversions()->where('uom_id', $uomId)->value('factor');
+
+        return $factor !== null ? $qty * (float) $factor : null;
     }
 
     public function scopeForBranch(Builder $query, ?int $branchId): Builder

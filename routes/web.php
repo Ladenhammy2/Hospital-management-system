@@ -94,6 +94,12 @@ Route::middleware('auth')->group(function () {
     Route::patch('/masters/packages/{package}/status', [\App\Http\Controllers\PackageController::class, 'status'])->middleware('permission:A9.21,edit')->name('masters.packages.status');
     Route::delete('/masters/packages/{package}', [\App\Http\Controllers\PackageController::class, 'destroy'])->middleware('permission:A9.21,void')->name('masters.packages.destroy');
 
+    // A8.12 — drug UoM conversions: pack/outer unit → factor × the
+    // drug's stock-keeping unit (units_of_measure stays on A6.6).
+    Route::get('/masters/uom-conversions', [\App\Http\Controllers\DrugUomConversionController::class, 'index'])->middleware('permission:A8.12,view')->name('masters.uom-conversions');
+    Route::post('/masters/uom-conversions', [\App\Http\Controllers\DrugUomConversionController::class, 'store'])->middleware('permission:A8.12,create')->name('masters.uom-conversions.store');
+    Route::delete('/masters/uom-conversions/{conversion}', [\App\Http\Controllers\DrugUomConversionController::class, 'destroy'])->middleware('permission:A8.12,void')->name('masters.uom-conversions.destroy');
+
     // A1.11 — Hospital profile (own company only). The logo stream is
     // auth-only by design: every print user renders the letterhead.
     Route::get('/settings/hospital-profile', [\App\Http\Controllers\HospitalProfileController::class, 'edit'])->middleware('permission:A1.11,view')->name('settings.hospital-profile');
@@ -180,6 +186,16 @@ Route::middleware('auth')->group(function () {
         'reaction-severities' => [\App\Http\Controllers\ReactionSeverityController::class, 'A5.8'],
         // A8.x — the prescribing vocabularies + the drug catalogue B5.6 uses.
         'drugs' => [\App\Http\Controllers\DrugController::class, 'A8.3'],
+        'item-categories' => [\App\Http\Controllers\ItemCategoryController::class, 'A8.1'],
+        'item-subcategories' => [\App\Http\Controllers\ItemSubcategoryController::class, 'A8.2'],
+        'generic-names' => [\App\Http\Controllers\GenericNameController::class, 'A8.4'],
+        'drug-classes' => [\App\Http\Controllers\DrugClassController::class, 'A8.5'],
+        'manufacturers' => [\App\Http\Controllers\ManufacturerController::class, 'A8.13'],
+        'storage-conditions' => [\App\Http\Controllers\StorageConditionController::class, 'A8.19'],
+        // A8.10/A8.11 — the Rx-composer vocabularies (sig text presets +
+        // course-length presets; picked values snapshot onto the line).
+        'sig-templates' => [\App\Http\Controllers\SigTemplateController::class, 'A8.10'],
+        'durations' => [\App\Http\Controllers\DurationController::class, 'A8.11'],
         'dosage-forms' => [\App\Http\Controllers\DosageFormController::class, 'A8.6'],
         'administration-routes' => [\App\Http\Controllers\AdministrationRouteController::class, 'A8.7'],
         'frequencies' => [\App\Http\Controllers\FrequencyController::class, 'A8.9'],

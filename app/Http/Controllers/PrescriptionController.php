@@ -48,8 +48,9 @@ class PrescriptionController extends Controller
                 ->orWhere('description', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(15)
-            ->with(['dosageForm:id,name', 'allergens:id,name'])
-            ->get(['id', 'name', 'strength', 'dosage_form_id', 'controlled', 'pregnancy_caution']);
+            ->with(['dosageForm:id,name', 'allergens:id,name', 'genericName:id,name'])
+            ->get(['id', 'name', 'strength', 'dosage_form_id', 'controlled', 'pregnancy_caution',
+                'generic_name_id', 'is_formulary']);
 
         // Stock the picker reports is the BRANCH pharmacy's (the store
         // a pharmacist would dispense from), not the prescriber's — a
@@ -92,6 +93,9 @@ class PrescriptionController extends Controller
             'form' => $d->dosageForm?->name,
             'controlled' => $d->controlled,
             'pregnancy_caution' => $d->pregnancy_caution,
+            // A8.17 — false (not null) is the warnable state; null = unassessed.
+            'is_formulary' => $d->is_formulary,
+            'generic' => $d->genericName?->name,
             'allergens' => $d->allergens->pluck('name')->all(),
             'stock' => $store ? (float) ($stock[$d->id] ?? 0) : null,
             'price' => $priceFor($d->id),

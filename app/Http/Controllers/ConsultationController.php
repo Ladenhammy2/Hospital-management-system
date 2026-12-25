@@ -595,6 +595,19 @@ class ConsultationController extends Controller
                     ])->all(),
                 'dose_units' => PrescriptionItem::DOSE_UNITS,
                 'quantity_units' => PrescriptionItem::QUANTITY_UNITS,
+                // A8.10/A8.11 — sig text + course-length presets; picking
+                // one fills the free-text sig / integer days (the line
+                // still snapshots strings, not FKs).
+                'sig_templates' => \App\Models\SigTemplate::query()->where('active', true)
+                    ->forBranch(request()->user()->branch_id)
+                    ->orderBy('display_order')->orderBy('name')
+                    ->get(['id', 'name'])
+                    ->map(fn ($s) => ['id' => $s->id, 'label' => $s->name, 'text' => $s->name])->all(),
+                'durations' => \App\Models\Duration::query()->where('active', true)
+                    ->forBranch(request()->user()->branch_id)
+                    ->orderBy('display_order')->orderBy('days')
+                    ->get(['id', 'name', 'days'])
+                    ->map(fn ($d) => ['id' => $d->id, 'label' => $d->name, 'days' => $d->days])->all(),
             ],
             // B5.10 — the pickers the referral-letter composer selects
             // from: specialty + reason vocabulary.
