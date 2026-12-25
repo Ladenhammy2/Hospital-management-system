@@ -52,6 +52,46 @@ Route::middleware('auth')->group(function () {
     // A1.5 — Login audit / session log (read-only).
     Route::get('/login-audit', [\App\Http\Controllers\LoginAuditController::class, 'index'])->middleware('permission:A1.5,view')->name('login-audit.index');
 
+    // /help — sidebar link; placeholder until a real help module lands.
+    Route::get('/help', fn () => \Inertia\Inertia::render('Placeholder', [
+        'section' => 'Support',
+        'title' => 'Help & Center',
+        'description' => 'User guides, keyboard shortcuts and support contacts are being prepared. In the meantime, contact your system administrator.',
+        'pageKey' => 'HELP',
+    ]))->name('help');
+
+    // A1.9 — Number sequence settings (configure existing rows only).
+    Route::get('/settings/number-sequences', [\App\Http\Controllers\NumberSequenceSettingsController::class, 'index'])->middleware('permission:A1.9,view')->name('settings.number-sequences');
+    Route::put('/settings/number-sequences/{sequence}', [\App\Http\Controllers\NumberSequenceSettingsController::class, 'update'])->middleware('permission:A1.9,edit')->name('settings.number-sequences.update');
+    Route::get('/settings/number-sequences-export', [\App\Http\Controllers\NumberSequenceSettingsController::class, 'export'])->middleware('permission:A1.9,export')->name('settings.number-sequences.export');
+
+    // A1.11 — Hospital profile (own company only). The logo stream is
+    // auth-only by design: every print user renders the letterhead.
+    Route::get('/settings/hospital-profile', [\App\Http\Controllers\HospitalProfileController::class, 'edit'])->middleware('permission:A1.11,view')->name('settings.hospital-profile');
+    Route::put('/settings/hospital-profile', [\App\Http\Controllers\HospitalProfileController::class, 'update'])->middleware('permission:A1.11,edit')->name('settings.hospital-profile.update');
+    Route::get('/settings/hospital-profile/logo', [\App\Http\Controllers\HospitalProfileController::class, 'logo'])->name('settings.hospital-profile.logo');
+
+    // A1.8 — Notification templates (message text per key).
+    Route::get('/settings/notification-templates', [\App\Http\Controllers\NotificationTemplateController::class, 'index'])->middleware('permission:A1.8,view')->name('settings.notification-templates');
+    Route::put('/settings/notification-templates/{key}', [\App\Http\Controllers\NotificationTemplateController::class, 'update'])->middleware('permission:A1.8,edit')->name('settings.notification-templates.update');
+    Route::delete('/settings/notification-templates/{key}', [\App\Http\Controllers\NotificationTemplateController::class, 'destroy'])->middleware('permission:A1.8,void')->name('settings.notification-templates.destroy');
+    Route::get('/settings/notification-templates-export', [\App\Http\Controllers\NotificationTemplateController::class, 'export'])->middleware('permission:A1.8,export')->name('settings.notification-templates.export');
+
+    // A1.10 — Print templates (letterhead furniture per document type).
+    Route::get('/settings/print-templates', [\App\Http\Controllers\PrintTemplateController::class, 'index'])->middleware('permission:A1.10,view')->name('settings.print-templates');
+    Route::put('/settings/print-templates/{documentType}', [\App\Http\Controllers\PrintTemplateController::class, 'update'])->middleware('permission:A1.10,edit')->name('settings.print-templates.update');
+    Route::delete('/settings/print-templates/{documentType}', [\App\Http\Controllers\PrintTemplateController::class, 'destroy'])->middleware('permission:A1.10,void')->name('settings.print-templates.destroy');
+    Route::get('/settings/print-templates-export', [\App\Http\Controllers\PrintTemplateController::class, 'export'])->middleware('permission:A1.10,export')->name('settings.print-templates.export');
+
+    // A1.12 — Branches / Facilities / Sites.
+    Route::get('/branches', [\App\Http\Controllers\BranchController::class, 'index'])->middleware('permission:A1.12,view')->name('branches.index');
+    Route::post('/branches', [\App\Http\Controllers\BranchController::class, 'store'])->middleware('permission:A1.12,create')->name('branches.store');
+    Route::put('/branches/{branch}', [\App\Http\Controllers\BranchController::class, 'update'])->middleware('permission:A1.12,edit')->name('branches.update');
+    Route::patch('/branches/{branch}/status', [\App\Http\Controllers\BranchController::class, 'status'])->middleware('permission:A1.12,edit')->name('branches.status');
+    Route::patch('/branches/{branch}/restore', [\App\Http\Controllers\BranchController::class, 'restore'])->middleware('permission:A1.12,void')->name('branches.restore');
+    Route::delete('/branches/{branch}', [\App\Http\Controllers\BranchController::class, 'destroy'])->middleware('permission:A1.12,void')->name('branches.destroy');
+    Route::get('/branches-export', [\App\Http\Controllers\BranchController::class, 'export'])->middleware('permission:A1.12,export')->name('branches.export');
+
     // A1.7 — Audit trail (read-only + integrity check).
     Route::get('/audit-trail', [\App\Http\Controllers\AuditTrailController::class, 'index'])->middleware('permission:A1.7,view')->name('audit-trail.index');
     Route::post('/audit-trail/verify', [\App\Http\Controllers\AuditTrailController::class, 'verify'])->middleware('permission:A1.7,view')->name('audit-trail.verify');

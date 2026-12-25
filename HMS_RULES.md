@@ -510,6 +510,48 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > while the role is held, re-grants keep membership complete even if
 > the user form unticks rows.
 >
+> **A1.8–A1.12 — administration pages, built.** A1.9 number sequences
+> (`/settings/number-sequences`) configures live F-9 counters —
+> forward-only `next_number`, read-only type; A1.12 branches
+> (`/branches`) — company-scoped CRUD with the single-`is_main`
+> invariant (atomic, first branch auto-main, last active branch and
+> home-branch-of-users/open-encounter/open-shift references refuse
+> deactivate; destroy only while unreferenced, else D-7 deactivate);
+> A1.11 hospital profile (`/settings/hospital-profile`) — own-company
+> letterhead fields + S-17 private-disk logo served via authorised
+> stream (`tenant.company.logo_url` rides the shared prop — also
+> feeds the sidebar's company badge/wordmark, and heads every
+> printable document: `PrintLetterhead` renders it even without a
+> configured template, and the hand-rolled headers — certificate,
+> prescription, procedure record/sheet, radiology report, referral
+> letter, lab report, sample label, ID card — print it above the
+> company name); A1.10
+> print templates (`/settings/print-templates`) — fixed doc-type
+> catalogue, upsert-only, renders through `PrintLetterhead`/
+> `PrintFootnote` on receipt/refund/OP-invoice/claim/PO/payslip/
+> expense-voucher/supplier-return (absent row → built-in layout);
+> A1.8 notification templates (`/settings/notification-templates`) —
+> fixed key catalogue, `{{merge_field}}` render with unknown tokens
+> stripped; wired into `queueRemindersFor` (rendered `body` on
+> `appointment_reminders`) and `PurchaseOrderMail` (subject + intro),
+> both falling back to built-in wording. A1.4 user groups deferred —
+> no consumer until B15.
+>
+> **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
+> code-level enumerations, not lookup tables: A5.1/A5.2 visit &
+> appointment "types" are `Visit::TYPES` (a behaviour-driving enum —
+> `emergency` changes queue priority and flow, it isn't a label), and
+> A5.3 appointment statuses are the `STATUSES`/`TRANSITIONS` D-9 state
+> machine. Do not build CRUD over them — minting values the engine
+> doesn't implement would weaken D-9 and violate D-12's fixed-status
+> carve-out. If display names/filter visibility is ever wanted, that
+> is a small read-only surface, not a master. The real A5 gaps are
+> elsewhere: A5.4 chief complaints and A5.12 history categories are
+> free-text today; A5.15 outcome types has no `discharge_outcome`
+> capture field on visits yet; A5.11 order sets is a preset layer over
+> existing order engines; A5.18 consent templates precede the uploaded
+> signed document; A5.16 death causes waits for a mortality module.
+>
 > **I-9 — user↔store assignment, built and STRICT.** The `store_user`
 >  pivot is the ACL: `Store::pharmacyForUser` resolves the actor's
 >  assigned pharmacy store in their branch (assigned ∩ branch ∩
@@ -1194,6 +1236,22 @@ Every request is evaluated against all dimensions that apply. All must pass.
 >   codes!) — fetch the array then index it.
 > - `Carbon::createFromFormat` THROWS on bad input — it never returns
 >   null; catch `InvalidFormatException`/`CarbonException`.
+> - Store-filtered reports use `App\Services\Concerns\ResolvesReportStores`
+>   for I-9/S-7 scoping (assigned-active store list + refused foreign
+>   ids) — don't re-implement `storesFor`/`resolveStore` per service.
+>
+> **Test-environment pitfalls (learned building A1.8–A1.12):**
+> - After `forceFill` on an `actingAs` user (role grants, company
+>   assignment), `->refresh()` before asserting permission behaviour —
+>   the lazily-cached `primaryRole` relation survives the write and the
+>   next request sees stale roles (phantom 403s).
+> - The test DB pre-seeds company `HQ` — never `Company::first()` for a
+>   tenant row; attach to `$user->company_id`.
+> - `UploadedFile::fake()->create()` reports the CLAIMED mime — real-MIME
+>   sniffing (DocumentUploadService) needs a real temp file.
+> - Tenant traits auto-fill company/branch from TenantContext only inside
+>   a request — service paths also reachable from CLI/jobs must stamp
+>   tenant keys from the parent row (see queueRemindersFor).
 
 ### 3.3 Default Scope by Role (starting point, stored as data, adjustable by the administrator)
 

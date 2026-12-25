@@ -8,6 +8,7 @@ use App\Models\Patient;
 use App\Models\PatientDeposit;
 use App\Models\PatientSponsor;
 use App\Models\Payment;
+use App\Models\PrintTemplate;
 use App\Models\Refund;
 use App\Models\ServiceItem;
 use App\Services\AuditLogger;
@@ -181,6 +182,7 @@ class BillingController extends Controller
         $patient->loadMissing(['gender:id,name', 'category:id,name']);
 
         return Inertia::render('Billing/OpInvoice', [
+            'template' => PrintTemplate::forDoc('op_invoice')?->toDoc(),
             'patient' => [
                 'id' => $patient->id, 'name' => $patient->fullName(),
                 'mrn' => $patient->mrn, 'phone' => $patient->phone,

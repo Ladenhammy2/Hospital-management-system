@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PrintTemplate;
 use App\Models\StockAdjustmentReason;
 use App\Models\Store;
 use App\Models\Supplier;
@@ -293,6 +294,7 @@ class SupplierReturnController extends Controller
 
         return Inertia::render('SupplierReturns/Print', [
             'copy' => $supplierReturn->printed_count > 1,
+            'template' => PrintTemplate::forDoc('supplier_return')?->toDoc(),
             'ret' => [
                 'id' => $supplierReturn->id,
                 'number' => $supplierReturn->rts_number,

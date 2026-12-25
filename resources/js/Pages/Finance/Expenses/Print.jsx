@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { Head } from '@inertiajs/react';
+import { PrintFootnote, PrintLetterhead } from '@/src/components/printing/print-furniture';
 import { formatCurrency, formatDate } from '@/src/lib/formatters';
 
-export default function ExpensePrint({ expense, currency }) {
+export default function ExpensePrint({ expense, currency, template }) {
     useEffect(() => {
         window.print();
     }, []);
@@ -12,6 +13,8 @@ export default function ExpensePrint({ expense, currency }) {
             <Head title={`Payment Voucher - ${expense.expense_number}`} />
 
             <div className="mx-auto max-w-3xl rounded-lg border p-8 print:border-none print:p-0">
+                <PrintLetterhead template={template} />
+
                 {/* Header */}
                 <div className="flex items-start justify-between border-b pb-4">
                     <div>
@@ -108,6 +111,8 @@ export default function ExpensePrint({ expense, currency }) {
                         <div className="text-gray-500">Received By (Signature)</div>
                     </div>
                 </div>
+
+                <PrintFootnote template={template} />
             </div>
         </div>
     );

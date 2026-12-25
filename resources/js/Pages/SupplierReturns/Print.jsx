@@ -3,13 +3,14 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Button } from '@/src/components/ui/buttons';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
+import { PrintFootnote, PrintLetterhead } from '@/src/components/printing/print-furniture';
 import { formatDate, formatDateTime, formatNumber } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
 /** B10.11 — the printable dispatch note: the paper the supplier's
  *  driver signs when taking goods back (F-9: renders counted
  *  server-side, reprints arrive with copy=true → COPY watermark). */
-export default function Print({ copy, ret, items }) {
+export default function Print({ copy, ret, items, template }) {
     const { tenant } = usePage().props;
 
     return (
@@ -37,6 +38,8 @@ export default function Print({ copy, ret, items }) {
                         </span>
                     </div>
                 )}
+
+                <PrintLetterhead template={template} />
 
                 <div className="border-b-2 border-teal-700 pb-4 text-center">
                     <div className="text-xl font-bold tracking-wide">{tenant?.company?.name}</div>
@@ -119,6 +122,8 @@ export default function Print({ copy, ret, items }) {
                     {tenant?.company?.name} · {ret.number}
                     {copy ? ' — duplicate print (F-9).' : ''}
                 </p>
+
+                <PrintFootnote template={template} />
             </div>
         </AppLayout>
     );

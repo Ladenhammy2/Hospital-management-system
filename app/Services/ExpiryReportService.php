@@ -4,10 +4,8 @@ namespace App\Services;
 
 use App\Models\PharmacyBatch;
 use App\Models\PharmacyStockMovement;
-use App\Models\Store;
 use App\Models\User;
-use Illuminate\Support\Collection;
-use Illuminate\Validation\ValidationException;
+use App\Services\Concerns\ResolvesReportStores;
 
 /** B14.8 — Expiry & valuation: batches expired or nearing expiry with
  *  the value at risk. Forward-looking — the window is `expires_at`,
@@ -18,6 +16,8 @@ use Illuminate\Validation\ValidationException;
  *  field is null-masked without it, in the page props AND the CSV. */
 class ExpiryReportService
 {
+    use ResolvesReportStores;
+
     private function bucket(int $daysLeft): string
     {
         return match (true) {
@@ -27,30 +27,6 @@ class ExpiryReportService
             $daysLeft <= 90 => '61–90 days',
             default => '>90 days',
         };
-    }
-
-    /** Stores the actor may report on (I-9): own assigned, active. */
-    private function storesFor(User $actor): Collection
-    {
-        return $actor->assignedStores()->where('active', true)
-            ->orderBy('name')->get(['stores.id', 'stores.name']);
-    }
-
-    /** S-7 — a store_id outside the actor's assignments is refused;
-     *  null means "all my stores". */
-    private function resolveStore(User $actor, ?int $storeId): ?Store
-    {
-        if (! $storeId) {
-            return null;
-        }
-        $store = $this->storesFor($actor)->firstWhere('id', $storeId);
-        if (! $store) {
-            throw ValidationException::withMessages([
-                'store' => 'You are not assigned to this store (I-9).',
-            ]);
-        }
-
-        return $store;
     }
 
     public function report(User $actor, string $from, string $to, bool $canCost, ?int $storeId = null): array

@@ -6,9 +6,9 @@ use App\Models\Drug;
 use App\Models\PharmacyStockMovement;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\Concerns\ResolvesReportStores;
 use App\Support\ReportRange;
 use Illuminate\Support\Collection;
-use Illuminate\Validation\ValidationException;
 
 /** B10.13 — consumption reports: a fully derived rollup over the
  *  append-only stock ledger (I-1). No writes, no snapshots — the
@@ -31,6 +31,8 @@ use Illuminate\Validation\ValidationException;
  *  never silently re-scoped. */
 class ConsumptionReportService
 {
+    use ResolvesReportStores;
+
     /** Exits that are consumption — goods used as intended. */
     public const CONSUMPTION_TYPES = ['dispense', 'issue', 'usage'];
 
@@ -43,36 +45,6 @@ class ConsumptionReportService
     public function __construct(
         protected PharmacyStockService $stock,
     ) {}
-
-    /** Stores the actor may report on (I-9): own assigned, active. */
-    public function storesFor(User $actor): Collection
-    {
-        return $actor->assignedStores()->where('active', true)
-            ->orderBy('display_order')->orderBy('id')->get();
-    }
-
-    /** Validate the store filter against the actor's access. A foreign
-     *  or unassigned id throws (S-7); null means "all my stores". */
-    protected function resolveStore(User $actor, ?int $storeId): ?Store
-    {
-        if (! $storeId) {
-            return null;
-        }
-        // Stores are company-scoped (no branch_id) — the company global
-        // scope already hides foreign tenants; the explicit check is for
-        // safety when a caller bypasses context.
-        $store = Store::find($storeId);
-        if (! $store || $store->company_id !== $actor->company_id) {
-            throw ValidationException::withMessages(['store' => 'Unknown store.']);
-        }
-        if (! $store->hasAssignedUser($actor)) {
-            throw ValidationException::withMessages([
-                'store' => 'You are not assigned to this store (I-9).',
-            ]);
-        }
-
-        return $store;
-    }
 
     /** Clamp the window: from ≤ to ≤ ReportRange::MAX_DAYS. */
     public function range(?string $from, ?string $to): array

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\InsuranceClaim;
 use App\Models\Invoice;
+use App\Models\PrintTemplate;
 use App\Services\AuditLogger;
 use App\Services\ChargeService;
 use App\Services\ClaimService;
@@ -122,7 +123,10 @@ class BillingClaimController extends Controller
         AuditLogger::record('read', $claim, new: ['claim' => $claim->claim_number],
             module: 'billing', pageKey: 'B11.3', reason: 'Claim paper printed');
 
-        return Inertia::render('Billing/ClaimPrint', $this->claimProps($claim));
+        return Inertia::render('Billing/ClaimPrint', [
+            ...$this->claimProps($claim),
+            'template' => PrintTemplate::forDoc('claim')?->toDoc(),
+        ]);
     }
 
     // ---------- B11.2 — lifecycle verbs ----------

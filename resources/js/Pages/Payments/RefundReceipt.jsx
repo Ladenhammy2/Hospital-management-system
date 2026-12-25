@@ -3,13 +3,14 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Button } from '@/src/components/ui/buttons';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
+import { PrintFootnote, PrintLetterhead } from '@/src/components/printing/print-furniture';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
 /** B9.7 — refund voucher (F-9). Every render is counted server-side;
  *  reprints arrive with copy=true and carry a COPY watermark; a
  *  reversed refund prints behind a REVERSED mark. */
-export default function RefundReceipt({ copy, refund }) {
+export default function RefundReceipt({ copy, refund, template }) {
     const reversed = refund.status === 'reversed';
 
     return (
@@ -37,6 +38,8 @@ export default function RefundReceipt({ copy, refund }) {
                         </span>
                     </div>
                 )}
+
+                <PrintLetterhead template={template} />
 
                 <div className="text-center">
                     <div className="text-lg font-bold tracking-wide">REFUND VOUCHER</div>
@@ -71,6 +74,8 @@ export default function RefundReceipt({ copy, refund }) {
                     <div className="border-t border-gray-400 pt-2 text-muted-foreground">Cashier</div>
                     <div className="border-t border-gray-400 pt-2 text-muted-foreground">Patient / guardian</div>
                 </div>
+
+                <PrintFootnote template={template} />
             </div>
         </AppLayout>
     );

@@ -5,8 +5,8 @@ namespace App\Services;
 use App\Models\DrugPrice;
 use App\Models\PharmacyBatch;
 use App\Models\PharmacyStockMovement;
-use App\Models\Store;
 use App\Models\User;
+use App\Services\Concerns\ResolvesReportStores;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -23,31 +23,9 @@ use Illuminate\Validation\ValidationException;
  *  only on assigned stores. */
 class StockValuationReportService
 {
+    use ResolvesReportStores;
+
     private const DEAD_DAYS = 90;
-
-    /** Stores the actor may report on (I-9): own assigned, active. */
-    private function storesFor(User $actor): Collection
-    {
-        return $actor->assignedStores()->where('active', true)
-            ->orderBy('name')->get(['stores.id', 'stores.name']);
-    }
-
-    /** S-7 — a store_id outside the actor's assignments is refused;
-     *  null means "all my stores". */
-    private function resolveStore(User $actor, ?int $storeId): ?Store
-    {
-        if (! $storeId) {
-            return null;
-        }
-        $store = $this->storesFor($actor)->firstWhere('id', $storeId);
-        if (! $store) {
-            throw ValidationException::withMessages([
-                'store' => 'You are not assigned to this store (I-9).',
-            ]);
-        }
-
-        return $store;
-    }
 
     /** Y-m-d, default today; a valuation date in the future is rejected
      *  (same rule as the DHIS2 month's future guard). */

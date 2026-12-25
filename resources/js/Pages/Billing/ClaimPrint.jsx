@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
+import { PrintFootnote, PrintLetterhead } from '@/src/components/printing/print-furniture';
 import { formatCurrency, formatDate, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
 /** B11.2 — the printable claim paper handed to the insurer: header,
  *  member/coverage block, the bill set, totals, and the stamped
  *  lifecycle. Auto-prints on load; lives outside AppLayout. */
-export default function ClaimPrint({ claim, invoices, remittances, events }) {
+export default function ClaimPrint({ claim, invoices, remittances, events, template }) {
     useEffect(() => {
         const t = setTimeout(() => window.print(), 400);
         return () => clearTimeout(t);
@@ -16,6 +17,8 @@ export default function ClaimPrint({ claim, invoices, remittances, events }) {
 
     return (
         <div className="min-h-screen bg-white p-8 font-sans text-sm text-black print:p-4">
+            <PrintLetterhead template={template} />
+
             {/* header */}
             <div className="mb-6 flex items-start justify-between border-b-2 border-black pb-4">
                 <div>
@@ -157,6 +160,8 @@ export default function ClaimPrint({ claim, invoices, remittances, events }) {
             <p className="mt-8 text-center text-xs text-gray-500">
                 {claim.number} — printed {formatDateTime(new Date().toISOString())}
             </p>
+
+            <PrintFootnote template={template} />
         </div>
     );
 }

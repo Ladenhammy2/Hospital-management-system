@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { Head } from '@inertiajs/react';
+import { PrintFootnote, PrintLetterhead } from '@/src/components/printing/print-furniture';
 import { formatCurrency, formatDate } from '@/src/lib/formatters';
 
 const money = (v) => formatCurrency(v ?? 0);
 
 /** B13.4 — printable payslip (bare page, auto-print). Reprints after the
  *  first carry a COPY / DUPLICATE mark (F-9 print counter). */
-export default function PayslipPrint({ payslip, isCopy, profile, company }) {
+export default function PayslipPrint({ payslip, isCopy, profile, company, template }) {
     useEffect(() => {
         const t = setTimeout(() => window.print(), 400);
         return () => clearTimeout(t);
@@ -25,6 +26,8 @@ export default function PayslipPrint({ payslip, isCopy, profile, company }) {
             <Head title={`Payslip ${p.payslip_number}`} />
 
             <div className="mx-auto max-w-3xl rounded-lg border p-8 print:border-none">
+                <PrintLetterhead template={template} />
+
                 <div className="flex items-start justify-between border-b-2 border-black pb-4">
                     <div>
                         <h1 className="text-2xl font-bold uppercase tracking-wider">Payslip</h1>
@@ -88,6 +91,8 @@ export default function PayslipPrint({ payslip, isCopy, profile, company }) {
                         <div className="mt-8 border-t border-gray-400 pt-1">Authorised by</div>
                     </div>
                 </div>
+
+                <PrintFootnote template={template} />
             </div>
         </div>
     );

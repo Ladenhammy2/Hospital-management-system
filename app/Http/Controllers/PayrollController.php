@@ -210,6 +210,7 @@ class PayrollController extends Controller
             module: 'hr', pageKey: 'B13.4', reason: "Payslip {$payslip->payslip_number} printed", user: $request->user());
 
         return Inertia::render('HR/Payroll/PayslipPrint', [
+            'template' => \App\Models\PrintTemplate::forDoc('payslip')?->toDoc(),
             'payslip' => $payslip,
             'isCopy' => $payslip->printed_count > 1,
             'profile' => $payslip->staff?->salaryProfile ? [

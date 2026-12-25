@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Auth;
  *  integrated; the unique (appointment, channel, scheduled_for)
  *  index keeps generation idempotent. */
 #[Fillable([
-    'appointment_id', 'channel', 'phone', 'status', 'scheduled_for',
+    'appointment_id', 'channel', 'phone', 'body', 'status', 'scheduled_for',
     'sent_at', 'attempts', 'last_error',
 ])]
 class AppointmentReminder extends Model

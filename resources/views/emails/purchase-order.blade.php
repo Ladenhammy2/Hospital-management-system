@@ -14,6 +14,11 @@
             <div style="font-size: 13px; color: #6b7280;">ORDEN DE COMPRA <span style="font-family: monospace;">{{ $order->po_number }}</span></div>
         </div>
 
+        {{-- A1.8 — the configured po.email body, when one exists --}}
+        @if(!empty($intro))
+            <p style="margin-top: 12px; font-size: 13px; white-space: pre-line;">{{ $intro }}</p>
+        @endif
+
         <table style="width: 100%; margin-top: 16px; font-size: 13px;">
             <tr>
                 <td style="vertical-align: top; width: 50%;">

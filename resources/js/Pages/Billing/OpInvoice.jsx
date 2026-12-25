@@ -5,6 +5,7 @@ import { Badge } from '@/src/components/ui/badges';
 import { Button } from '@/src/components/ui/buttons';
 import { StatCard } from '@/src/components/data-display/stat-card';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
+import { PrintFootnote, PrintLetterhead } from '@/src/components/printing/print-furniture';
 import { formatCurrency } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
@@ -15,7 +16,7 @@ const statusVariant = { unpaid: 'warning', part_paid: 'info', paid: 'success' };
  *  (consultation → labs → imaging → pharmacy → other). Each line
  *  keeps its source invoice number + status; cancelled bills are
  *  already out. Payment status reads per line and in the totals. */
-export default function OpInvoice({ patient, sections, totals }) {
+export default function OpInvoice({ patient, sections, totals, template }) {
     const overall = totals.due <= 0 ? 'paid'
         : (totals.paid > 0 ? 'part_paid' : 'unpaid');
 
@@ -48,6 +49,9 @@ export default function OpInvoice({ patient, sections, totals }) {
             </div>
 
             <div className="rounded-lg border bg-white shadow-sm print:block print:border-0 print:shadow-none">
+                <div className="px-6 pt-6">
+                    <PrintLetterhead template={template} />
+                </div>
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b p-6">
                     <div>
                         <div className="text-lg font-bold tracking-wide">OUTPATIENT INVOICE</div>
@@ -147,6 +151,10 @@ export default function OpInvoice({ patient, sections, totals }) {
                         </div>
                     </div>
                 )}
+
+                <div className="px-6 pb-6">
+                    <PrintFootnote template={template} />
+                </div>
             </div>
         </AppLayout>
     );

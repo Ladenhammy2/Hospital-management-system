@@ -36,6 +36,10 @@ export default function ResultReport({ report, patient, visit_number, values }) 
                     <div className="border-2 border-gray-900 bg-white p-6 text-sm shadow print:shadow-none">
                         <header className="flex items-start justify-between border-b-2 border-gray-900 pb-3">
                             <div>
+                                {tenant?.company?.logo_url && (
+                                    <img src={tenant.company.logo_url} alt={tenant?.company?.name ?? 'Logo'}
+                                        className="mb-1 h-10 object-contain" />
+                                )}
                                 <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-gray-500">
                                     <FlaskConical className="h-4 w-4" /> Laboratory report
                                 </div>

@@ -7,6 +7,7 @@ use App\Models\AppointmentReminder;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
 use App\Models\Holiday;
+use App\Models\NotificationTemplate;
 use App\Models\Patient;
 use App\Models\NumberSequence;
 use App\Models\User;
@@ -360,12 +361,13 @@ class AppointmentService
     public function queueRemindersFor(Carbon $date, ?int $branchId): int
     {
         $sendAt = $date->copy()->setTime(8, 0); // morning of the appointment day
+        $template = NotificationTemplate::resolve('appointment.reminder'); // A1.8 — null outside tenant context → built-in wording
         $queued = 0;
 
         Appointment::query()->whereDate('appointment_date', $date)
             ->where('status', 'scheduled')
-            ->with('patient:id,phone')
-            ->chunkById(100, function ($appts) use ($sendAt, &$queued) {
+            ->with(['patient:id,phone,first_name,middle_name,last_name', 'doctorProfile:id,name', 'clinic:id,name'])
+            ->chunkById(100, function ($appts) use ($sendAt, $template, &$queued) {
                 foreach ($appts as $a) {
                     $reminder = AppointmentReminder::firstOrNew([
                         'appointment_id' => $a->id,
@@ -374,6 +376,11 @@ class AppointmentService
                     ]);
                     if (! $reminder->exists) {
                         $reminder->phone = $a->patient?->phone;
+                        $reminder->body = $this->reminderBody($a, $template);
+                        // Tenant keys come from the appointment, not ambient
+                        // context — safe for CLI/jobs with no TenantContext.
+                        $reminder->company_id = $a->company_id;
+                        $reminder->branch_id = $a->branch_id;
                         $reminder->save();
                         $queued++;
                     }
@@ -381,6 +388,23 @@ class AppointmentService
             });
 
         return $queued;
+    }
+
+    /** A1.8 — the queued reminder body: the configured
+     *  `appointment.reminder` template, else the built-in wording. */
+    protected function reminderBody(Appointment $a, ?NotificationTemplate $template): string
+    {
+        $fields = [
+            'patient_name' => $a->patient?->fullName() ?? 'Patient',
+            'appointment_number' => $a->appointment_number,
+            'date' => $a->appointment_date?->format(config('clinic.date_format', 'd/m/Y')),
+            'start_time' => substr((string) $a->start_time, 0, 5),
+            'doctor_name' => $a->doctorProfile?->name ?? 'the doctor',
+            'facility_name' => $a->clinic?->name ?? '',
+        ];
+
+        return $template?->render($fields)
+            ?: "Dear {$fields['patient_name']}, reminder: appointment {$fields['appointment_number']} on {$fields['date']} at {$fields['start_time']} with {$fields['doctor_name']} at {$fields['facility_name']}.";
     }
 
     protected function slotKey(int $doctorId, Carbon $date, string $startTime): string

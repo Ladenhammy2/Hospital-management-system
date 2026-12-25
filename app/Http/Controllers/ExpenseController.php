@@ -7,6 +7,7 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\JournalEntry;
 use App\Models\NumberSequence;
+use App\Models\PrintTemplate;
 use App\Models\Supplier;
 use App\Services\AuditLogger;
 use App\Services\GlService;
@@ -274,6 +275,7 @@ class ExpenseController extends Controller
         ]);
 
         return Inertia::render('Finance/Expenses/Print', [
+            'template' => PrintTemplate::forDoc('expense_voucher')?->toDoc(),
             'expense' => [
                 'id' => $expense->id,
                 'expense_number' => $expense->expense_number,

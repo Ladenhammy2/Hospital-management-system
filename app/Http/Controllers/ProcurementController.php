@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Drug;
+use App\Models\PrintTemplate;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\Supplier;
@@ -542,6 +543,7 @@ class ProcurementController extends Controller
 
         return Inertia::render('Procurement/OrderPrint', [
             'copy' => $purchaseOrder->printed_count > 1,
+            'template' => PrintTemplate::forDoc('purchase_order')?->toDoc(),
             'order' => [
                 'id' => $purchaseOrder->id,
                 'number' => $purchaseOrder->po_number,

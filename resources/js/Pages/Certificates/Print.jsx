@@ -36,6 +36,10 @@ export default function Print({ certificate, patient }) {
 
                         {/* Letterhead */}
                         <header className="border-b-2 border-gray-900 pb-3 text-center">
+                            {tenant?.company?.logo_url && (
+                                <img src={tenant.company.logo_url} alt={tenant?.company?.name ?? 'Logo'}
+                                    className="mx-auto mb-1 h-12 object-contain" />
+                            )}
                             <div className="text-lg font-bold">{tenant?.company?.name}</div>
                             <div className="text-xs text-gray-600">{tenant?.branch?.name}</div>
                             <div className="mt-1 text-[11px] uppercase tracking-widest text-gray-500">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Dispensation;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PrintTemplate;
 use App\Models\Refund;
 use App\Services\AuditLogger;
 use App\Services\CashierShiftService;
@@ -277,6 +278,7 @@ class CashierController extends Controller
 
         return Inertia::render('Payments/RefundReceipt', [
             'copy' => $refund->printed_count > 1,
+            'template' => PrintTemplate::forDoc('refund_receipt')?->toDoc(),
             'refund' => [
                 'number' => $refund->refund_number,
                 'status' => $refund->status,
@@ -315,6 +317,7 @@ class CashierController extends Controller
 
         return Inertia::render('Payments/Receipt', [
             'copy' => $payment->printed_count > 1,
+            'template' => PrintTemplate::forDoc('payment_receipt')?->toDoc(),
             'receipt' => [
                 'number' => $payment->receipt_number,
                 'invoice_id' => $payment->invoice->id,

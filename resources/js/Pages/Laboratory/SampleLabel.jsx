@@ -25,6 +25,10 @@ export default function SampleLabel({ sample, patient, visit_number }) {
                     <div className="border-2 border-gray-900 bg-white p-4 text-sm shadow print:shadow-none">
                         <header className="flex items-start justify-between border-b-2 border-gray-900 pb-2">
                             <div>
+                                {tenant?.company?.logo_url && (
+                                    <img src={tenant.company.logo_url} alt={tenant?.company?.name ?? 'Logo'}
+                                        className="mb-1 h-7 object-contain" />
+                                )}
                                 <div className="text-[10px] uppercase tracking-widest text-gray-500">
                                     {tenant?.company?.name} · {tenant?.branch?.name}
                                 </div>

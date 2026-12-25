@@ -10,6 +10,7 @@ import {
     Boxes,
     ArrowLeftRight,
     BedSingle,
+    Bell,
     Bone,
     BookMarked,
     BookOpen,
@@ -66,6 +67,7 @@ import {
     PersonStanding,
     Pill,
     PillBottle,
+    Printer,
     Radiation,
     PenLine,
     ReceiptText,
@@ -289,6 +291,11 @@ const OTHER_MENU = [
     { label: 'Users', href: 'users', icon: ShieldCheck, permission: 'A1.1.view' },
     { label: 'Roles', href: 'roles', icon: KeyRound, permission: 'A1.2.view' },
     { label: 'Settings', href: 'settings', icon: Settings, permission: 'A1.6.view' },
+    { label: 'Branches', href: 'branches', icon: Network, permission: 'A1.12.view' },
+    { label: 'Hospital profile', href: 'settings/hospital-profile', icon: Hospital, permission: 'A1.11.view' },
+    { label: 'Number sequences', href: 'settings/number-sequences', icon: ListOrdered, permission: 'A1.9.view' },
+    { label: 'Print templates', href: 'settings/print-templates', icon: Printer, permission: 'A1.10.view' },
+    { label: 'Notification templates', href: 'settings/notification-templates', icon: Bell, permission: 'A1.8.view' },
     { label: 'Login audit', href: 'login-audit', icon: Activity, permission: 'A1.5.view' },
     { label: 'Audit trail', href: 'audit-trail', icon: FileText, permission: 'A1.7.view' },
     { label: 'Reports', href: 'reports', icon: FileText, permission: REPORT_CAPS },
@@ -298,7 +305,8 @@ const STORAGE_KEY = 'clinic.sidebar.collapsed';
 
 /** Shared sidebar — dark teal shell with permission-filtered nav sections. */
 export function Sidebar({ className }) {
-    const { url: currentUrl } = usePage();
+    const { url: currentUrl, props } = usePage();
+    const company = props.tenant?.company;
     const { can } = usePermissions();
     const [collapsed, setCollapsed] = useState(
         () => localStorage.getItem(STORAGE_KEY) === '1'
@@ -482,13 +490,21 @@ export function Sidebar({ className }) {
                     collapsed && 'justify-center px-0'
                 )}
             >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#17a085]">
-                    <HeartPulse className="h-5 w-5 text-white" />
+                <span className={cn(
+                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                    company?.logo_url ? 'bg-white p-0.5' : 'bg-[#17a085]'
+                )}>
+                    {company?.logo_url ? (
+                        <img src={company.logo_url} alt="" className="h-full w-full rounded-md object-contain" />
+                    ) : (
+                        <HeartPulse className="h-5 w-5 text-white" />
+                    )}
                 </span>
                 {!collapsed && (
                     <>
-                        <span className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight">
-                            Clinic HMS
+                        <span className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight"
+                            title={company?.name ?? 'Clinic HMS'}>
+                            {company?.name ?? 'Clinic HMS'}
                         </span>
                         <button
                             type="button"

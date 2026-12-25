@@ -36,7 +36,11 @@ export default function Print({ rx, patient, visit_number, items }) {
                         {/* Letterhead + Rx marks */}
                         <header className="flex items-start justify-between border-b-2 border-gray-900 pb-3">
                             <div>
-                                <div className="text-lg font-bold">{tenant?.company?.name}</div>
+                                {tenant?.company?.logo_url && (
+                                <img src={tenant.company.logo_url} alt={tenant?.company?.name ?? 'Logo'}
+                                    className="mb-1 h-12 object-contain" />
+                            )}
+                            <div className="text-lg font-bold">{tenant?.company?.name}</div>
                                 <div className="text-xs text-gray-600">{tenant?.branch?.name}</div>
                                 <div className="mt-1 text-[11px] uppercase tracking-widest text-gray-500">
                                     Prescription · Rx #{rx.id}

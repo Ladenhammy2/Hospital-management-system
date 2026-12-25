@@ -3,13 +3,14 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Button } from '@/src/components/ui/buttons';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
+import { PrintFootnote, PrintLetterhead } from '@/src/components/printing/print-furniture';
 import { formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 
 /** B9.3 — printed receipt (F-9). Every render is counted server-side;
  *  reprints arrive with copy=true and carry a COPY watermark so a
  *  duplicate can never pass as the original. */
-export default function Receipt({ copy, receipt, items }) {
+export default function Receipt({ copy, receipt, items, template }) {
     return (
         <AppLayout
             title={`Receipt ${receipt.number}`}
@@ -35,6 +36,8 @@ export default function Receipt({ copy, receipt, items }) {
                         </span>
                     </div>
                 )}
+
+                <PrintLetterhead template={template} />
 
                 <div className="text-center">
                     <div className="text-lg font-bold tracking-wide">PAYMENT RECEIPT</div>
@@ -88,6 +91,8 @@ export default function Receipt({ copy, receipt, items }) {
                 <p className="mt-6 text-center text-xs text-muted-foreground">
                     Thank you. {copy ? 'Duplicate receipt — counted per F-9.' : 'Keep this receipt for your records.'}
                 </p>
+
+                <PrintFootnote template={template} />
             </div>
         </AppLayout>
     );

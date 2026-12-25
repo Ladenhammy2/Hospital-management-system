@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { usePage } from '@inertiajs/react';
 import JsBarcode from 'jsbarcode';
 import { AlertTriangle, Droplets, Printer, UserRound } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
@@ -29,6 +30,7 @@ function Barcode({ value }) {
  *  lab, pharmacy and billing scan to pull this record. */
 export default function Card({ patient }) {
     const p = patient;
+    const logo = usePage().props.tenant?.company?.logo_url;
 
     return (
         <AppLayout
@@ -54,7 +56,12 @@ export default function Card({ patient }) {
                             'flex items-center justify-between px-4 py-2',
                             TAG_COLOURS[p.category_colour] ?? 'bg-[#0d4f43]'
                         )}>
-                            <span className="text-xs font-bold uppercase tracking-wider text-white">
+                            <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white">
+                                {logo && (
+                                    <span className="flex h-6 w-6 items-center justify-center rounded bg-white p-0.5">
+                                        <img src={logo} alt="" className="h-full w-full object-contain" />
+                                    </span>
+                                )}
                                 Patient ID Card
                             </span>
                             <span className="text-[10px] font-medium uppercase tracking-wider text-white/90">
