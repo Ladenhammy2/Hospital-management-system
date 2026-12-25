@@ -76,8 +76,9 @@ class DepositController extends Controller
                 'held' => round((float) $held, 2),
                 'taken_today' => (float) PatientDeposit::whereDate('received_at', today())->sum('amount'),
             ],
-            'paymentMethods' => Payment::METHODS,
-            'referenceRequired' => Payment::REFERENCE_REQUIRED,
+            // A9.6 — per-company method config (enabled set + labels).
+            'paymentMethods' => Payment::methodOptions($request->user()->company_id),
+            'referenceRequired' => Payment::referenceRequired($request->user()->company_id),
         ]);
     }
 
@@ -119,10 +120,10 @@ class DepositController extends Controller
                     ->where('branch_id', $user->branch_id)
                     ->whereNull('merged_into_id')->whereNull('deleted_at')],
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999'],
-            'method' => ['required', Rule::in(Payment::METHODS)],
+            'method' => ['required', Rule::in(Payment::enabledMethods($user->company_id))],
             'reference' => [
                 'nullable', 'string', 'max:60',
-                Rule::requiredIf(fn () => in_array($request->input('method'), Payment::REFERENCE_REQUIRED, true)),
+                Rule::requiredIf(fn () => in_array($request->input('method'), Payment::referenceRequired($user->company_id), true)),
             ],
             'client_ref' => ['nullable', 'string', 'max:64'],
         ], [

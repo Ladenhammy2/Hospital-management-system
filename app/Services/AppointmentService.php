@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Appointment;
 use App\Models\AppointmentReminder;
+use App\Models\ConsultationFeeSchedule;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
 use App\Models\Holiday;
@@ -163,7 +164,11 @@ class AppointmentService
                     'status' => $status,
                     'source' => $opts['source'] ?? 'reception',
                     'visit_type' => 'OPD',
-                    'consultation_fee' => $doctor->consultation_fee,
+                    // A9.5 — the most specific schedule row wins; the
+                    // doctor's flat fee is the fallback (F-2 snapshot).
+                    'consultation_fee' => ConsultationFeeSchedule::resolve(
+                        $doctor, $slot['clinic_id'], 'appointment', $patient->patient_category_id
+                    ) ?? $doctor->consultation_fee,
                     'reason' => $opts['reason'] ?? null,
                     'booked_by' => $actor->id,
                     'checked_in_at' => $status === 'checked_in' ? now() : null,
@@ -238,7 +243,9 @@ class AppointmentService
                 'status' => 'checked_in',
                 'source' => 'walk_in',
                 'visit_type' => 'OPD',
-                'consultation_fee' => $doctor->consultation_fee,
+                'consultation_fee' => ConsultationFeeSchedule::resolve(
+                    $doctor, $clinicId, 'walk_in', $patient->patient_category_id
+                ) ?? $doctor->consultation_fee,
                 'reason' => $reason,
                 'booked_by' => $actor->id,
                 'checked_in_at' => $now,

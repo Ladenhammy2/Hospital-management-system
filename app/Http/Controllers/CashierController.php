@@ -178,8 +178,10 @@ class CashierController extends Controller
                 // Z-4 convenience flag — the service enforces it too.
                 'can_reverse' => $r->status === 'posted' && (int) $r->refunded_by !== (int) $user->id,
             ])->all(),
-            'paymentMethods' => Payment::METHODS,
-            'referenceRequired' => Payment::REFERENCE_REQUIRED,
+            // A9.6 — method list + reference flags come from the
+            // per-company settings (unconfigured = built-in defaults).
+            'paymentMethods' => Payment::methodOptions($user->company_id),
+            'referenceRequired' => Payment::referenceRequired($user->company_id),
             // A9.16 — the refund dialog draws its reason list; an empty
             // master falls back to free text in the form.
             'refundReasons' => RefundReason::forBranch($user->branch_id)
@@ -195,12 +197,13 @@ class CashierController extends Controller
 
     public function collect(Request $request, Invoice $invoice, ChargeService $charges): RedirectResponse
     {
+        $cid = $request->user()->company_id;
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'gt:0'],
-            'method' => ['required', Rule::in(Payment::METHODS)],
+            'method' => ['required', Rule::in(Payment::enabledMethods($cid))],
             'reference' => [
                 'nullable', 'string', 'max:60',
-                Rule::requiredIf(fn () => in_array($request->input('method'), Payment::REFERENCE_REQUIRED, true)),
+                Rule::requiredIf(fn () => in_array($request->input('method'), Payment::referenceRequired($cid), true)),
             ],
             'client_ref' => ['nullable', 'string', 'max:64'],
         ], [
@@ -234,12 +237,13 @@ class CashierController extends Controller
     /** Pay out the invoice's credit balance to the patient. */
     public function refund(Request $request, Invoice $invoice, ChargeService $charges): RedirectResponse
     {
+        $cid = $request->user()->company_id;
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'gt:0'],
-            'method' => ['required', Rule::in(Payment::METHODS)],
+            'method' => ['required', Rule::in(Payment::enabledMethods($cid))],
             'reference' => [
                 'nullable', 'string', 'max:60',
-                Rule::requiredIf(fn () => in_array($request->input('method'), Payment::REFERENCE_REQUIRED, true)),
+                Rule::requiredIf(fn () => in_array($request->input('method'), Payment::referenceRequired($cid), true)),
             ],
             'reason' => ['required', 'string', 'min:3', 'max:300'],
             'client_ref' => ['nullable', 'string', 'max:64'],

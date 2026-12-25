@@ -288,6 +288,8 @@ class BillingClaimController extends Controller
                     'policy_no' => $claim->patientSponsor->policy_no,
                     'limit' => $claim->patientSponsor->coverage_limit !== null
                         ? (float) $claim->patientSponsor->coverage_limit : null,
+                    // A9.20 — member override over the plan default.
+                    'copay_pct' => $claim->patientSponsor->copayPct(),
                 ] : null,
                 'patient' => $claim->patient ? [
                     'name' => $claim->patient->fullName(),

@@ -309,6 +309,9 @@ class BillingController extends Controller
                     'id' => $l->id, 'sponsor' => $l->sponsor?->name,
                     'membership' => $l->member_no ?? $l->policy_no,
                     'primary' => (bool) $l->is_primary,
+                    // A9.20 — member override wins over the plan default.
+                    'copay_pct' => $l->copayPct(),
+                    'limit' => $l->coverage_limit !== null ? (float) $l->coverage_limit : null,
                 ])->all()
             : [];
 
@@ -349,6 +352,7 @@ class BillingController extends Controller
                     'id' => $invoice->patientSponsor->id,
                     'sponsor' => $invoice->patientSponsor->sponsor?->name,
                     'membership' => $invoice->patientSponsor->member_no ?? $invoice->patientSponsor->policy_no,
+                    'copay_pct' => $invoice->patientSponsor->copayPct(),
                 ] : null,
                 'total' => (float) $invoice->total,
                 'paid' => (float) $invoice->paid_total,

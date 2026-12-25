@@ -53,6 +53,10 @@ class PatientSponsorController extends Controller
                 'valid_from' => $s->valid_from?->toDateString(),
                 'valid_to' => $s->valid_to?->toDateString(),
                 'coverage_limit' => $s->coverage_limit,
+                // A9.20 — member override over the sponsor's plan default.
+                'copay_pct' => $s->copay_pct !== null ? (float) $s->copay_pct : null,
+                'copay_effective' => $s->copayPct(),
+                'covers_categories' => $s->covers_categories,
                 'is_primary' => $s->is_primary,
                 'is_current' => $s->isCurrent(),
                 'notes' => $s->notes,
@@ -69,7 +73,10 @@ class PatientSponsorController extends Controller
             'links' => $links,
             'sponsors' => Sponsor::query()->where('active', true)
                 ->forBranch(request()->user()->branch_id)->orderBy('name')
-                ->get(['id', 'name', 'sponsor_type']),
+                ->get(['id', 'name', 'sponsor_type', 'copay_pct']),
+            // A9.20 — the coverage whitelist picks service categories.
+            'categoryOptions' => \App\Models\ServiceCategory::query()->where('active', true)
+                ->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -87,6 +94,11 @@ class PatientSponsorController extends Controller
             'valid_from' => ['nullable', 'date'],
             'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],
             'coverage_limit' => ['nullable', 'numeric', 'min:0'],
+            'copay_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'covers_categories' => ['nullable', 'array'],
+            'covers_categories.*' => ['integer', Rule::exists('service_categories', 'id')
+                ->where(fn ($q) => TenantContext::companyId()
+                    ? $q->where('company_id', TenantContext::companyId()) : $q)],
             'is_primary' => ['boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
@@ -105,6 +117,10 @@ class PatientSponsorController extends Controller
             'valid_from' => $data['valid_from'] ?? null,
             'valid_to' => $data['valid_to'] ?? null,
             'coverage_limit' => $data['coverage_limit'] ?? null,
+            'copay_pct' => $data['copay_pct'] ?? null,
+            // An empty whitelist means "no restriction" — store NULL.
+            'covers_categories' => ! empty($data['covers_categories'])
+                ? array_map('intval', $data['covers_categories']) : null,
             'is_primary' => (bool) ($data['is_primary'] ?? false),
             'notes' => isset($data['notes']) ? trim($data['notes']) : null,
         ]);

@@ -908,8 +908,15 @@ class ChargeService
         if ($amount <= 0) {
             throw ValidationException::withMessages(['amount' => 'Amount must be positive.']);
         }
-        if (! in_array($method, Payment::METHODS, true)) {
-            throw ValidationException::withMessages(['method' => 'Unknown payment method.']);
+        // A9.6 — the method must be enabled in the invoice company's
+        // settings, not merely exist in the vocabulary.
+        if (! in_array($method, Payment::enabledMethods($invoice->company_id), true)) {
+            throw ValidationException::withMessages(['method' => 'This payment method is not enabled.']);
+        }
+        if (in_array($method, Payment::referenceRequired($invoice->company_id), true) && trim((string) $reference) === '') {
+            throw ValidationException::withMessages([
+                'reference' => 'A transaction reference is required for this payment method.',
+            ]);
         }
 
         return DB::transaction(function () use ($invoice, $amount, $method, $actor, $reference, $clientRef) {
@@ -1087,10 +1094,11 @@ class ChargeService
         if ($amount <= 0) {
             throw ValidationException::withMessages(['amount' => 'Amount must be positive.']);
         }
-        if (! in_array($method, Payment::METHODS, true)) {
-            throw ValidationException::withMessages(['method' => 'Unknown refund method.']);
+        // A9.6 — enabled set + reference flags are per-company config.
+        if (! in_array($method, Payment::enabledMethods($invoice->company_id), true)) {
+            throw ValidationException::withMessages(['method' => 'This refund method is not enabled.']);
         }
-        if (in_array($method, Payment::REFERENCE_REQUIRED, true) && trim((string) $reference) === '') {
+        if (in_array($method, Payment::referenceRequired($invoice->company_id), true) && trim((string) $reference) === '') {
             throw ValidationException::withMessages([
                 'reference' => 'A transaction reference is required for this refund method.',
             ]);
@@ -1800,10 +1808,11 @@ class ChargeService
         if ($amount <= 0) {
             throw ValidationException::withMessages(['amount' => 'Amount must be positive.']);
         }
-        if (! in_array($method, Payment::METHODS, true)) {
-            throw ValidationException::withMessages(['method' => 'Unknown payment method.']);
+        // A9.6 — enabled set + reference flags are per-company config.
+        if (! in_array($method, Payment::enabledMethods($patient->company_id), true)) {
+            throw ValidationException::withMessages(['method' => 'This payment method is not enabled.']);
         }
-        if (in_array($method, Payment::REFERENCE_REQUIRED, true) && trim((string) $reference) === '') {
+        if (in_array($method, Payment::referenceRequired($patient->company_id), true) && trim((string) $reference) === '') {
             throw ValidationException::withMessages(['reference' => 'A transaction reference is required for this method.']);
         }
         if ($clientRef !== null) {

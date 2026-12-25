@@ -305,9 +305,10 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                                         onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
                                 </FormField>
                                 <FormField label="Method" required>
+                                    {/* A9.6: options are value+label pairs from company config. */}
                                     <SearchableSelect value={form.method}
                                         onChange={(v) => setForm((f) => ({ ...f, method: v }))}
-                                        options={paymentMethods.map((m) => ({ value: m, label: m }))} />
+                                        options={paymentMethods} />
                                 </FormField>
                                 {needsReference && (
                                     <FormField label="Transaction reference" required
@@ -350,7 +351,7 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                                 <FormField label="Method" required>
                                     <SearchableSelect value={refundForm.method}
                                         onChange={(v) => setRefundForm((f) => ({ ...f, method: v }))}
-                                        options={paymentMethods.map((m) => ({ value: m, label: m }))} />
+                                        options={paymentMethods} />
                                 </FormField>
                                 {refundNeedsReference && (
                                     <FormField label="Transaction reference" required

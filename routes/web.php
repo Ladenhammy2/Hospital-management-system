@@ -65,6 +65,19 @@ Route::middleware('auth')->group(function () {
     Route::put('/settings/number-sequences/{sequence}', [\App\Http\Controllers\NumberSequenceSettingsController::class, 'update'])->middleware('permission:A1.9,edit')->name('settings.number-sequences.update');
     Route::get('/settings/number-sequences-export', [\App\Http\Controllers\NumberSequenceSettingsController::class, 'export'])->middleware('permission:A1.9,export')->name('settings.number-sequences.export');
 
+    // A9.6 — payment-method settings: fixed vocabulary, per-method
+    // label/enabled/requires-reference; no arbitrary methods (enum surface).
+    Route::get('/settings/payment-methods', [\App\Http\Controllers\PaymentMethodSettingsController::class, 'index'])->middleware('permission:A9.6,view')->name('settings.payment-methods');
+    Route::put('/settings/payment-methods/{method}', [\App\Http\Controllers\PaymentMethodSettingsController::class, 'update'])->middleware('permission:A9.6,edit')->name('settings.payment-methods.update');
+
+    // A9.5 — consultation fee schedules: doctor×clinic×visit_type×
+    // category pricing resolved at booking (most-specific row wins).
+    Route::get('/billing/fee-schedules', [\App\Http\Controllers\FeeScheduleController::class, 'index'])->middleware('permission:A9.5,view')->name('billing.fee-schedules');
+    Route::post('/billing/fee-schedules', [\App\Http\Controllers\FeeScheduleController::class, 'store'])->middleware('permission:A9.5,create')->name('billing.fee-schedules.store');
+    Route::put('/billing/fee-schedules/{feeSchedule}', [\App\Http\Controllers\FeeScheduleController::class, 'update'])->middleware('permission:A9.5,edit')->name('billing.fee-schedules.update');
+    Route::patch('/billing/fee-schedules/{feeSchedule}/status', [\App\Http\Controllers\FeeScheduleController::class, 'status'])->middleware('permission:A9.5,edit')->name('billing.fee-schedules.status');
+    Route::delete('/billing/fee-schedules/{feeSchedule}', [\App\Http\Controllers\FeeScheduleController::class, 'destroy'])->middleware('permission:A9.5,void')->name('billing.fee-schedules.destroy');
+
     // A1.11 — Hospital profile (own company only). The logo stream is
     // auth-only by design: every print user renders the letterhead.
     Route::get('/settings/hospital-profile', [\App\Http\Controllers\HospitalProfileController::class, 'edit'])->middleware('permission:A1.11,view')->name('settings.hospital-profile');

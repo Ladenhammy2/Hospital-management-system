@@ -196,7 +196,7 @@ export default function DepositsIndex({ rows, filters, stats, paymentMethods, re
                     <FormField label="Method" required>
                         <SearchableSelect value={form.method}
                             onChange={(v) => setForm((f) => ({ ...f, method: v }))}
-                            options={paymentMethods.filter((m) => m !== 'deposit').map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) }))} />
+                            options={paymentMethods} />
                     </FormField>
                     {needsReference && (
                         <FormField label="Transaction reference" required>

@@ -26,12 +26,13 @@ import { url } from '@/src/lib/url';
 
 const emptyLink = {
     sponsor_id: '', member_no: '', policy_no: '', valid_from: '',
-    valid_to: '', coverage_limit: '', is_primary: false, notes: '',
+    valid_to: '', coverage_limit: '', copay_pct: '', covers_categories: [],
+    is_primary: false, notes: '',
 };
 
 /** B1.8 — patient ↔ sponsor coverage links. A "current" link satisfies
  *  sponsor-gated categories (B1.9) and feeds billing's payer pick. */
-export default function Sponsors({ patient, links, sponsors }) {
+export default function Sponsors({ patient, links, sponsors, categoryOptions = [] }) {
         const { can } = usePermissions();
     const [editing, setEditing] = useState(null);
     const [deleting, setDeleting] = useState(null);
@@ -48,6 +49,8 @@ export default function Sponsors({ patient, links, sponsors }) {
             valid_from: l.valid_from ?? '',
             valid_to: l.valid_to ?? '',
             coverage_limit: l.coverage_limit ?? '',
+            copay_pct: l.copay_pct ?? '',
+            covers_categories: l.covers_categories ?? [],
             is_primary: l.is_primary,
             notes: l.notes ?? '',
         });
@@ -127,6 +130,15 @@ export default function Sponsors({ patient, links, sponsors }) {
             header: 'Limit',
             cell: ({ getValue }) => getValue() != null
                 ? <span className="text-sm">{formatCurrency(getValue())}</span>
+                : <span className="text-muted-foreground">—</span>,
+        },
+        {
+            accessorKey: 'copay_effective',
+            header: 'Co-pay',
+            cell: ({ row }) => row.original.copay_effective != null
+                ? <span className="text-sm">{row.original.copay_effective}%
+                    {row.original.copay_pct == null && <span className="text-xs text-muted-foreground"> (plan)</span>}
+                </span>
                 : <span className="text-muted-foreground">—</span>,
         },
         {
@@ -214,6 +226,31 @@ export default function Sponsors({ patient, links, sponsors }) {
                                 <Input type="number" min="0" step="0.01" value={form.data.coverage_limit}
                                     onChange={(e) => form.setData('coverage_limit', e.target.value)} />
                             </FormField>
+                            {/* A9.20 — member co-pay overrides the sponsor's plan default. */}
+                            <FormField label="Co-pay %" error={form.errors.copay_pct}
+                                hint="Share the patient pays — empty inherits the sponsor's plan default.">
+                                <Input type="number" min="0" max="100" step="0.01" value={form.data.copay_pct}
+                                    onChange={(e) => form.setData('copay_pct', e.target.value)} />
+                            </FormField>
+                            {categoryOptions.length > 0 && (
+                                <FormField label="Covers service categories" error={form.errors.covers_categories}
+                                    hint="None ticked = covers everything.">
+                                    <div className="flex flex-wrap gap-2">
+                                        {categoryOptions.map((c) => (
+                                            <label key={c.id} className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+                                                <Checkbox
+                                                    checked={form.data.covers_categories.includes(c.id)}
+                                                    onChange={(e) => form.setData('covers_categories',
+                                                        e.target.checked
+                                                            ? [...form.data.covers_categories, c.id]
+                                                            : form.data.covers_categories.filter((v) => v !== c.id))}
+                                                />
+                                                {c.name}
+                                            </label>
+                                        ))}
+                                    </div>
+                                </FormField>
+                            )}
                             <FormField label="Notes" error={form.errors.notes}>
                                 <Input value={form.data.notes}
                                     onChange={(e) => form.setData('notes', e.target.value)} />

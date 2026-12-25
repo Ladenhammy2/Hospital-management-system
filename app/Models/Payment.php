@@ -32,6 +32,59 @@ class Payment extends Model
     /** Methods that must carry an external transaction reference. */
     public const REFERENCE_REQUIRED = ['mobile', 'card', 'bank'];
 
+    /** Built-in display labels for the constant list — the A9.6
+     *  settings page may rename them, never add to them. */
+    public const METHOD_LABELS = [
+        'cash' => 'Cash',
+        'mobile' => 'Mobile money',
+        'card' => 'Card',
+        'bank' => 'Bank transfer',
+    ];
+
+    /** A9.6 — per-company method config read through the Setting table
+     *  (key `billing.payment_methods`). Returns {method: {enabled,
+     *  label, requires_reference}} — absent rows mean built-in
+     *  defaults: enabled, stock label, REFERENCE_REQUIRED. Unknown keys
+     *  in stored config are dropped — METHODS is the universe. */
+    public static function methodConfig(?int $companyId = null): array
+    {
+        $stored = Setting::get('billing.payment_methods', [], $companyId);
+        $config = [];
+
+        foreach (static::METHODS as $method) {
+            $row = is_array($stored[$method] ?? null) ? $stored[$method] : [];
+            $config[$method] = [
+                'enabled' => (bool) ($row['enabled'] ?? true),
+                'label' => trim((string) ($row['label'] ?? '')) ?: static::METHOD_LABELS[$method],
+                'requires_reference' => (bool) ($row['requires_reference']
+                    ?? in_array($method, static::REFERENCE_REQUIRED, true)),
+            ];
+        }
+
+        return $config;
+    }
+
+    /** A9.6 — the methods a till may collect/refund with right now. */
+    public static function enabledMethods(?int $companyId = null): array
+    {
+        return array_keys(array_filter(static::methodConfig($companyId), fn ($m) => $m['enabled']));
+    }
+
+    /** A9.6 — methods currently flagged as needing a reference. */
+    public static function referenceRequired(?int $companyId = null): array
+    {
+        return array_keys(array_filter(static::methodConfig($companyId), fn ($m) => $m['requires_reference']));
+    }
+
+    /** A9.6 — {value,label} options for method dropdowns. */
+    public static function methodOptions(?int $companyId = null): array
+    {
+        return collect(static::methodConfig($companyId))
+            ->filter(fn ($m) => $m['enabled'])
+            ->map(fn ($m, $key) => ['value' => $key, 'label' => $m['label']])
+            ->values()->all();
+    }
+
     protected function casts(): array
     {
         return [

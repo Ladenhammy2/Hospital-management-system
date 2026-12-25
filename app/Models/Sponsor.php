@@ -26,6 +26,7 @@ class Sponsor extends Model
         'active' => 'boolean',
         'requires_preauth' => 'boolean',
         'display_order' => 'integer',
+        'copay_pct' => 'decimal:2',
     ];
 
     protected static function booted(): void

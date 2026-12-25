@@ -564,6 +564,41 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > the choice snapshots onto `cashier_shifts.counter` (D-8), and a
 > cited counter refuses delete.
 >
+> **A9.6 payment-method settings, built.** `/settings/payment-methods`
+> configures the fixed `Payment::METHODS` vocabulary per company —
+> display label, enabled, requires-reference — stored as Setting key
+> `billing.payment_methods` (absent = built-in defaults; unknown keys
+> dropped). It is an enum-settings surface, not a master: no arbitrary
+> methods, and the last enabled method can't be switched off. All
+> till/refund/deposit write paths re-validate against
+> `enabledMethods()`; option lists come from `methodOptions()`
+> ({value,label}) so the Payment/Deposit dialogs, refunds and deposit
+> collection all render the company labels.
+>
+> **A9.17/19/20 coverage extension, built.** The insurer/corporate
+> "masters" are the existing `sponsors` table (sponsor_type covers
+> insurer/employer/government/charity — no duplicate pages). Added
+> `sponsors.copay_pct` (plan default) and `patient_sponsors.copay_pct`
+> (member override; `copayPct()` = override → sponsor → null) plus
+> `patient_sponsors.covers_categories` — a JSON whitelist of
+> service_category ids the plan pays for (`coversCategory()`, NULL =
+> everything). Both fields ride the B1.8 link form and the billing/
+> claim coverage props. Data capture + display only — the invoice-split
+> consumer (co-pay at split time) is future work.
+>
+> **A9.5 consultation fee schedules, built.** `consultation_fee_
+> schedules` prices a doctor's consult for (clinic, visit_type,
+> patient_category) — every dim NULL-able wildcard, most-specific
+> active row wins (`ConsultationFeeSchedule::resolve`), ties break on
+> display_order. `AppointmentService::book` resolves as 'appointment'
+> and `walkIn` as 'walk_in'; no match falls back to
+> `doctor_profiles.consultation_fee` — the resolved amount still
+> snapshots onto the appointment at book time (F-2). Same four dims
+> per doctor are unique (duplicates are ambiguous at resolution).
+> Emergency walk-ins check in via `VisitService` with no appointment —
+> they keep billing through the consult `billing_trigger` item, not
+> this schedule.
+>
 > **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
 > code-level enumerations, not lookup tables: A5.1/A5.2 visit &
 > appointment "types" are `Visit::TYPES` (a behaviour-driving enum —

@@ -244,6 +244,7 @@ const MASTER_MENU = [
     { label: 'Referral Reasons', href: 'masters/referral-reasons', icon: Share2, permission: 'A5.14.view' },
     { label: 'Certificate Templates', href: 'masters/certificate-templates', icon: Stamp, permission: 'A5.17.view' },
     { label: 'Service Catalogue', href: 'masters/service-items', icon: ListChecks, permission: 'A9.1.view' },
+    { label: 'Fee Schedules', href: 'billing/fee-schedules', icon: ReceiptText, permission: 'A9.5.view' },
     { label: 'Chart of Accounts', href: 'masters/gl-accounts', icon: Calculator, permission: 'A9.13.view' },
     { label: 'Fiscal Years / Periods', href: 'masters/fiscal-periods', icon: CalendarDays, permission: 'A9.14.view' },
     { label: 'Expense Categories', href: 'masters/expense-categories', icon: ReceiptText, permission: 'A9.15.view' },
@@ -254,6 +255,7 @@ const MASTER_MENU = [
     { label: 'Service Categories', href: 'masters/service-categories', icon: Layers, permission: 'A9.2.view' },
     { label: 'Price Lists', href: 'masters/price-lists', icon: Tag, permission: 'A9.3.view' },
     { label: 'Cashier Counters', href: 'masters/cashier-counters', icon: Store, permission: 'A9.11.view' },
+    { label: 'Payment Methods', href: 'settings/payment-methods', icon: CreditCard, permission: 'A9.6.view' },
 ];
 
 const LAB_MASTER_MENU = [

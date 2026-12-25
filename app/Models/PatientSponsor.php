@@ -25,6 +25,8 @@ class PatientSponsor extends Model
         'valid_to' => 'date',
         'is_primary' => 'boolean',
         'coverage_limit' => 'decimal:2',
+        'copay_pct' => 'decimal:2',
+        'covers_categories' => 'array',
     ];
 
     protected static function booted(): void
@@ -64,5 +66,21 @@ class PatientSponsor extends Model
         $toOk = ! $this->valid_to || $this->valid_to->gte(now());
 
         return $fromOk && $toOk && (bool) $this->sponsor?->active;
+    }
+
+    /** A9.20 — the co-pay the member pays: link override wins, then the
+     *  sponsor's plan default; null = the plan pays everything. */
+    public function copayPct(): ?float
+    {
+        return $this->copay_pct !== null ? (float) $this->copay_pct
+            : ($this->sponsor?->copay_pct !== null ? (float) $this->sponsor->copay_pct : null);
+    }
+
+    /** A9.20 — does this coverage pay for the given service category
+     *  (A9.2)? NULL covers_categories = everything covered. */
+    public function coversCategory(int $serviceCategoryId): bool
+    {
+        return $this->covers_categories === null
+            || in_array($serviceCategoryId, $this->covers_categories, true);
     }
 }

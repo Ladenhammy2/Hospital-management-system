@@ -36,7 +36,7 @@ class SponsorController extends MasterController
     {
         return [
             'sponsor_type', 'contact_person', 'contact_phone',
-            'contact_email', 'default_price_list_id', 'requires_preauth',
+            'contact_email', 'default_price_list_id', 'requires_preauth', 'copay_pct',
         ];
     }
 
@@ -54,6 +54,7 @@ class SponsorController extends MasterController
             'contact_email' => ['nullable', 'email', 'max:190'],
             'default_price_list_id' => ['nullable', 'integer', $listExists],
             'requires_preauth' => ['boolean'],
+            'copay_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ];
     }
 
@@ -123,6 +124,8 @@ class SponsorController extends MasterController
             'requires_preauth' => ! in_array(
                 strtolower(trim((string) ($row['requires_preauth'] ?? '0'))),
                 ['0', 'no', 'false', ''], true),
+            'copay_pct' => trim((string) ($row['copay_pct'] ?? '')) !== ''
+                ? trim((string) $row['copay_pct']) : null,
         ];
     }
 
@@ -135,6 +138,7 @@ class SponsorController extends MasterController
             'columns' => [
                 ['key' => 'sponsor_type', 'header' => 'Type', 'type' => 'level'],
                 ['key' => 'requires_preauth', 'header' => 'Pre-auth', 'type' => 'boolean'],
+                ['key' => 'copay_pct', 'header' => 'Co-pay %'],
                 ['key' => 'price_list', 'header' => 'Price list'],
                 ['key' => 'contact_person', 'header' => 'Contact'],
                 ['key' => 'linked_patients', 'header' => 'Patients'],
@@ -154,10 +158,13 @@ class SponsorController extends MasterController
                 ['name' => 'contact_person', 'label' => 'Contact person', 'span' => 'half'],
                 ['name' => 'contact_phone', 'label' => 'Contact phone', 'span' => 'half'],
                 ['name' => 'contact_email', 'label' => 'Contact email', 'type' => 'email', 'span' => 'half'],
+                ['name' => 'copay_pct', 'label' => 'Default co-pay %', 'type' => 'number', 'step' => 'any',
+                    'placeholder' => '0 – 100', 'span' => 'half',
+                    'hint' => 'A9.20 — the share members pay out of pocket; a coverage link may override it'],
                 ['name' => 'requires_preauth', 'label' => 'Claims need pre-authorization', 'type' => 'checkbox',
                     'hint' => 'When armed, claim submission refuses without a covering approved pre-auth (B11.1)'],
             ],
-            'importColumns' => 'code, name, sponsor_type, requires_preauth, contact_person, contact_phone, contact_email, price_list, description, display_order, active, facilities',
+            'importColumns' => 'code, name, sponsor_type, requires_preauth, copay_pct, contact_person, contact_phone, contact_email, price_list, description, display_order, active, facilities',
         ];
     }
 }
