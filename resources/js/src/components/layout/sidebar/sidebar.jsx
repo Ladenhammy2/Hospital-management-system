@@ -272,6 +272,7 @@ const MASTER_MENU = [
     { label: 'Vendor Categories', href: 'masters/vendor-categories', icon: Layers, permission: 'A10.7.view' },
     { label: 'Service Points', href: 'masters/service-points', icon: DoorOpen, permission: 'A10.3.view' },
     { label: 'Queue Points', href: 'settings/queue-points', icon: ListOrdered, permission: 'A10.2.view' },
+    { label: 'SMS Gateway', href: 'settings/sms-gateway', icon: Send, permission: 'A10.4.view' },
 ];
 
 const LAB_MASTER_MENU = [

@@ -72,6 +72,10 @@ Route::middleware('auth')->group(function () {
     // A10.2 — queue/token lane config over the fixed SERVICE_POINTS list.
     Route::get('/settings/queue-points', [\App\Http\Controllers\QueuePointSettingsController::class, 'index'])->middleware('permission:A10.2,view')->name('settings.queue-points');
     Route::put('/settings/queue-points/{point}', [\App\Http\Controllers\QueuePointSettingsController::class, 'update'])->middleware('permission:A10.2,edit')->name('settings.queue-points.update');
+    // A10.4 — SMS gateway settings + manual dispatch flush.
+    Route::get('/settings/sms-gateway', [\App\Http\Controllers\GatewaySettingsController::class, 'index'])->middleware('permission:A10.4,view')->name('settings.sms-gateway');
+    Route::put('/settings/sms-gateway', [\App\Http\Controllers\GatewaySettingsController::class, 'update'])->middleware('permission:A10.4,edit')->name('settings.sms-gateway.update');
+    Route::post('/settings/sms-gateway/flush', [\App\Http\Controllers\GatewaySettingsController::class, 'flush'])->middleware('permission:A10.4,edit')->name('settings.sms-gateway.flush');
 
     // A9.5 — consultation fee schedules: doctor×clinic×visit_type×
     // category pricing resolved at booking (most-specific row wins).
