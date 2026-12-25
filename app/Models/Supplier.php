@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -28,6 +29,12 @@ class Supplier extends Model
     {
         static::creating(fn (Supplier $m) => $m->created_by ??= Auth::id());
         static::updating(fn (Supplier $m) => $m->updated_by = Auth::id());
+    }
+
+    /** A10.7 — the vendor grouping (pharmaceuticals, equipment…). */
+    public function vendorCategory(): BelongsTo
+    {
+        return $this->belongsTo(VendorCategory::class);
     }
 
     public function facilities(): BelongsToMany

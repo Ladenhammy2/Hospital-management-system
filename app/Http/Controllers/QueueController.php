@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\QueueToken;
+use App\Models\ServicePoint;
 use App\Services\AuditLogger;
 use App\Services\VisitService;
 use Illuminate\Http\RedirectResponse;
@@ -26,9 +27,11 @@ class QueueController extends Controller
         AuditLogger::record('view', null, module: 'visits', pageKey: 'B3.2',
             reason: 'Queue desk viewed');
 
-        $point = $request->query('point', 'reception');
-        if (! array_key_exists($point, VisitService::SERVICE_FLOW)) {
-            $point = 'reception';
+        $enabled = QueueToken::enabledPoints($request->user()->company_id);
+        $point = $request->query('point', $enabled[0] ?? 'reception');
+        // A10.2 — a disabled lane is hidden from the desk entirely.
+        if (! in_array($point, $enabled, true)) {
+            $point = $enabled[0] ?? 'reception';
         }
 
         // The desk defaults to today; a picked range widens the window.
@@ -46,6 +49,7 @@ class QueueController extends Controller
                 'visit:id,visit_number,patient_id,doctor_profile_id,visit_type,status,arrived_at,priority',
                 'visit.patient:id,mrn,first_name,middle_name,last_name',
                 'visit.doctorProfile:id,name',
+                'counter:id,name',
             ])
             // B4.2 — clinical order: emergencies surface first.
             ->orderByVisitPriority()
@@ -57,6 +61,7 @@ class QueueController extends Controller
             'status' => $t->status,
             'recall_count' => $t->recall_count,
             'called_at' => $t->called_at?->format('H:i'),
+            'counter' => $t->counter?->name,
             'waited_min' => max(0, (int) $t->created_at->diffInMinutes(now())),
             'visit_number' => $t->visit?->visit_number,
             'visit_type' => $t->visit?->visit_type,
@@ -74,9 +79,10 @@ class QueueController extends Controller
 
         return Inertia::render('Visits/QueueDesk', [
             'servicePoint' => $point,
-            'servicePoints' => collect(VisitService::SERVICE_FLOW)->keys()
-                ->map(fn ($k) => ['key' => $k, 'label' => ucfirst(str_replace('_', ' ', $k))])
-                ->all(),
+            'servicePoints' => QueueToken::pointOptions($request->user()->company_id),
+            // A10.3 — desks the caller may announce from at this lane.
+            'counterOptions' => ServicePoint::query()->where('active', true)
+                ->where('point', $point)->orderBy('name')->get(['id', 'name']),
             'waiting' => $byStatus->get('waiting', collect())->map($row)->values()->all(),
             'called' => $byStatus->get('called', collect())->map($row)->values()->all(),
             'inService' => $byStatus->get('in_service', collect())->map($row)->values()->all(),
@@ -96,11 +102,16 @@ class QueueController extends Controller
     public function callNext(Request $request, VisitService $service): RedirectResponse
     {
         $data = $request->validate([
-            'service_point' => ['required', Rule::in(array_keys(VisitService::SERVICE_FLOW))],
+            'service_point' => ['required',
+                Rule::in(QueueToken::enabledPoints($request->user()->company_id))],
+            'counter_id' => ['nullable', 'integer',
+                Rule::exists('service_points', 'id')
+                    ->where('company_id', $request->user()->company_id)],
         ]);
 
         try {
-            $token = $service->callNext($data['service_point'], $request->user());
+            $token = $service->callNext($data['service_point'], $request->user(),
+                'B3.2', $data['counter_id'] ?? null);
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         }
@@ -111,8 +122,15 @@ class QueueController extends Controller
     /** Call a specific waiting token. */
     public function call(Request $request, int $token, VisitService $service): RedirectResponse
     {
+        $request->validate([
+            'counter_id' => ['nullable', 'integer',
+                Rule::exists('service_points', 'id')
+                    ->where('company_id', $request->user()->company_id)],
+        ]);
+
         return $this->act($request, $service, QueueToken::query()->findOrFail($token),
-            'call', fn ($t) => "Called {$t->label()}.");
+            'call', fn ($t) => "Called {$t->label()}.",
+            $request->integer('counter_id') ?: null);
     }
 
     /** The desk only announces — service happens on the point's own
@@ -135,8 +153,15 @@ class QueueController extends Controller
     /** Re-announce a parked no-answer token. */
     public function recall(Request $request, int $token, VisitService $service): RedirectResponse
     {
+        $request->validate([
+            'counter_id' => ['nullable', 'integer',
+                Rule::exists('service_points', 'id')
+                    ->where('company_id', $request->user()->company_id)],
+        ]);
+
         return $this->act($request, $service, QueueToken::query()->findOrFail($token),
-            'recall', fn ($t) => "Recalled {$t->label()}.");
+            'recall', fn ($t) => "Recalled {$t->label()}.",
+            $request->integer('counter_id') ?: null);
     }
 
     /** The desk only announces — completion belongs to the lane. */
@@ -150,10 +175,10 @@ class QueueController extends Controller
     /** Shared op wrapper: scoped fetch happened at the call site
      *  (S-5); service exceptions surface as form errors, successes as
      *  flash — identical handling for all five actions. */
-    protected function act(Request $request, VisitService $service, QueueToken $token, string $method, \Closure $message): RedirectResponse
+    protected function act(Request $request, VisitService $service, QueueToken $token, string $method, \Closure $message, ?int $counterId = null): RedirectResponse
     {
         try {
-            $service->{$method}($token, $request->user());
+            $service->{$method}($token, $request->user(), 'B3.2', $counterId);
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         }

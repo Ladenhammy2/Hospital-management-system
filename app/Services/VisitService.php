@@ -8,6 +8,7 @@ use App\Models\NumberSequence;
 use App\Models\Patient;
 use App\Models\QueueCounter;
 use App\Models\QueueToken;
+use App\Models\ServicePoint;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -187,6 +188,14 @@ class VisitService
      *  on the row lock; nobody shares a number). */
     public function issueToken(Visit $visit, string $servicePoint): QueueToken
     {
+        // A10.2 — a disabled lane refuses new tokens; the desk/board
+        // already hides it, this catches programmatic sends.
+        if (! QueueToken::pointEnabled($servicePoint, $visit->company_id)) {
+            throw ValidationException::withMessages([
+                'service_point' => 'The '.QueueToken::pointLabel($servicePoint, $visit->company_id).' lane is disabled — re-enable it under Settings → Queue points.',
+            ]);
+        }
+
         $date = now()->toDateString();
 
         // whereDate — the cast stores 'Y-m-d H:i:s' on SQLite; comparing
@@ -401,7 +410,7 @@ class VisitService
      *  are debris, not live work. */
 
     /** Announce the day's first waiting token at a service point. */
-    public function callNext(string $servicePoint, User $actor, string $pageKey = 'B3.2'): QueueToken
+    public function callNext(string $servicePoint, User $actor, string $pageKey = 'B3.2', ?int $counterId = null): QueueToken
     {
         // B4.2 — clinical order: emergencies first, then token order.
         $token = QueueToken::query()
@@ -417,13 +426,16 @@ class VisitService
             ]);
         }
 
-        return $this->call($token, $actor, $pageKey);
+        return $this->call($token, $actor, $pageKey, $counterId);
     }
 
-    /** Announce a specific waiting token. */
-    public function call(QueueToken $token, User $actor, string $pageKey = 'B3.2'): QueueToken
+    /** Announce a specific waiting token. `counterId` (A10.3) records
+     *  which physical desk called — validated against the token's
+     *  lane and facility so one branch can't stamp another's desk. */
+    public function call(QueueToken $token, User $actor, string $pageKey = 'B3.2', ?int $counterId = null): QueueToken
     {
         $this->assertLive($token);
+        $counter = $this->assertCounter($counterId, $token);
 
         if ($token->status !== 'waiting') {
             throw ValidationException::withMessages([
@@ -431,7 +443,8 @@ class VisitService
             ]);
         }
 
-        $token->forceFill(['status' => 'called', 'called_at' => now()])->save();
+        $token->forceFill(['status' => 'called', 'called_at' => now(),
+            'counter_id' => $counter?->id])->save();
         $this->auditToken($token, 'waiting', $actor, "Called {$token->label()}", $pageKey);
 
         // A calling-desk call hands the visit to the next point — the
@@ -449,6 +462,12 @@ class VisitService
     {
         $flow = self::SERVICE_FLOW[$token->service_point];
         if (! ($flow['calling_only'] ?? false) || ! $flow['next_point']) {
+            return;
+        }
+
+        // A10.2 — the next lane is administratively disabled: the
+        // announcement still stands, the visit just doesn't join it.
+        if (! QueueToken::pointEnabled($flow['next_point'], $token->company_id)) {
             return;
         }
 
@@ -517,6 +536,26 @@ class VisitService
         });
     }
 
+    /** A10.3 — the desk a call was announced from must serve this
+     *  token's lane at this token's facility and be active. */
+    protected function assertCounter(?int $counterId, QueueToken $token): ?ServicePoint
+    {
+        if (! $counterId) {
+            return null;
+        }
+
+        $counter = ServicePoint::query()->find($counterId);
+        if (! $counter || ! $counter->active
+            || $counter->point !== $token->service_point
+            || $counter->branch_id !== $token->branch_id) {
+            throw ValidationException::withMessages([
+                'counter_id' => 'That desk doesn\'t serve this queue lane at this facility.',
+            ]);
+        }
+
+        return $counter;
+    }
+
     /** Service points that only announce (reception desk today). */
     protected static function callingPoints(): array
     {
@@ -547,9 +586,10 @@ class VisitService
     }
 
     /** Re-announce a parked no-answer token. */
-    public function recall(QueueToken $token, User $actor, string $pageKey = 'B3.2'): QueueToken
+    public function recall(QueueToken $token, User $actor, string $pageKey = 'B3.2', ?int $counterId = null): QueueToken
     {
         $this->assertLive($token);
+        $counter = $this->assertCounter($counterId, $token);
 
         if ($token->status !== 'no_answer') {
             throw ValidationException::withMessages([
@@ -560,6 +600,7 @@ class VisitService
         $token->forceFill([
             'status' => 'called',
             'called_at' => now(),
+            'counter_id' => $counter?->id ?? $token->counter_id,
             'recall_count' => $token->recall_count + 1,
         ])->save();
         $this->auditToken($token, 'no_answer', $actor, "Recalled {$token->label()}", $pageKey);

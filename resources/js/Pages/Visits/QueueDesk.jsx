@@ -21,8 +21,10 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/src/components/ui/tooltips';
+import { useState } from 'react';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { DateRangePicker } from '@/src/components/ui/inputs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { formatDate } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
@@ -49,6 +51,7 @@ function TokenCard({ token, tone, children }) {
             <div className="text-xs text-muted-foreground">
                 {token.visit_number}
                 {token.called_at ? ` · called ${token.called_at}` : ''}
+                {token.counter ? ` · ${token.counter}` : ''}
                 {token.recall_count > 0 ? ` · ×${token.recall_count} recalls` : ''}
             </div>
             {children && <div className="mt-3 flex flex-wrap gap-2">{children}</div>}
@@ -59,8 +62,10 @@ function TokenCard({ token, tone, children }) {
 /** B3.2 — the queue desk: announce waiting tokens, park no-answers,
  *  recall them. The desk NEVER serves — call hands the patient to
  *  the next lane; start/done live on the lanes (triage, consult). */
-export default function QueueDesk({ servicePoint, servicePoints, waiting, called, inService, noAnswer, stats, filters }) {
+export default function QueueDesk({ servicePoint, servicePoints, counterOptions = [], waiting, called, inService, noAnswer, stats, filters }) {
         const { can } = usePermissions();
+    // A10.3 — the desk the caller is sitting at stamps onto the token.
+    const [counterId, setCounterId] = useState('');
 
     // Point + date window travel together: 'from' in over = an
     // explicit picker change (clearing included → back to today).
@@ -77,10 +82,13 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
         : `${formatDate(filters?.from)} → ${formatDate(filters?.to)}`;
 
     const act = (token, action) =>
-        router.post(url(`visits/queue/tokens/${token.id}/${action}`), {}, { preserveScroll: true });
+        router.post(url(`visits/queue/tokens/${token.id}/${action}`),
+            { counter_id: counterId || undefined }, { preserveScroll: true });
 
     const callNext = () =>
-        router.post(url('visits/queue/call-next'), { service_point: servicePoint }, { preserveScroll: true });
+        router.post(url('visits/queue/call-next'),
+            { service_point: servicePoint, counter_id: counterId || undefined },
+            { preserveScroll: true });
 
 
 
@@ -181,6 +189,13 @@ export default function QueueDesk({ servicePoint, servicePoints, waiting, called
                 <DateRangePicker className="w-72"
                     value={{ from: filters?.from ?? '', to: filters?.to ?? '' }}
                     onChange={(r) => apply({ from: r.from, to: r.to })} />
+                {counterOptions.length > 0 && (
+                    <SearchableSelect className="w-44"
+                        value={counterId}
+                        onChange={setCounterId}
+                        options={counterOptions}
+                        placeholder="Your desk…" />
+                )}
                 {can('B3.2.edit') && (
                     <Button className="ml-auto" onClick={callNext} disabled={stats.waiting === 0}>
                         <Megaphone className="h-4 w-4" /> Call next

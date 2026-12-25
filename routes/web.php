@@ -69,6 +69,9 @@ Route::middleware('auth')->group(function () {
     // label/enabled/requires-reference; no arbitrary methods (enum surface).
     Route::get('/settings/payment-methods', [\App\Http\Controllers\PaymentMethodSettingsController::class, 'index'])->middleware('permission:A9.6,view')->name('settings.payment-methods');
     Route::put('/settings/payment-methods/{method}', [\App\Http\Controllers\PaymentMethodSettingsController::class, 'update'])->middleware('permission:A9.6,edit')->name('settings.payment-methods.update');
+    // A10.2 — queue/token lane config over the fixed SERVICE_POINTS list.
+    Route::get('/settings/queue-points', [\App\Http\Controllers\QueuePointSettingsController::class, 'index'])->middleware('permission:A10.2,view')->name('settings.queue-points');
+    Route::put('/settings/queue-points/{point}', [\App\Http\Controllers\QueuePointSettingsController::class, 'update'])->middleware('permission:A10.2,edit')->name('settings.queue-points.update');
 
     // A9.5 — consultation fee schedules: doctor×clinic×visit_type×
     // category pricing resolved at booking (most-specific row wins).
@@ -117,6 +120,12 @@ Route::middleware('auth')->group(function () {
     Route::put('/masters/stock-bins/{stockBin}', [\App\Http\Controllers\StockBinController::class, 'update'])->middleware('permission:A8.21,edit')->name('masters.stock-bins.update');
     Route::patch('/masters/stock-bins/{stockBin}/status', [\App\Http\Controllers\StockBinController::class, 'status'])->middleware('permission:A8.21,edit')->name('masters.stock-bins.status');
     Route::delete('/masters/stock-bins/{stockBin}', [\App\Http\Controllers\StockBinController::class, 'destroy'])->middleware('permission:A8.21,void')->name('masters.stock-bins.destroy');
+    // A10.3 — service points: the physical desks a queue lane calls from.
+    Route::get('/masters/service-points', [\App\Http\Controllers\ServicePointController::class, 'index'])->middleware('permission:A10.3,view')->name('masters.service-points');
+    Route::post('/masters/service-points', [\App\Http\Controllers\ServicePointController::class, 'store'])->middleware('permission:A10.3,create')->name('masters.service-points.store');
+    Route::put('/masters/service-points/{servicePoint}', [\App\Http\Controllers\ServicePointController::class, 'update'])->middleware('permission:A10.3,edit')->name('masters.service-points.update');
+    Route::patch('/masters/service-points/{servicePoint}/status', [\App\Http\Controllers\ServicePointController::class, 'status'])->middleware('permission:A10.3,edit')->name('masters.service-points.status');
+    Route::delete('/masters/service-points/{servicePoint}', [\App\Http\Controllers\ServicePointController::class, 'destroy'])->middleware('permission:A10.3,void')->name('masters.service-points.destroy');
 
     // A1.11 — Hospital profile (own company only). The logo stream is
     // auth-only by design: every print user renders the letterhead.
@@ -267,6 +276,8 @@ Route::middleware('auth')->group(function () {
         'fiscal-periods' => [\App\Http\Controllers\FiscalPeriodController::class, 'A9.14'],
         'expense-categories' => [\App\Http\Controllers\ExpenseCategoryController::class, 'A9.15'],
         'bank-accounts' => [\App\Http\Controllers\BankAccountController::class, 'A9.12'],
+        // A10.7 — supplier groupings (procurement filters, spend reports).
+        'vendor-categories' => [\App\Http\Controllers\VendorCategoryController::class, 'A10.7'],
     ] as $slug => [$controller, $key]) {
         Route::get("/masters/{$slug}", [$controller, 'index'])->middleware("permission:{$key},view")->name("masters.{$slug}");
         Route::post("/masters/{$slug}", [$controller, 'store'])->middleware("permission:{$key},create")->name("masters.{$slug}.store");

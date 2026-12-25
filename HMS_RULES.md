@@ -677,6 +677,25 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > register are dormant for the same reason as A9.7/A9.8 — no tax
 > columns exist and no asset-management consumer spec exists.
 >
+> **A10 items 1–3 — built.** A10.7 `vendor_categories` is a standard
+> master (`/masters/vendor-categories`) feeding
+> `suppliers.vendor_category_id` on the A8.14 form. A10.2 queue-point
+> config (`/settings/queue-points`) reconfigures the FIXED
+> `QueueToken::SERVICE_POINTS` lanes only — Setting key
+> `queue.service_points` carries {label, enabled, prefix}; reception
+> is structural (entry tokens always mint there), a lane with live
+> tokens today refuses disable, a disabled lane leaves the desk +
+> board and refuses `issueToken`. A10.3 `service_points` are physical
+> desks per branch × lane (`/masters/service-points`); calls stamp
+> `queue_tokens.counter_id` (validated lane+facility+active) so the
+> board knows which desk spoke — optional, the queue works without
+> them. A10.1 document types is the `PatientDocument::TYPES` enum —
+> same A5.3-shaped code vocabulary, NOT a master. A10.4 SMS gateway
+> waits for a sender driver (reminders queue `pending` today). A10.5
+> complaint categories precede a feedback intake feature; A10.6 is
+> covered by `config/reports.php` groups; A10.8/A10.9 dormant with
+> the asset/maintenance modules.
+>
 > **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
 > code-level enumerations, not lookup tables: A5.1/A5.2 visit &
 > appointment "types" are `Visit::TYPES` (a behaviour-driving enum —

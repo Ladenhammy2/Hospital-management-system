@@ -268,6 +268,10 @@ const MASTER_MENU = [
     { label: 'Price Lists', href: 'masters/price-lists', icon: Tag, permission: 'A9.3.view' },
     { label: 'Cashier Counters', href: 'masters/cashier-counters', icon: Store, permission: 'A9.11.view' },
     { label: 'Payment Methods', href: 'settings/payment-methods', icon: CreditCard, permission: 'A9.6.view' },
+    // A10 — general operations masters + settings.
+    { label: 'Vendor Categories', href: 'masters/vendor-categories', icon: Layers, permission: 'A10.7.view' },
+    { label: 'Service Points', href: 'masters/service-points', icon: DoorOpen, permission: 'A10.3.view' },
+    { label: 'Queue Points', href: 'settings/queue-points', icon: ListOrdered, permission: 'A10.2.view' },
 ];
 
 const LAB_MASTER_MENU = [
