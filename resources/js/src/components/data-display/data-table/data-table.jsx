@@ -36,6 +36,9 @@ export function DataTable({
     isLoading = false,
     emptyTitle,
     emptyDescription,
+    /** Full custom empty-state element — overrides emptyTitle/
+     *  emptyDescription (icon, action, richer copy). */
+    empty,
     onRowClick,
 }) {
     const { table, globalFilter, setGlobalFilter } = useDataTable({ data, columns, pageSize });
@@ -96,7 +99,7 @@ export function DataTable({
                         ) : (
                             <TableRow>
                                 <TableCell colSpan={columns.length}>
-                                    <EmptyState title={emptyTitle} description={emptyDescription} />
+                                    {empty ?? <EmptyState title={emptyTitle} description={emptyDescription} />}
                                 </TableCell>
                             </TableRow>
                         )}

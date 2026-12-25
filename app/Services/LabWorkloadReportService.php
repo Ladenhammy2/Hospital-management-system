@@ -101,7 +101,12 @@ class LabWorkloadReportService
             ];
             foreach (self::STAGES as $stage => [$a, $b]) {
                 if ($times[$a] && $times[$b]) {
+                    // Carbon 3 diffs are signed — a stage can't go backwards;
+                    // out-of-order timestamps are data anomalies, not TAT.
                     $mins = $times[$a]->diffInMinutes($times[$b]);
+                    if ($mins < 0) {
+                        continue;
+                    }
                     $stageMinutes[$stage]->push($mins);
                     if ($stage === 'end-to-end') {
                         $e2eBySection[$item->test?->section?->name ?? 'Uncategorised'][] = $mins;
@@ -181,7 +186,7 @@ class LabWorkloadReportService
         $e2eMinutes = fn ($i) => ($v = $resultsByItem->get($i->id)?->validated_at)
             ? \Carbon\Carbon::parse($i->ordered_at)->diffInMinutes($v) : null;
         $targets = $items->filter(fn ($i) =>
-            $e2eMinutes($i) !== null && $i->test?->turnaround_hours
+            ($m = $e2eMinutes($i)) !== null && $m >= 0 && $i->test?->turnaround_hours
         );
         $metCount = $targets->filter(fn ($i) => $e2eMinutes($i) <= $i->test->turnaround_hours * 60)->count();
 

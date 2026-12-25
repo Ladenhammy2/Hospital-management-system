@@ -96,14 +96,18 @@ class DoctorPerformanceReportService
             $profile = $group->first()->doctorProfile;
             $doctorKey = $doctorIdKey === '' ? null : (int) $doctorIdKey;
             $durations = $group->filter->ended_at
-                ->map(fn ($e) => $e->started_at->diffInMinutes($e->ended_at));
+                ->map(fn ($e) => $e->started_at->diffInMinutes($e->ended_at))
+                // Carbon 3 diffs are signed — an encounter can't end
+                // before it starts; drop the impossible row.
+                ->filter(fn ($m) => $m >= 0);
             $workedDays = $group->map(fn ($e) => $e->started_at->toDateString())->unique();
             $patients = $group->pluck('visit.patient_id')->filter()->unique();
             $new = $group->filter(fn ($e) => $e->visit && $firstVisitIds->get($e->visit->patient_id) === $e->visit_id)->count();
 
             $wait = $waitByDoctor->get($doctorKey, collect())
                 // arrived_at rides the join — raw string, not a cast attribute.
-                ->map(fn ($t) => \Carbon\Carbon::parse($t->arrived_at)->diffInMinutes($t->called_at));
+                // Carbon 3 diffs are signed — clamp like B14.1's wait.
+                ->map(fn ($t) => max(0, \Carbon\Carbon::parse($t->arrived_at)->diffInMinutes($t->called_at)));
 
             $book = $appointments->get($doctorKey, collect());
             $completed = $book->where('status', 'completed')->count();
