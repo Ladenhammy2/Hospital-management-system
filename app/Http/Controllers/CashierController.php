@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\PrintTemplate;
 use App\Models\Refund;
+use App\Models\RefundReason;
 use App\Services\AuditLogger;
 use App\Services\CashierShiftService;
 use App\Services\ChargeService;
@@ -179,6 +180,11 @@ class CashierController extends Controller
             ])->all(),
             'paymentMethods' => Payment::METHODS,
             'referenceRequired' => Payment::REFERENCE_REQUIRED,
+            // A9.16 — the refund dialog draws its reason list; an empty
+            // master falls back to free text in the form.
+            'refundReasons' => RefundReason::forBranch($user->branch_id)
+                ->where('active', true)->orderBy('display_order')->orderBy('name')
+                ->pluck('name'),
             // F-6 — collection only runs inside an open shift.
             'openShift' => fn () => $shifts->openShiftFor($user)
                 ?->only('id', 'shift_number', 'counter', 'opened_at'),

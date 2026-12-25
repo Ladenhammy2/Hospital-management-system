@@ -41,6 +41,11 @@ class PriceList extends Model
         return $this->hasMany(PatientCategory::class, 'default_price_list_id');
     }
 
+    public function sponsors(): HasMany
+    {
+        return $this->hasMany(Sponsor::class, 'default_price_list_id');
+    }
+
     /** Dropdown feeds: unrestricted rows + rows granted to the facility. */
     public function scopeForBranch(Builder $query, ?int $branchId): Builder
     {
@@ -52,10 +57,10 @@ class PriceList extends Model
         );
     }
 
-    /** A list referenced by a category is in use. */
+    /** A list referenced by a category or a sponsor is in use. */
     public function usageCount(): int
     {
-        return $this->patientCategories()->count();
+        return $this->patientCategories()->count() + $this->sponsors()->count();
     }
 
     public function isInUse(): bool

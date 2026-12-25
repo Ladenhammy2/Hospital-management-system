@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DepositApplication;
+use App\Models\DiscountType;
 use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\PatientDeposit;
@@ -11,6 +12,7 @@ use App\Models\Payment;
 use App\Models\PrintTemplate;
 use App\Models\Refund;
 use App\Models\ServiceItem;
+use App\Models\WaiverReason;
 use App\Services\AuditLogger;
 use App\Services\ChargeService;
 use Illuminate\Http\JsonResponse;
@@ -416,6 +418,14 @@ class BillingController extends Controller
                 ->where('active', true)->orderBy('name')
                 ->get(['id', 'code', 'name'])
                 ->map(fn (ServiceItem $s) => ['value' => $s->id, 'label' => "{$s->code} — {$s->name}"]),
+            // A9.9/A9.10 — the discount dialog draws its reason list by
+            // kind; empty masters fall back to free text in the form.
+            'discountReasons' => DiscountType::forBranch($user->branch_id)
+                ->where('active', true)->orderBy('display_order')->orderBy('name')
+                ->pluck('name'),
+            'waiverReasons' => WaiverReason::forBranch($user->branch_id)
+                ->where('active', true)->orderBy('display_order')->orderBy('name')
+                ->pluck('name'),
         ]);
     }
 

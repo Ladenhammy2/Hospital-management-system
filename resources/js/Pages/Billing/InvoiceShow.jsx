@@ -31,7 +31,7 @@ const discountVariant = { pending: 'warning', approved: 'success', rejected: 'de
  *  receipts. Collection itself stays on the cashier desk (B9.3) — the
  *  collect button deep-links there. F-1: nothing here mutates a posted
  *  line; every verb writes a ledger row. */
-export default function InvoiceShow({ invoice, items, discounts, claim, payments, applications, coverages, deposits, serviceOptions, preauth }) {
+export default function InvoiceShow({ invoice, items, discounts, claim, payments, applications, coverages, deposits, serviceOptions, discountReasons = [], waiverReasons = [], preauth }) {
     const { can, user } = usePermissions();
     const [addLineOpen, setAddLineOpen] = useState(false);
     const [lineForm, setLineForm] = useState({ service_item_id: '', description: '', unit_price: '', quantity: '1', reason: '' });
@@ -470,7 +470,7 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                     </DialogHeader>
                     <FormField label="Kind" required>
                         <SearchableSelect value={discountForm.kind}
-                            onChange={(v) => setDiscountForm((f) => ({ ...f, kind: v }))}
+                            onChange={(v) => setDiscountForm((f) => ({ ...f, kind: v, reason: '' }))}
                             options={[{ value: 'discount', label: 'Discount' }, { value: 'waiver', label: 'Waiver (charity)' }]} />
                     </FormField>
                     <div className="grid grid-cols-2 gap-3">
@@ -485,9 +485,18 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                         </FormField>
                     </div>
                     <FormField label="Reason" required>
-                        <Input value={discountForm.reason} maxLength={300}
-                            placeholder="e.g. Staff dependant / social welfare"
-                            onChange={(e) => setDiscountForm((f) => ({ ...f, reason: e.target.value }))} />
+                        {/* A9.9/A9.10 — master list keyed by kind; free text when the list is empty. */}
+                        {(discountForm.kind === 'waiver' ? waiverReasons : discountReasons).length > 0 ? (
+                            <SearchableSelect value={discountForm.reason}
+                                onChange={(v) => setDiscountForm((f) => ({ ...f, reason: v }))}
+                                options={(discountForm.kind === 'waiver' ? waiverReasons : discountReasons)
+                                    .map((r) => ({ value: r, label: r }))}
+                                placeholder={discountForm.kind === 'waiver' ? '— waiver reason —' : '— discount type —'} />
+                        ) : (
+                            <Input value={discountForm.reason} maxLength={300}
+                                placeholder="e.g. Staff dependant / social welfare"
+                                onChange={(e) => setDiscountForm((f) => ({ ...f, reason: e.target.value }))} />
+                        )}
                     </FormField>
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setDiscountOpen(false)}>Cancel</Button>

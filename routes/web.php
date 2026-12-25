@@ -158,6 +158,17 @@ Route::middleware('auth')->group(function () {
         'suppliers' => [\App\Http\Controllers\SupplierController::class, 'A8.14'],
         'stock-adjustment-reasons' => [\App\Http\Controllers\StockAdjustmentReasonController::class, 'A8.22'],
         'stock-return-reasons' => [\App\Http\Controllers\StockReturnReasonController::class, 'A8.23'],
+        // A9.9/A9.10/A9.16 — billing reason vocabularies: the discount
+        // dialog draws kind=discount from A9.9 and kind=waiver from
+        // A9.10; the B9.7 refund dialog draws from A9.16.
+        'discount-types' => [\App\Http\Controllers\DiscountTypeController::class, 'A9.9'],
+        'waiver-reasons' => [\App\Http\Controllers\WaiverReasonController::class, 'A9.10'],
+        'refund-reasons' => [\App\Http\Controllers\RefundReasonController::class, 'A9.16'],
+        // A9.2/A9.3/A9.11 — catalogue grouping, named tariffs, and the
+        // tills the B9.8 shift-open dialog offers.
+        'service-categories' => [\App\Http\Controllers\ServiceCategoryController::class, 'A9.2'],
+        'price-lists' => [\App\Http\Controllers\PriceListController::class, 'A9.3'],
+        'cashier-counters' => [\App\Http\Controllers\CashierCounterController::class, 'A9.11'],
         // A6.x — the lab catalogue B5.7 orders against + the result-side
         // masters the B6 pipeline records against.
         'lab-sections' => [\App\Http\Controllers\LabSectionController::class, 'A6.2'],

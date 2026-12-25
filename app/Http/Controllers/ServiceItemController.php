@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ServiceCategory;
 use App\Models\ServiceItem;
 use Illuminate\Validation\Rule;
 
@@ -32,12 +33,16 @@ class ServiceItemController extends MasterController
 
     protected function extraKeys(): array
     {
-        return ['billing_trigger'];
+        return ['billing_trigger', 'service_category_id'];
     }
 
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
     {
         $trigger = request()->input('billing_trigger');
+        $catExists = Rule::exists('service_categories', 'id');
+        if ($companyId) {
+            $catExists->where('company_id', $companyId);
+        }
 
         return [
             'billing_trigger' => [
@@ -50,12 +55,21 @@ class ServiceItemController extends MasterController
                         ->ignore($ignoreId)
                     : 'sometimes',
             ],
+            'service_category_id' => ['nullable', 'integer', $catExists],
+        ];
+    }
+
+    protected function props(): array
+    {
+        return [
+            'categoryOptions' => ServiceCategory::query()->where('active', true)
+                ->orderBy('name')->get(['id', 'name']),
         ];
     }
 
     protected function indexRelations(): array
     {
-        return ['facilities:id,name'];
+        return ['facilities:id,name', 'category:id,name'];
     }
 
     protected function indexCounts(): array
@@ -67,18 +81,29 @@ class ServiceItemController extends MasterController
     {
         return [
             'trigger' => $model->triggerLabel(),
+            'category' => $model->category?->name,
             'billed_lines' => $model->invoice_lines_count ?? 0,
         ];
     }
 
+    protected function auditExtras(\Illuminate\Database\Eloquent\Model $model): array
+    {
+        // Fresh query — the cached relation is stale right after the
+        // FK changed in the same update() call.
+        return ['category' => $model->category()->first()?->name];
+    }
+
     protected function exportColumns(): array
     {
-        return ['billing_trigger'];
+        return ['billing_trigger', 'category'];
     }
 
     protected function exportExtras(\Illuminate\Database\Eloquent\Model $model): array
     {
-        return ['billing_trigger' => $model->billing_trigger];
+        return [
+            'billing_trigger' => $model->billing_trigger,
+            'category' => $model->category?->name,
+        ];
     }
 
     protected function importExtras(array $row, array &$errors): array
@@ -88,7 +113,21 @@ class ServiceItemController extends MasterController
             $errors[] = "Unknown billing_trigger “{$trigger}” — use registration or consult.";
         }
 
-        return ['billing_trigger' => $trigger];
+        $catId = null;
+        $catName = trim((string) ($row['category'] ?? ''));
+        if ($catName !== '') {
+            $cat = ServiceCategory::query()->where('name', $catName)->first();
+            if (! $cat) {
+                $errors[] = "Unknown category “{$catName}”.";
+            } else {
+                $catId = $cat->id;
+            }
+        }
+
+        return [
+            'billing_trigger' => $trigger,
+            'service_category_id' => $catId,
+        ];
     }
 
     protected function meta(): array
@@ -98,10 +137,14 @@ class ServiceItemController extends MasterController
             'title' => 'Service Catalogue',
             'description' => 'Chargeable services — consultations, procedures, nursing, consumables. Prices live under Service Tariffs (A9.4); a billing trigger auto-bills the item at registration or consult.',
             'columns' => [
+                ['key' => 'category', 'header' => 'Category'],
                 ['key' => 'trigger', 'header' => 'Auto-billing'],
                 ['key' => 'billed_lines', 'header' => 'Billed lines'],
             ],
             'fields' => [
+                ['name' => 'service_category_id', 'label' => 'Category', 'type' => 'select',
+                    'optionsKey' => 'categoryOptions', 'span' => 'half',
+                    'hint' => 'A9.2 grouping for billing reports and tariff pages'],
                 ['name' => 'billing_trigger', 'label' => 'Auto-bill on', 'type' => 'select',
                     'options' => [
                         ['id' => 'registration', 'name' => 'Patient registration / check-in'],
@@ -111,7 +154,7 @@ class ServiceItemController extends MasterController
                     'span' => 'half',
                     'hint' => 'Optional — the one item billed automatically at this event (B9.2)'],
             ],
-            'importColumns' => 'code, name, billing_trigger, description, display_order, active, facilities',
+            'importColumns' => 'code, name, category, billing_trigger, description, display_order, active, facilities',
         ];
     }
 }

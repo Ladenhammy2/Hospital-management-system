@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CashierCounter;
 use App\Models\CashierShift;
 use App\Services\CashierShiftService;
 use Illuminate\Http\RedirectResponse;
@@ -50,6 +51,11 @@ class CashierShiftController extends Controller
             'rows' => $rows,
             'filters' => ['status' => $status, 'from' => $from, 'to' => $to],
             'ownOpenShift' => fn () => $svc->openShiftFor($user)?->only('id', 'shift_number', 'counter', 'opened_at'),
+            // A9.11 — the open dialog offers the counter master; an
+            // empty master falls back to free text in the form.
+            'counterOptions' => CashierCounter::forBranch($user->branch_id)
+                ->where('active', true)->orderBy('display_order')->orderBy('name')
+                ->pluck('name'),
             'supervisor' => $supervisor,
             'stats' => [
                 'open' => CashierShift::where('status', 'open')->count(),

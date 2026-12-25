@@ -46,6 +46,11 @@ class ServiceItem extends Model
         return $this->belongsTo(GlAccount::class, 'gl_account_id');
     }
 
+    public function category(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ServiceCategory::class, 'service_category_id');
+    }
+
     public function prices(): HasMany
     {
         return $this->hasMany(ServiceItemPrice::class);

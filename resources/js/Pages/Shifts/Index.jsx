@@ -14,6 +14,7 @@ import {
 import { FormField } from '@/src/components/ui/forms';
 import { EmptyState } from '@/src/components/ui/feedback';
 import { DateRangePicker, Input } from '@/src/components/ui/inputs';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDateTime } from '@/src/lib/formatters';
@@ -23,7 +24,7 @@ const statusVariant = { open: 'success', closed: 'warning', approved: 'secondary
 
 /** B9.8 — cashier shifts (F-6). Cashiers open/close their own till;
  *  supervisors see all branch shifts and approve closed ones. */
-export default function ShiftsIndex({ rows, filters, ownOpenShift, supervisor, stats }) {
+export default function ShiftsIndex({ rows, filters, ownOpenShift, counterOptions = [], supervisor, stats }) {
     const { can } = usePermissions();
     const [openDialog, setOpenDialog] = useState(false);
     const [form, setForm] = useState({ opening_float: '0', counter: '', note: '' });
@@ -130,9 +131,17 @@ export default function ShiftsIndex({ rows, filters, ownOpenShift, supervisor, s
                             onChange={(e) => setForm((f) => ({ ...f, opening_float: e.target.value }))} />
                     </FormField>
                     <FormField label="Counter / till">
-                        <Input value={form.counter}
-                            placeholder="e.g. Main counter"
-                            onChange={(e) => setForm((f) => ({ ...f, counter: e.target.value }))} />
+                        {/* A9.11 — master list when configured; free text otherwise. */}
+                        {counterOptions.length > 0 ? (
+                            <SearchableSelect value={form.counter}
+                                onChange={(v) => setForm((f) => ({ ...f, counter: v }))}
+                                options={counterOptions.map((c) => ({ value: c, label: c }))}
+                                placeholder="— counter —" />
+                        ) : (
+                            <Input value={form.counter}
+                                placeholder="e.g. Main counter"
+                                onChange={(e) => setForm((f) => ({ ...f, counter: e.target.value }))} />
+                        )}
                     </FormField>
                     <FormField label="Note">
                         <Input value={form.note}

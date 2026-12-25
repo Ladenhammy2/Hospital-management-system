@@ -27,7 +27,7 @@ const statusVariant = { unpaid: 'warning', part_paid: 'info', paid: 'success', c
  *  paying before anything posts. Amount/method are re-validated
  *  server-side under the invoice lock; client_ref makes a double-
  *  submit replay-safe (V-8). */
-export default function PaymentShow({ invoice, items, payments, refunds, paymentMethods, referenceRequired, openShift }) {
+export default function PaymentShow({ invoice, items, payments, refunds, paymentMethods, referenceRequired, refundReasons = [], openShift }) {
     const { can } = usePermissions();
     // V-8 — one key per form-mount; a retried submit returns the same payment.
     const [clientRef] = useState(() => crypto.randomUUID());
@@ -360,9 +360,17 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                                     </FormField>
                                 )}
                                 <FormField label="Reason" required>
-                                    <Input value={refundForm.reason}
-                                        placeholder="e.g. Returned dispensed items"
-                                        onChange={(e) => setRefundForm((f) => ({ ...f, reason: e.target.value }))} />
+                                    {/* A9.16 — master list when configured; free text otherwise. */}
+                                    {refundReasons.length > 0 ? (
+                                        <SearchableSelect value={refundForm.reason}
+                                            onChange={(v) => setRefundForm((f) => ({ ...f, reason: v }))}
+                                            options={refundReasons.map((r) => ({ value: r, label: r }))}
+                                            placeholder="— refund reason —" />
+                                    ) : (
+                                        <Input value={refundForm.reason}
+                                            placeholder="e.g. Returned dispensed items"
+                                            onChange={(e) => setRefundForm((f) => ({ ...f, reason: e.target.value }))} />
+                                    )}
                                 </FormField>
                                 <Button className="w-full" variant="outline" disabled={!refundValid} onClick={submitRefund}>
                                     <HandCoins className="h-4 w-4" /> Refund {refundAmount > 0 ? 'credit' : ''}

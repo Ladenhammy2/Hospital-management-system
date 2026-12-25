@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
     Award,
+    BadgePercent,
     Banknote,
     BarChart3,
     BedDouble,
@@ -42,6 +43,7 @@ import {
     ListChecks,
     SlidersHorizontal,
     GraduationCap,
+    HandCoins,
     HeartHandshake,
     HeartPulse,
     HelpCircle,
@@ -53,6 +55,7 @@ import {
     Landmark,
     LayoutDashboard,
     LayoutGrid,
+    Layers,
     Link2,
     ListOrdered,
     MapPin,
@@ -85,6 +88,7 @@ import {
     ShoppingCart,
     Stamp,
     Stethoscope,
+    Store,
     Tablets,
     TestTube,
     TriangleAlert,
@@ -244,6 +248,12 @@ const MASTER_MENU = [
     { label: 'Fiscal Years / Periods', href: 'masters/fiscal-periods', icon: CalendarDays, permission: 'A9.14.view' },
     { label: 'Expense Categories', href: 'masters/expense-categories', icon: ReceiptText, permission: 'A9.15.view' },
     { label: 'Bank Accounts', href: 'masters/bank-accounts', icon: Wallet, permission: 'A9.12.view' },
+    { label: 'Discount Types', href: 'masters/discount-types', icon: BadgePercent, permission: 'A9.9.view' },
+    { label: 'Waiver Reasons', href: 'masters/waiver-reasons', icon: HandCoins, permission: 'A9.10.view' },
+    { label: 'Refund Reasons', href: 'masters/refund-reasons', icon: Undo2, permission: 'A9.16.view' },
+    { label: 'Service Categories', href: 'masters/service-categories', icon: Layers, permission: 'A9.2.view' },
+    { label: 'Price Lists', href: 'masters/price-lists', icon: Tag, permission: 'A9.3.view' },
+    { label: 'Cashier Counters', href: 'masters/cashier-counters', icon: Store, permission: 'A9.11.view' },
 ];
 
 const LAB_MASTER_MENU = [

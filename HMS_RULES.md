@@ -537,6 +537,18 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > both falling back to built-in wording. A1.4 user groups deferred —
 > no consumer until B15.
 >
+> **A9.9/A9.10/A9.16 — billing reason masters, built.** Three thin
+> shared-master pages (`/masters/discount-types`, `/masters/waiver-reasons`,
+> `/masters/refund-reasons`). The B9.1 discount dialog draws its reason
+> list by kind — discount from A9.9, waiver from A9.10 — and the B9.7
+> refund dialog draws from A9.16; an empty master list falls back to
+> free text, and chosen names still snapshot onto `invoice_discounts.
+> reason`/`refunds.reason` (D-8). `isInUse` (a cited reason refuses
+> delete) matches on that stored name per kind. `requires_approval` on
+> waiver reasons is forward config only — every discount/waiver already
+> rides Z-4 two-person approval, so the flag documents policy and must
+> never become a bypass.
+>
 > **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
 > code-level enumerations, not lookup tables: A5.1/A5.2 visit &
 > appointment "types" are `Visit::TYPES` (a behaviour-driving enum —
