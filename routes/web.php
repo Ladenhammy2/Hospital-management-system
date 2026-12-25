@@ -78,6 +78,22 @@ Route::middleware('auth')->group(function () {
     Route::patch('/billing/fee-schedules/{feeSchedule}/status', [\App\Http\Controllers\FeeScheduleController::class, 'status'])->middleware('permission:A9.5,edit')->name('billing.fee-schedules.status');
     Route::delete('/billing/fee-schedules/{feeSchedule}', [\App\Http\Controllers\FeeScheduleController::class, 'destroy'])->middleware('permission:A9.5,void')->name('billing.fee-schedules.destroy');
 
+    // A9.18 — insurance plans: sponsor products a coverage link picks;
+    // plan defaults cascade (copay → limit → category whitelist).
+    Route::get('/masters/insurance-plans', [\App\Http\Controllers\InsurancePlanController::class, 'index'])->middleware('permission:A9.18,view')->name('masters.insurance-plans');
+    Route::post('/masters/insurance-plans', [\App\Http\Controllers\InsurancePlanController::class, 'store'])->middleware('permission:A9.18,create')->name('masters.insurance-plans.store');
+    Route::put('/masters/insurance-plans/{insurancePlan}', [\App\Http\Controllers\InsurancePlanController::class, 'update'])->middleware('permission:A9.18,edit')->name('masters.insurance-plans.update');
+    Route::patch('/masters/insurance-plans/{insurancePlan}/status', [\App\Http\Controllers\InsurancePlanController::class, 'status'])->middleware('permission:A9.18,edit')->name('masters.insurance-plans.status');
+    Route::delete('/masters/insurance-plans/{insurancePlan}', [\App\Http\Controllers\InsurancePlanController::class, 'destroy'])->middleware('permission:A9.18,void')->name('masters.insurance-plans.destroy');
+
+    // A9.21 — packages: service bundles that expand at charge time
+    // (priced header line + zero-price component rows).
+    Route::get('/masters/packages', [\App\Http\Controllers\PackageController::class, 'index'])->middleware('permission:A9.21,view')->name('masters.packages');
+    Route::post('/masters/packages', [\App\Http\Controllers\PackageController::class, 'store'])->middleware('permission:A9.21,create')->name('masters.packages.store');
+    Route::put('/masters/packages/{package}', [\App\Http\Controllers\PackageController::class, 'update'])->middleware('permission:A9.21,edit')->name('masters.packages.update');
+    Route::patch('/masters/packages/{package}/status', [\App\Http\Controllers\PackageController::class, 'status'])->middleware('permission:A9.21,edit')->name('masters.packages.status');
+    Route::delete('/masters/packages/{package}', [\App\Http\Controllers\PackageController::class, 'destroy'])->middleware('permission:A9.21,void')->name('masters.packages.destroy');
+
     // A1.11 — Hospital profile (own company only). The logo stream is
     // auth-only by design: every print user renders the letterhead.
     Route::get('/settings/hospital-profile', [\App\Http\Controllers\HospitalProfileController::class, 'edit'])->middleware('permission:A1.11,view')->name('settings.hospital-profile');

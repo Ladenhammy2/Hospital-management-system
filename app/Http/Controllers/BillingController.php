@@ -232,6 +232,11 @@ class BillingController extends Controller
                 ->where('active', true)->orderBy('name')
                 ->get(['id', 'code', 'name'])
                 ->map(fn (ServiceItem $s) => ['value' => $s->id, 'label' => "{$s->code} — {$s->name}"]),
+            // A9.21 — bundle pick expands to priced header + components.
+            'packageOptions' => \App\Models\Package::forBranch($request->user()->branch_id)
+                ->where('active', true)->orderBy('name')
+                ->get(['id', 'code', 'name'])
+                ->map(fn ($p) => ['value' => $p->id, 'label' => "{$p->code} — {$p->name}"]),
         ]);
     }
 
@@ -303,15 +308,16 @@ class BillingController extends Controller
 
         // B9.5 — the patient's in-force coverage feeds the payer pick.
         $coverages = $invoice->patient
-            ? PatientSponsor::with('sponsor:id,name')
+            ? PatientSponsor::with(['sponsor:id,name', 'plan:id,name'])
                 ->where('patient_id', $invoice->patient_id)->current()->get()
                 ->map(fn (PatientSponsor $l) => [
                     'id' => $l->id, 'sponsor' => $l->sponsor?->name,
+                    'plan' => $l->plan?->name,   // A9.18 — enrolled product
                     'membership' => $l->member_no ?? $l->policy_no,
                     'primary' => (bool) $l->is_primary,
-                    // A9.20 — member override wins over the plan default.
+                    // A9.18/20 — member → plan → sponsor fallback chain.
                     'copay_pct' => $l->copayPct(),
-                    'limit' => $l->coverage_limit !== null ? (float) $l->coverage_limit : null,
+                    'limit' => $l->coverageLimit(),
                 ])->all()
             : [];
 
@@ -422,6 +428,11 @@ class BillingController extends Controller
                 ->where('active', true)->orderBy('name')
                 ->get(['id', 'code', 'name'])
                 ->map(fn (ServiceItem $s) => ['value' => $s->id, 'label' => "{$s->code} — {$s->name}"]),
+            // A9.21 — bundle pick expands to priced header + components.
+            'packageOptions' => \App\Models\Package::forBranch($user->branch_id)
+                ->where('active', true)->orderBy('name')
+                ->get(['id', 'code', 'name'])
+                ->map(fn ($p) => ['value' => $p->id, 'label' => "{$p->code} — {$p->name}"]),
             // A9.9/A9.10 — the discount dialog draws its reason list by
             // kind; empty masters fall back to free text in the form.
             'discountReasons' => DiscountType::forBranch($user->branch_id)
@@ -442,6 +453,8 @@ class BillingController extends Controller
         $data = $request->validate([
             'service_item_id' => ['nullable', 'integer',
                 Rule::exists('service_items', 'id')->where('company_id', $request->user()->company_id)],
+            'package_id' => ['nullable', 'integer',
+                Rule::exists('packages', 'id')->where('company_id', $request->user()->company_id)],
             'description' => ['nullable', 'string', 'max:200'],
             'unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'quantity' => ['required', 'numeric', 'gt:0', 'max:99999'],
@@ -516,6 +529,8 @@ class BillingController extends Controller
             'lines' => ['required', 'array', 'min:1', 'max:50'],
             'lines.*.service_item_id' => ['nullable', 'integer',
                 Rule::exists('service_items', 'id')->where('company_id', $user->company_id)],
+            'lines.*.package_id' => ['nullable', 'integer',
+                Rule::exists('packages', 'id')->where('company_id', $user->company_id)],
             'lines.*.description' => ['nullable', 'string', 'max:200'],
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999'],

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Auth;
 #[Fillable([
     'invoice_id', 'description', 'quantity', 'unit_price', 'total',
     'source_type', 'source_id', 'drug_id', 'service_item_id', 'billing_tag',
-    'price_unresolved',
+    'package_id', 'price_unresolved',
 ])]
 class InvoiceItem extends Model
 {

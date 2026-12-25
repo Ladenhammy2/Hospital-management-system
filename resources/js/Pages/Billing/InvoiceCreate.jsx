@@ -16,14 +16,15 @@ import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
 
-const EMPTY_LINE = { service_item_id: '', description: '', unit_price: '', quantity: '1' };
+const EMPTY_LINE = { service_item_id: '', package_id: '', description: '', unit_price: '', quantity: '1' };
 
 /** B9.1 — manual bill creation. A bill posts against a registered
  *  patient (tenant-scoped picker, S-13) with at least one line; each
  *  line is a catalogue pick (price resolves server-side via the
- *  patient's category tariff, A9.4) or free text + explicit price.
+ *  patient's category tariff, A9.4), a package (A9.21 — expands to a
+ *  priced header + zero-price components), or free text + price.
  *  The F-4 reason is mandatory — the audit trail carries it. */
-export default function InvoiceCreate({ serviceOptions }) {
+export default function InvoiceCreate({ serviceOptions, packageOptions = [] }) {
     const [patient, setPatient] = useState(null);
     const [patientResults, setPatientResults] = useState([]);
     const [lines, setLines] = useState([{ ...EMPTY_LINE }]);
@@ -43,8 +44,8 @@ export default function InvoiceCreate({ serviceOptions }) {
     const total = useMemo(() => lines.reduce((s, l) => s + lineTotal(l), 0), [lines]);
 
     const valid = patient && lines.length > 0 && reason.trim().length >= 3
-        && lines.every((l) => (l.service_item_id || l.description.trim()) && parseFloat(l.quantity) > 0
-            && (l.service_item_id || parseFloat(l.unit_price) >= 0));
+        && lines.every((l) => (l.service_item_id || l.package_id || l.description.trim()) && parseFloat(l.quantity) > 0
+            && (l.service_item_id || l.package_id || parseFloat(l.unit_price) >= 0));
 
     const submit = () => {
         setBusy(true);
@@ -53,6 +54,7 @@ export default function InvoiceCreate({ serviceOptions }) {
             reason: reason.trim(),
             lines: lines.map((l) => ({
                 service_item_id: l.service_item_id || null,
+                package_id: l.package_id || null,
                 description: l.description.trim() || null,
                 unit_price: l.unit_price === '' ? null : parseFloat(l.unit_price),
                 quantity: parseFloat(l.quantity),
@@ -98,25 +100,36 @@ export default function InvoiceCreate({ serviceOptions }) {
                         <div className="space-y-3">
                             {lines.map((l, idx) => (
                                 <div key={idx} className="grid items-end gap-3 rounded-md border p-3 sm:grid-cols-12">
-                                    <FormField label="Service" className="sm:col-span-4">
-                                        <SearchableSelect value={l.service_item_id} placeholder="— service —"
-                                            onChange={(v) => setLine(idx, { service_item_id: v, description: '', unit_price: '' })}
-                                            options={serviceOptions} />
-                                    </FormField>
-                                    <FormField label={l.service_item_id ? 'Description override' : 'Free-text description'}
-                                        required={!l.service_item_id} className="sm:col-span-4">
-                                        <Input value={l.description} maxLength={200} disabled={false}
-                                            placeholder={l.service_item_id ? 'Optional' : 'e.g. Wound dressing'}
-                                            onChange={(e) => setLine(idx, { description: e.target.value })} />
-                                    </FormField>
-                                    <FormField label={l.service_item_id ? 'Unit price (tariff)' : 'Unit price'} required={!l.service_item_id}
-                                        className="sm:col-span-2">
-                                        <Input type="number" step="any" min="0" value={l.unit_price}
-                                            disabled={!!l.service_item_id}
-                                            placeholder={l.service_item_id ? 'Auto' : '0.00'}
-                                            className={cn(l.service_item_id && 'bg-muted/50')}
-                                            onChange={(e) => setLine(idx, { unit_price: e.target.value })} />
-                                    </FormField>
+                                    {packageOptions.length > 0 && (
+                                        <FormField label="Package" className="sm:col-span-4">
+                                            <SearchableSelect value={l.package_id} placeholder="— bundle —"
+                                                onChange={(v) => setLine(idx, { package_id: v, service_item_id: '', description: '', unit_price: '' })}
+                                                options={packageOptions} />
+                                        </FormField>
+                                    )}
+                                    {!l.package_id && (
+                                        <>
+                                            <FormField label="Service" className="sm:col-span-4">
+                                                <SearchableSelect value={l.service_item_id} placeholder="— service —"
+                                                    onChange={(v) => setLine(idx, { service_item_id: v, package_id: '', description: '', unit_price: '' })}
+                                                    options={serviceOptions} />
+                                            </FormField>
+                                            <FormField label={l.service_item_id ? 'Description override' : 'Free-text description'}
+                                                required={!l.service_item_id} className="sm:col-span-4">
+                                                <Input value={l.description} maxLength={200} disabled={false}
+                                                    placeholder={l.service_item_id ? 'Optional' : 'e.g. Wound dressing'}
+                                                    onChange={(e) => setLine(idx, { description: e.target.value })} />
+                                            </FormField>
+                                            <FormField label={l.service_item_id ? 'Unit price (tariff)' : 'Unit price'} required={!l.service_item_id}
+                                                className="sm:col-span-2">
+                                                <Input type="number" step="any" min="0" value={l.unit_price}
+                                                    disabled={!!l.service_item_id}
+                                                    placeholder={l.service_item_id ? 'Auto' : '0.00'}
+                                                    className={cn(l.service_item_id && 'bg-muted/50')}
+                                                    onChange={(e) => setLine(idx, { unit_price: e.target.value })} />
+                                            </FormField>
+                                        </>
+                                    )}
                                     <FormField label="Qty" required className="sm:col-span-1">
                                         <Input type="number" step="any" min="0" value={l.quantity}
                                             onChange={(e) => setLine(idx, { quantity: e.target.value })} />

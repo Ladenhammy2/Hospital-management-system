@@ -78,10 +78,12 @@ class ServiceItem extends Model
         return static::where('billing_trigger', $trigger)->where('active', true)->first();
     }
 
-    /** In use = billed on a line or priced. */
+    /** In use = billed on a line, priced, or bundled in a package (A9.21 —
+     *  removing a component silently changes what the bundle delivers). */
     public function usageCount(): int
     {
-        return $this->invoiceLines()->count() + $this->prices()->count();
+        return $this->invoiceLines()->count() + $this->prices()->count()
+            + PackageItem::where('service_item_id', $this->id)->count();
     }
 
     public function isInUse(): bool

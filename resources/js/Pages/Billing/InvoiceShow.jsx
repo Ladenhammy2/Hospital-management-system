@@ -31,10 +31,10 @@ const discountVariant = { pending: 'warning', approved: 'success', rejected: 'de
  *  receipts. Collection itself stays on the cashier desk (B9.3) — the
  *  collect button deep-links there. F-1: nothing here mutates a posted
  *  line; every verb writes a ledger row. */
-export default function InvoiceShow({ invoice, items, discounts, claim, payments, applications, coverages, deposits, serviceOptions, discountReasons = [], waiverReasons = [], preauth }) {
+export default function InvoiceShow({ invoice, items, discounts, claim, payments, applications, coverages, deposits, serviceOptions, packageOptions = [], discountReasons = [], waiverReasons = [], preauth }) {
     const { can, user } = usePermissions();
     const [addLineOpen, setAddLineOpen] = useState(false);
-    const [lineForm, setLineForm] = useState({ service_item_id: '', description: '', unit_price: '', quantity: '1', reason: '' });
+    const [lineForm, setLineForm] = useState({ service_item_id: '', package_id: '', description: '', unit_price: '', quantity: '1', reason: '' });
     const [discountOpen, setDiscountOpen] = useState(false);
     const [discountForm, setDiscountForm] = useState({ kind: 'discount', mode: 'percent', value: '', reason: '' });
     const [decision, setDecision] = useState(null); // { discount, action }
@@ -56,11 +56,12 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
 
     const submitLine = () => post(`billing/invoices/${invoice.id}/lines`, {
         service_item_id: lineForm.service_item_id || null,
+        package_id: lineForm.package_id || null,
         description: lineForm.description.trim() || null,
         unit_price: lineForm.unit_price === '' ? null : parseFloat(lineForm.unit_price),
         quantity: parseFloat(lineForm.quantity),
         reason: lineForm.reason.trim(),
-    }, () => { setAddLineOpen(false); setLineForm({ service_item_id: '', description: '', unit_price: '', quantity: '1', reason: '' }); });
+    }, () => { setAddLineOpen(false); setLineForm({ service_item_id: '', package_id: '', description: '', unit_price: '', quantity: '1', reason: '' }); });
 
     const submitDiscount = () => post(`billing/invoices/${invoice.id}/discounts`, {
         kind: discountForm.kind, mode: discountForm.mode,
@@ -424,21 +425,34 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                         <DialogTitle>Add charge line</DialogTitle>
                         <DialogDescription>Catalogue pick (tariff-priced) or free text + price. The reason posts to the audit trail (F-4).</DialogDescription>
                     </DialogHeader>
-                    <FormField label="Service">
-                        <SearchableSelect value={lineForm.service_item_id} placeholder="— service —"
-                            onChange={(v) => setLineForm((f) => ({ ...f, service_item_id: v, description: '', unit_price: '' }))}
-                            options={serviceOptions} />
-                    </FormField>
-                    <FormField label={lineForm.service_item_id ? 'Description override' : 'Free-text description'} required={!lineForm.service_item_id}>
-                        <Input value={lineForm.description} maxLength={200}
-                            onChange={(e) => setLineForm((f) => ({ ...f, description: e.target.value }))} />
-                    </FormField>
-                    <div className="grid grid-cols-2 gap-3">
-                        <FormField label={lineForm.service_item_id ? 'Unit price (tariff)' : 'Unit price'} required={!lineForm.service_item_id}>
-                            <Input type="number" step="any" min="0" value={lineForm.unit_price} disabled={!!lineForm.service_item_id}
-                                placeholder={lineForm.service_item_id ? 'Auto' : '0.00'}
-                                onChange={(e) => setLineForm((f) => ({ ...f, unit_price: e.target.value }))} />
+                    {packageOptions.length > 0 && (
+                        <FormField label="Package">
+                            <SearchableSelect value={lineForm.package_id} placeholder="— bundle (expands into its services) —"
+                                onChange={(v) => setLineForm((f) => ({ ...f, package_id: v, service_item_id: '', description: '', unit_price: '' }))}
+                                options={packageOptions} />
                         </FormField>
+                    )}
+                    {!lineForm.package_id && (
+                        <>
+                            <FormField label="Service">
+                                <SearchableSelect value={lineForm.service_item_id} placeholder="— service —"
+                                    onChange={(v) => setLineForm((f) => ({ ...f, service_item_id: v, description: '', unit_price: '' }))}
+                                    options={serviceOptions} />
+                            </FormField>
+                            <FormField label={lineForm.service_item_id ? 'Description override' : 'Free-text description'} required={!lineForm.service_item_id}>
+                                <Input value={lineForm.description} maxLength={200}
+                                    onChange={(e) => setLineForm((f) => ({ ...f, description: e.target.value }))} />
+                            </FormField>
+                        </>
+                    )}
+                    <div className="grid grid-cols-2 gap-3">
+                        {!lineForm.package_id && (
+                            <FormField label={lineForm.service_item_id ? 'Unit price (tariff)' : 'Unit price'} required={!lineForm.service_item_id}>
+                                <Input type="number" step="any" min="0" value={lineForm.unit_price} disabled={!!lineForm.service_item_id}
+                                    placeholder={lineForm.service_item_id ? 'Auto' : '0.00'}
+                                    onChange={(e) => setLineForm((f) => ({ ...f, unit_price: e.target.value }))} />
+                            </FormField>
+                        )}
                         <FormField label="Quantity" required>
                             <Input type="number" step="any" min="0" value={lineForm.quantity}
                                 onChange={(e) => setLineForm((f) => ({ ...f, quantity: e.target.value }))} />
@@ -451,9 +465,9 @@ export default function InvoiceShow({ invoice, items, discounts, claim, payments
                     <DialogFooter>
                         <Button variant="ghost" onClick={() => setAddLineOpen(false)}>Cancel</Button>
                         <Button onClick={submitLine}
-                            disabled={!(lineForm.service_item_id || lineForm.description.trim())
+                            disabled={!(lineForm.service_item_id || lineForm.package_id || lineForm.description.trim())
                                 || !(parseFloat(lineForm.quantity) > 0)
-                                || (!lineForm.service_item_id && !(parseFloat(lineForm.unit_price) >= 0))
+                                || (!lineForm.service_item_id && !lineForm.package_id && !(parseFloat(lineForm.unit_price) >= 0))
                                 || lineForm.reason.trim().length < 3}>
                             Post line
                         </Button>

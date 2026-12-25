@@ -45,6 +45,12 @@ class PatientSponsor extends Model
         return $this->belongsTo(Sponsor::class);
     }
 
+    /** A9.18 — the plan product the member is enrolled on. */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(InsurancePlan::class, 'insurance_plan_id');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -68,19 +74,35 @@ class PatientSponsor extends Model
         return $fromOk && $toOk && (bool) $this->sponsor?->active;
     }
 
-    /** A9.20 — the co-pay the member pays: link override wins, then the
-     *  sponsor's plan default; null = the plan pays everything. */
+    /** A9.20 — the co-pay the member pays. Fallback chain: member
+     *  override → enrolled plan (A9.18) → sponsor default → null
+     *  (the coverage pays everything). */
     public function copayPct(): ?float
     {
-        return $this->copay_pct !== null ? (float) $this->copay_pct
-            : ($this->sponsor?->copay_pct !== null ? (float) $this->sponsor->copay_pct : null);
+        if ($this->copay_pct !== null) {
+            return (float) $this->copay_pct;
+        }
+        if ($this->plan?->copay_pct !== null) {
+            return (float) $this->plan->copay_pct;
+        }
+
+        return $this->sponsor?->copay_pct !== null ? (float) $this->sponsor->copay_pct : null;
     }
 
-    /** A9.20 — does this coverage pay for the given service category
-     *  (A9.2)? NULL covers_categories = everything covered. */
+    /** A9.18/20 — the benefit cap. Member override → plan default. */
+    public function coverageLimit(): ?float
+    {
+        return $this->coverage_limit !== null ? (float) $this->coverage_limit
+            : ($this->plan?->coverage_limit !== null ? (float) $this->plan->coverage_limit : null);
+    }
+
+    /** A9.18/20 — does this coverage pay for the given service category
+     *  (A9.2)? Member whitelist wins; absent, the plan's whitelist;
+     *  NULL on both = everything covered. */
     public function coversCategory(int $serviceCategoryId): bool
     {
-        return $this->covers_categories === null
-            || in_array($serviceCategoryId, $this->covers_categories, true);
+        $whitelist = $this->covers_categories ?? $this->plan?->covers_categories;
+
+        return $whitelist === null || in_array($serviceCategoryId, $whitelist, true);
     }
 }

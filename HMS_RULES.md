@@ -599,6 +599,37 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > they keep billing through the consult `billing_trigger` item, not
 > this schedule.
 >
+> **A9.18 insurance plans, built.** `insurance_plans` is the product
+> layer under a sponsor — (sponsor_id, name) keyed since plan names
+> repeat across insurers; plan defaults cascade where the member link
+> is silent: `copayPct()` = member → plan → sponsor, `coverageLimit()`
+> = member → plan, `coversCategory()` = member whitelist → plan
+> whitelist → all. B1.8's link form picks the plan filtered by sponsor
+> (server re-verifies the pairing); a linked plan refuses delete (D-7).
+> A9.17/A9.19 remain covered by `sponsors` itself — no duplicate
+> insurer/corporate pages.
+>
+> **A9.21 packages, built.** `packages` + `package_items` define a
+> bundle (`/masters/packages`); `price` set = flat bundle price, NULL =
+> worth = the sum of components' resolved tariffs. Charge-time
+> expansion in `ChargeService::postPackageLines` posts ONE priced
+> header line (source `package`) plus a zero-price detail row per
+> component (source `package_item`, real `service_item_id` + qty) —
+> all stamped `invoice_items.package_id`, all inside the post
+> transaction. B9.1's add-line dialog and manual-invoice lines offer a
+> package pick (mutually exclusive with service/free-text). Guards: a
+> charged package refuses delete; a service item bundled in a package
+> counts as in use; unresolved component tariffs flag the header's
+> `price_unresolved` only when the package has no flat price.
+>
+> **A9.7 currencies + A9.8 tax — dormant by design, NOT built.** The
+> system is single-currency (`general.currency` setting feeds every
+> formatter); an FX engine would touch every monetary column — a
+> feature block, not a master. Tax likewise has no columns anywhere
+> (nothing on service_items/invoice_items/invoices); a settings row
+> would be inert config. Do not build either until a real consumer
+> lands — a tax computation feature or a multi-currency spec.
+>
 > **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
 > code-level enumerations, not lookup tables: A5.1/A5.2 visit &
 > appointment "types" are `Visit::TYPES` (a behaviour-driving enum —

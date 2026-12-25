@@ -1317,6 +1317,10 @@ class ChargeService
     protected function postManualLine(Invoice $invoice, array $line, ?int $categoryId,
         ?float $priceOverride = null, ?string $descriptionOverride = null): InvoiceItem
     {
+        if (! empty($line['package_id'])) {
+            return $this->postPackageLines($invoice, (int) $line['package_id'], $line, $categoryId);
+        }
+
         if (! empty($line['service_item_id'])) {
             $svc = \App\Models\ServiceItem::whereKey($line['service_item_id'])->firstOrFail();
             $price = $priceOverride ?? $this->priceForService($svc, $categoryId);
@@ -1358,6 +1362,66 @@ class ChargeService
         $invoice->increment('total', (float) $item->total);
 
         return $item;
+    }
+
+    /** A9.21 — charge a package: ONE priced header line (the package's
+     *  flat price, or the sum of components' resolved tariffs when the
+     *  package carries none — F-2, resolved server-side) plus a
+     *  zero-price detail row per component recording what the bundle
+     *  delivered. Every row carries `package_id`; the header is
+     *  source 'package', components 'package_item'. */
+    protected function postPackageLines(Invoice $invoice, int $packageId, array $line, ?int $categoryId): InvoiceItem
+    {
+        $package = \App\Models\Package::with('items.serviceItem')->find($packageId);
+        if (! $package || ! $package->active) {
+            throw ValidationException::withMessages(['lines' => 'That package is no longer available.']);
+        }
+        if ($package->items->isEmpty()) {
+            throw ValidationException::withMessages(['lines' => "Package “{$package->name}” has no components."]);
+        }
+
+        $qty = min(max((float) ($line['quantity'] ?? 0), 0), 99999);
+        if ($qty <= 0) {
+            throw ValidationException::withMessages(['lines' => 'Line quantity must be positive.']);
+        }
+
+        $resolved = $package->items->mapWithKeys(fn ($i) => [
+            $i->id => $this->priceForService($i->serviceItem, $categoryId),
+        ]);
+        $worth = $package->items->sum(fn ($i) => ($resolved[$i->id] ?? 0) * (float) $i->quantity);
+
+        $header = InvoiceItem::create([
+            'invoice_id' => $invoice->id,
+            'description' => $package->name,
+            'quantity' => $qty,
+            'unit_price' => $package->price !== null ? (float) $package->price : round($worth, 2),
+            'total' => round(($package->price !== null ? (float) $package->price : $worth) * $qty, 2),
+            'source_type' => 'package',
+            'source_id' => $package->id,
+            'package_id' => $package->id,
+            'billing_tag' => $line['billing_tag'] ?? null,
+            // A priced package is never unresolved; a worth-priced one
+            // flags when a component's tariff couldn't resolve.
+            'price_unresolved' => $package->price === null && $resolved->contains(null),
+        ]);
+        $invoice->increment('total', (float) $header->total);
+
+        foreach ($package->items as $component) {
+            InvoiceItem::create([
+                'invoice_id' => $invoice->id,
+                'description' => '↳ '.$component->serviceItem?->name.' ×'.(float) $component->quantity,
+                'quantity' => round((float) $component->quantity * $qty, 2),
+                'unit_price' => 0,
+                'total' => 0,
+                'source_type' => 'package_item',
+                'source_id' => $component->id,
+                'service_item_id' => $component->service_item_id,
+                'package_id' => $package->id,
+                'price_unresolved' => false,
+            ]);
+        }
+
+        return $header;
     }
 
     /** B9.2 — auto-charge hook: registration fires at check-in, consult

@@ -40,7 +40,7 @@ class PatientSponsorController extends Controller
         AuditLogger::record('view', $patient, module: 'patients', pageKey: 'B1.8',
             reason: 'Sponsors viewed');
 
-        $links = $patient->sponsors()->with(['sponsor:id,name,sponsor_type,active', 'creator:id,name'])
+        $links = $patient->sponsors()->with(['sponsor:id,name,sponsor_type,active', 'plan:id,sponsor_id,name', 'creator:id,name'])
             ->orderByDesc('is_primary')->latest()->get()
             ->map(fn (PatientSponsor $s) => [
                 'id' => $s->id,
@@ -50,10 +50,14 @@ class PatientSponsorController extends Controller
                 'sponsor_active' => (bool) $s->sponsor?->active,
                 'member_no' => $s->member_no,
                 'policy_no' => $s->policy_no,
+                // A9.18 — the enrolled plan product (under the sponsor).
+                'insurance_plan_id' => $s->insurance_plan_id,
+                'plan_name' => $s->plan?->name,
                 'valid_from' => $s->valid_from?->toDateString(),
                 'valid_to' => $s->valid_to?->toDateString(),
                 'coverage_limit' => $s->coverage_limit,
-                // A9.20 — member override over the sponsor's plan default.
+                'coverage_effective' => $s->coverageLimit(),
+                // A9.20 — member override over the plan/sponsor default.
                 'copay_pct' => $s->copay_pct !== null ? (float) $s->copay_pct : null,
                 'copay_effective' => $s->copayPct(),
                 'covers_categories' => $s->covers_categories,
@@ -77,18 +81,24 @@ class PatientSponsorController extends Controller
             // A9.20 — the coverage whitelist picks service categories.
             'categoryOptions' => \App\Models\ServiceCategory::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name']),
+            // A9.18 — plan picker, filtered client-side by sponsor.
+            'planOptions' => \App\Models\InsurancePlan::query()->where('active', true)
+                ->orderBy('name')->get(['id', 'sponsor_id', 'name', 'copay_pct', 'coverage_limit']),
         ]);
     }
 
     protected function rules(): array
     {
         $sponsorExists = Rule::exists('sponsors', 'id');
+        $planExists = Rule::exists('insurance_plans', 'id');
         if ($cid = TenantContext::companyId()) {
             $sponsorExists->where('company_id', $cid);
+            $planExists->where('company_id', $cid);
         }
 
         return [
             'sponsor_id' => ['required', 'integer', $sponsorExists],
+            'insurance_plan_id' => ['nullable', 'integer', $planExists],
             'member_no' => ['nullable', 'string', 'max:60'],
             'policy_no' => ['nullable', 'string', 'max:60'],
             'valid_from' => ['nullable', 'date'],
@@ -109,9 +119,30 @@ class PatientSponsorController extends Controller
         abort_if($patient->merged_into_id, 409, 'Merged records are read-only.');
     }
 
+    /** The plan must belong to the chosen sponsor — a member can't be
+     *  enrolled on another insurer's product. */
+    protected function assertPlanMatchesSponsor(array $data, Sponsor $sponsor): void
+    {
+        if (empty($data['insurance_plan_id'])) {
+            return;
+        }
+        $plan = \App\Models\InsurancePlan::query()->findOrFail($data['insurance_plan_id']);
+        if ($plan->sponsor_id !== $sponsor->id) {
+            throw ValidationException::withMessages([
+                'insurance_plan_id' => "“{$plan->name}” is not a {$sponsor->name} plan.",
+            ]);
+        }
+        if (! $plan->active) {
+            throw ValidationException::withMessages([
+                'insurance_plan_id' => "“{$plan->name}” is deactivated.",
+            ]);
+        }
+    }
+
     protected function fill(PatientSponsor $link, array $data): void
     {
         $link->fill([
+            'insurance_plan_id' => $data['insurance_plan_id'] ?? null,
             'member_no' => isset($data['member_no']) ? trim($data['member_no']) : null,
             'policy_no' => isset($data['policy_no']) ? trim($data['policy_no']) : null,
             'valid_from' => $data['valid_from'] ?? null,
@@ -138,6 +169,8 @@ class PatientSponsorController extends Controller
                 'sponsor_id' => "“{$sponsor->name}” is deactivated.",
             ]);
         }
+
+        $this->assertPlanMatchesSponsor($data, $sponsor);
 
         $link = DB::transaction(function () use ($patient, $sponsor, $data) {
             $link = $patient->sponsors()->make(['sponsor_id' => $sponsor->id]);
@@ -174,6 +207,7 @@ class PatientSponsorController extends Controller
                 'sponsor_id' => "“{$sponsor->name}” is deactivated.",
             ]);
         }
+        $this->assertPlanMatchesSponsor($data, $sponsor);
 
         $old = $link->only(['sponsor_id', 'member_no', 'policy_no', 'is_primary'])
             + ['sponsor' => $link->sponsor?->name];

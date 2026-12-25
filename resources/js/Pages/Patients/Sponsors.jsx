@@ -25,14 +25,16 @@ import { url } from '@/src/lib/url';
 
 
 const emptyLink = {
-    sponsor_id: '', member_no: '', policy_no: '', valid_from: '',
+    sponsor_id: '', insurance_plan_id: '', member_no: '', policy_no: '', valid_from: '',
     valid_to: '', coverage_limit: '', copay_pct: '', covers_categories: [],
     is_primary: false, notes: '',
 };
 
 /** B1.8 — patient ↔ sponsor coverage links. A "current" link satisfies
- *  sponsor-gated categories (B1.9) and feeds billing's payer pick. */
-export default function Sponsors({ patient, links, sponsors, categoryOptions = [] }) {
+ *  sponsor-gated categories (B1.9) and feeds billing's payer pick.
+ *  A9.18: enrolment can name the insurer's plan; blank link fields
+ *  inherit the plan's copay/cap/category whitelist. */
+export default function Sponsors({ patient, links, sponsors, categoryOptions = [], planOptions = [] }) {
         const { can } = usePermissions();
     const [editing, setEditing] = useState(null);
     const [deleting, setDeleting] = useState(null);
@@ -44,6 +46,7 @@ export default function Sponsors({ patient, links, sponsors, categoryOptions = [
         setEditing(l);
         form.setData({
             sponsor_id: l.sponsor_id ?? '',
+            insurance_plan_id: l.insurance_plan_id ?? '',
             member_no: l.member_no ?? '',
             policy_no: l.policy_no ?? '',
             valid_from: l.valid_from ?? '',
@@ -89,7 +92,10 @@ export default function Sponsors({ patient, links, sponsors, categoryOptions = [
                         {row.original.sponsor_name}
                         {row.original.is_primary && <Badge variant="default">Primary</Badge>}
                     </div>
-                    <div className="text-xs capitalize text-muted-foreground">{row.original.sponsor_type}</div>
+                    <div className="text-xs capitalize text-muted-foreground">
+                        {row.original.sponsor_type}
+                        {row.original.plan_name && <span> · {row.original.plan_name}</span>}
+                    </div>
                 </div>
             ),
         },
@@ -196,9 +202,19 @@ export default function Sponsors({ patient, links, sponsors, categoryOptions = [
                         <form onSubmit={submit} className="space-y-4">
                             <FormField label="Sponsor" required error={form.errors.sponsor_id}>
                                 <SearchableSelect value={form.data.sponsor_id}
-                                    onChange={(v) => form.setData('sponsor_id', v)}
+                                    onChange={(v) => form.setData((d) => ({ ...d, sponsor_id: v, insurance_plan_id: '' }))}
                                     options={sponsors.map((s) => ({ value: s.id, label: `${s.name} (${s.sponsor_type})` }))}
                                 />
+                            </FormField>
+                            {/* A9.18 — plan picker: only the chosen insurer's plans. */}
+                            <FormField label="Plan" error={form.errors.insurance_plan_id}>
+                                <SearchableSelect value={form.data.insurance_plan_id}
+                                    onChange={(v) => form.setData('insurance_plan_id', v)}
+                                    options={planOptions
+                                        .filter((p) => !form.data.sponsor_id || p.sponsor_id === Number(form.data.sponsor_id))
+                                        .map((p) => ({ value: p.id, label: p.name }))}
+                                    placeholder={form.data.sponsor_id ? '— plan (optional) —' : 'Pick a sponsor first'}
+                                    disabled={!form.data.sponsor_id} />
                             </FormField>
                             <div className="grid grid-cols-2 gap-4">
                                 <FormField label="Member no." error={form.errors.member_no}>

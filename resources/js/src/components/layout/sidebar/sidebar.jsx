@@ -245,6 +245,8 @@ const MASTER_MENU = [
     { label: 'Certificate Templates', href: 'masters/certificate-templates', icon: Stamp, permission: 'A5.17.view' },
     { label: 'Service Catalogue', href: 'masters/service-items', icon: ListChecks, permission: 'A9.1.view' },
     { label: 'Fee Schedules', href: 'billing/fee-schedules', icon: ReceiptText, permission: 'A9.5.view' },
+    { label: 'Insurance Plans', href: 'masters/insurance-plans', icon: ShieldCheck, permission: 'A9.18.view' },
+    { label: 'Packages', href: 'masters/packages', icon: Package, permission: 'A9.21.view' },
     { label: 'Chart of Accounts', href: 'masters/gl-accounts', icon: Calculator, permission: 'A9.13.view' },
     { label: 'Fiscal Years / Periods', href: 'masters/fiscal-periods', icon: CalendarDays, permission: 'A9.14.view' },
     { label: 'Expense Categories', href: 'masters/expense-categories', icon: ReceiptText, permission: 'A9.15.view' },
