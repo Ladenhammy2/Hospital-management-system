@@ -549,6 +549,21 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > rides Z-4 two-person approval, so the flag documents policy and must
 > never become a bypass.
 >
+> **A9.3/A9.2/A9.11 — three more billing masters, built.** Price lists
+> (`/masters/price-lists`) surface the long-dormant `price_lists`
+> table — `isInUse` counts both `patient_categories` and `sponsors`
+> default-price-list links (tariff *lines* per list remain a later
+> expansion; live pricing still resolves via `service_item_prices`/
+> `drug_prices` by patient category). Service categories
+> (`/masters/service-categories`) add `service_items.
+> service_category_id` — the item form picks it from `categoryOptions`,
+> category names ride index/export/audit labels, and a category
+> holding items refuses delete. Cashier counters
+> (`/masters/cashier-counters`) name the tills: the B9.8 shift-open
+> dialog selects from `counterOptions` (empty master → free text),
+> the choice snapshots onto `cashier_shifts.counter` (D-8), and a
+> cited counter refuses delete.
+>
 > **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
 > code-level enumerations, not lookup tables: A5.1/A5.2 visit &
 > appointment "types" are `Visit::TYPES` (a behaviour-driving enum —
