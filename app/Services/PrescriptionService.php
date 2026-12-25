@@ -103,13 +103,11 @@ class PrescriptionService
                 'allergy_conflict' => $this->hasAllergyConflict($drug, $patient),
                 'pregnancy_flag' => (bool) $drug?->pregnancy_caution && $this->isPregnant($patient),
                 'unchecked' => $drug === null,
+                // A8.15/A8.16 — pair + condition scans (generic-keyed).
+                ...$this->safetyScan($drug, $rx, $patient),
             ]);
 
-            $flags = collect([
-                $item->allergy_conflict ? 'ALLERGY CONFLICT' : null,
-                $item->pregnancy_flag ? 'pregnancy caution' : null,
-                $item->unchecked ? 'unchecked (unlisted)' : null,
-            ])->filter()->implode(', ');
+            $flags = implode(', ', $item->flagLabels());
 
             AuditLogger::record('create', $item,
                 new: [
@@ -165,6 +163,19 @@ class PrescriptionService
             throw ValidationException::withMessages([
                 'sign' => 'Nothing to sign — add at least one item first.',
             ]);
+        }
+
+        // A8.15/A8.16 — re-scan at sign: the add-time stamps can go
+        // stale (a partner item removed, a condition recorded since).
+        $patient = $rx->encounter?->visit?->patient;
+        foreach ($items as $i) {
+            $fresh = $this->safetyScan($i->drug, $rx, $patient, $i->id);
+            if ($i->interaction_flag !== $fresh['interaction_flag']
+                || $i->contraindication_flag !== $fresh['contraindication_flag']
+                || $i->interaction_note !== $fresh['interaction_note']
+                || $i->contraindication_note !== $fresh['contraindication_note']) {
+                $i->forceFill($fresh)->save();
+            }
         }
 
         // The hard stop: flagged items without a reason.
@@ -276,6 +287,86 @@ class PrescriptionService
         return $patient->currentConditions->contains(fn ($c) =>
             preg_match('/pregnan/i', (string) $c->name) === 1
             || preg_match('/^(O\d|Z3[3-6])/i', (string) $c->code) === 1);
+    }
+
+    /** A8.15 + A8.16 — the generic-keyed scans. The drug's GENERIC is
+     *  the clinical identity: no `generic_name_id` → nothing to check.
+     *
+     *  Interactions run the new drug's generic against (a) every other
+     *  item's generic on the same Rx and (b) generics on the patient's
+     *  still-running signed prescriptions — a course counts as running
+     *  until signed_at + duration_days (30 days when the item had no
+     *  duration). Contraindications match the patient's current
+     *  conditions on name substring or ICD-code prefix.
+     *
+     *  `moderate`/`major` severity flags the line (override required at
+     *  sign); `minor` leaves the note without flagging. $exceptItemId
+     *  keeps a re-scanned item from pairing with itself. */
+    protected function safetyScan(?Drug $drug, Prescription $rx, ?Patient $patient, ?int $exceptItemId = null): array
+    {
+        $out = [
+            'interaction_flag' => false, 'interaction_note' => null,
+            'contraindication_flag' => false, 'contraindication_note' => null,
+        ];
+        $genericId = $drug?->generic_name_id;
+        if (! $genericId) {
+            return $out;
+        }
+
+        // --- A8.15 — interaction partners on this Rx + running meds ---
+        // Same-Rx partners are only EARLIER items (id < this item): the
+        // newer line of the pair is the one that flagged when added —
+        // flagging the older line too would double the override burden.
+        $partners = $rx->items()->whereNotNull('drug_id')
+            ->when($exceptItemId, fn ($q) => $q->where('id', '<', $exceptItemId))
+            ->with('drug:id,name,generic_name_id')
+            ->get()
+            ->map(fn ($i) => $i->drug)
+            ->filter()
+            ->pluck('generic_name_id', 'id')->filter()->all();
+
+        if ($patient) {
+            PrescriptionItem::whereHas('prescription', fn ($q) => $q
+                    ->where('status', 'signed')
+                    ->whereHas('encounter.visit', fn ($v) => $v->where('patient_id', $patient->id)))
+                ->whereNotNull('drug_id')
+                ->where('prescription_id', '!=', $rx->id)
+                ->with(['drug:id,name,generic_name_id', 'prescription:id,signed_at'])
+                ->get()
+                ->filter(fn ($i) => $i->prescription?->signed_at !== null
+                    && $i->prescription->signed_at->copy()->addDays($i->duration_days ?? 30)->isFuture())
+                ->each(fn ($i) => $partners += [$i->drug->generic_name_id => $i->drug->generic_name_id]);
+        }
+
+        foreach (array_unique($partners) as $partnerGeneric) {
+            if ($hit = \App\Models\DrugInteraction::between($genericId, $partnerGeneric)) {
+                $partner = $hit->generic_a_id === $genericId ? $hit->genericB : $hit->genericA;
+                $out['interaction_note'] = '× '.$partner?->name." ({$hit->severity})"
+                    .($hit->description ? ' — '.$hit->description : '');
+                if ($hit->severity !== 'minor') {
+                    $out['interaction_flag'] = true;
+                }
+                break; // first hit flags the line — the note says which pair
+            }
+        }
+
+        // --- A8.16 — contraindications vs current conditions ---
+        if ($patient) {
+            $rules = \App\Models\DrugContraindication::where('generic_name_id', $genericId)->get();
+            foreach ($patient->currentConditions as $condition) {
+                $hit = $rules->first(fn ($r) => $r->matches($condition));
+                if ($hit) {
+                    $out['contraindication_note'] = $condition->name
+                        .($hit->warning ? ' — '.$hit->warning : '');
+                    if ($hit->severity !== 'minor') {
+                        $out['contraindication_flag'] = true;
+                    }
+                    break;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** A draft prescription belongs to the prescriber who opened it —

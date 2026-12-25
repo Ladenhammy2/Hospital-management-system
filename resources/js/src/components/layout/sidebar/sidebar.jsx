@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
+    AlertTriangle,
+    Archive,
     Award,
     BadgePercent,
     Banknote,
@@ -298,6 +300,9 @@ const DRUG_MASTER_MENU = [
     { label: 'Sig Templates', href: 'masters/sig-templates', icon: MessageSquareText, permission: 'A8.10.view' },
     { label: 'Durations', href: 'masters/durations', icon: CalendarClock, permission: 'A8.11.view' },
     { label: 'UoM Conversions', href: 'masters/uom-conversions', icon: Scale, permission: 'A8.12.view' },
+    { label: 'Drug Interactions', href: 'masters/drug-interactions', icon: AlertTriangle, permission: 'A8.15.view' },
+    { label: 'Contraindications', href: 'masters/drug-contraindications', icon: ShieldAlert, permission: 'A8.16.view' },
+    { label: 'Stock Bins', href: 'masters/stock-bins', icon: Archive, permission: 'A8.21.view' },
     { label: 'Dosage Forms', href: 'masters/dosage-forms', icon: Tablets, permission: 'A8.6.view' },
     { label: 'Routes of Administration', href: 'masters/administration-routes', icon: Route, permission: 'A8.7.view' },
     { label: 'Frequencies', href: 'masters/frequencies', icon: Repeat, permission: 'A8.9.view' },

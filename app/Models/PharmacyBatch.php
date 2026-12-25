@@ -49,6 +49,12 @@ class PharmacyBatch extends Model
         return $this->belongsTo(Supplier::class);
     }
 
+    /** A8.21 — the shelf/put-away location within the store. */
+    public function bin(): BelongsTo
+    {
+        return $this->belongsTo(StockBin::class, 'bin_id');
+    }
+
     public function movements(): HasMany
     {
         return $this->hasMany(PharmacyStockMovement::class);

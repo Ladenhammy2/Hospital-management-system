@@ -1263,7 +1263,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                             <div className="space-y-4">
                                 {prescriptions.map((rx) => {
                                     const mineDraft = rx.status === 'draft' && rx.prescriber_id === auth?.user?.id;
-                                    const flaggedItems = rx.items.filter((i) => (i.allergy_conflict || i.pregnancy_flag || i.unchecked) && !i.override_reason);
+                                    const flaggedItems = rx.items.filter((i) => (i.allergy_conflict || i.pregnancy_flag || i.unchecked || i.interaction_flag || i.contraindication_flag) && !i.override_reason);
                                     const signing = signFor === rx.id;
                                     return (
                                         <article key={rx.id}
@@ -1341,6 +1341,8 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                     {i.allergy_conflict && <Badge variant="destructive" className="text-[10px]">⚠ allergy</Badge>}
                                                                     {i.pregnancy_flag && <Badge variant="warning" className="text-[10px]">pregnancy caution</Badge>}
                                                                     {i.unchecked && <Badge variant="outline" className="text-[10px]">unlisted</Badge>}
+                                                                    {i.interaction_flag && <Badge variant="destructive" className="text-[10px]" title={i.interaction_note}>⚠ interacts</Badge>}
+                                                                    {i.contraindication_flag && <Badge variant="destructive" className="text-[10px]" title={i.contraindication_note}>⚠ contraindicated</Badge>}
                                                                 </div>
                                                                 {i.indication && (
                                                                     <div className="mt-0.5 text-[10px] text-muted-foreground">for {i.indication}</div>
@@ -1424,7 +1426,11 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                     </p>
                                                     {flaggedItems.map((i) => (
                                                         <div key={i.id} className="flex items-center gap-2">
-                                                            <span className="w-48 shrink-0 truncate text-xs">{i.drug}</span>
+                                                            <span className="w-48 shrink-0 truncate text-xs" title={i.interaction_note ?? i.contraindication_note ?? undefined}>
+                                                                {i.drug}
+                                                                {i.interaction_note && <span className="block text-[10px] text-red-700">{i.interaction_note}</span>}
+                                                                {i.contraindication_note && <span className="block text-[10px] text-red-700">{i.contraindication_note}</span>}
+                                                            </span>
                                                             <Input
                                                                 value={signForm.data.overrides[i.id] ?? ''}
                                                                 onChange={(e) => signForm.setData('overrides', {

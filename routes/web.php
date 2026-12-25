@@ -100,6 +100,24 @@ Route::middleware('auth')->group(function () {
     Route::post('/masters/uom-conversions', [\App\Http\Controllers\DrugUomConversionController::class, 'store'])->middleware('permission:A8.12,create')->name('masters.uom-conversions.store');
     Route::delete('/masters/uom-conversions/{conversion}', [\App\Http\Controllers\DrugUomConversionController::class, 'destroy'])->middleware('permission:A8.12,void')->name('masters.uom-conversions.destroy');
 
+    // A8.15 — drug interaction pairs (generic × generic, C-2 sign gate).
+    Route::get('/masters/drug-interactions', [\App\Http\Controllers\DrugInteractionController::class, 'index'])->middleware('permission:A8.15,view')->name('masters.drug-interactions');
+    Route::post('/masters/drug-interactions', [\App\Http\Controllers\DrugInteractionController::class, 'store'])->middleware('permission:A8.15,create')->name('masters.drug-interactions.store');
+    Route::put('/masters/drug-interactions/{interaction}', [\App\Http\Controllers\DrugInteractionController::class, 'update'])->middleware('permission:A8.15,edit')->name('masters.drug-interactions.update');
+    Route::delete('/masters/drug-interactions/{interaction}', [\App\Http\Controllers\DrugInteractionController::class, 'destroy'])->middleware('permission:A8.15,void')->name('masters.drug-interactions.destroy');
+
+    // A8.16 — generic × condition contraindication rules (C-2 sign gate).
+    Route::get('/masters/drug-contraindications', [\App\Http\Controllers\DrugContraindicationController::class, 'index'])->middleware('permission:A8.16,view')->name('masters.drug-contraindications');
+    Route::post('/masters/drug-contraindications', [\App\Http\Controllers\DrugContraindicationController::class, 'store'])->middleware('permission:A8.16,create')->name('masters.drug-contraindications.store');
+    Route::delete('/masters/drug-contraindications/{contraindication}', [\App\Http\Controllers\DrugContraindicationController::class, 'destroy'])->middleware('permission:A8.16,void')->name('masters.drug-contraindications.destroy');
+
+    // A8.21 — stock bins: shelf/put-away locations under a store.
+    Route::get('/masters/stock-bins', [\App\Http\Controllers\StockBinController::class, 'index'])->middleware('permission:A8.21,view')->name('masters.stock-bins');
+    Route::post('/masters/stock-bins', [\App\Http\Controllers\StockBinController::class, 'store'])->middleware('permission:A8.21,create')->name('masters.stock-bins.store');
+    Route::put('/masters/stock-bins/{stockBin}', [\App\Http\Controllers\StockBinController::class, 'update'])->middleware('permission:A8.21,edit')->name('masters.stock-bins.update');
+    Route::patch('/masters/stock-bins/{stockBin}/status', [\App\Http\Controllers\StockBinController::class, 'status'])->middleware('permission:A8.21,edit')->name('masters.stock-bins.status');
+    Route::delete('/masters/stock-bins/{stockBin}', [\App\Http\Controllers\StockBinController::class, 'destroy'])->middleware('permission:A8.21,void')->name('masters.stock-bins.destroy');
+
     // A1.11 — Hospital profile (own company only). The logo stream is
     // auth-only by design: every print user renders the letterhead.
     Route::get('/settings/hospital-profile', [\App\Http\Controllers\HospitalProfileController::class, 'edit'])->middleware('permission:A1.11,view')->name('settings.hospital-profile');
@@ -1046,6 +1064,9 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B8.6,create')->name('pharmacy.stock.receive');
     Route::post('/pharmacy/stock/adjust', [\App\Http\Controllers\PharmacyController::class, 'adjustStock'])
         ->middleware('permission:B8.6,edit')->name('pharmacy.stock.adjust');
+    // A8.20 — per-store min/max level overrides on the stock page.
+    Route::post('/pharmacy/stock/levels', [\App\Http\Controllers\PharmacyController::class, 'saveLevel'])
+        ->middleware('permission:B8.6,edit')->name('pharmacy.stock.levels');
     Route::post('/pharmacy/batches/{batch}/quarantine', [\App\Http\Controllers\PharmacyController::class, 'quarantineBatch'])
         ->middleware('permission:B8.6,edit')->name('pharmacy.batches.quarantine');
     Route::get('/pharmacy/expiry', [\App\Http\Controllers\PharmacyController::class, 'expiry'])

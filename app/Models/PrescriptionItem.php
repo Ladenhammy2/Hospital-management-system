@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Auth;
  *  flags (allergy_conflict / pregnancy_flag / unchecked) are what
  *  signing enforces overrides for; `override_reason` records the C-2
  *  reasoned override permanently. */
-#[Fillable(['prescription_id', 'drug_id', 'other_drug', 'dose_amount', 'dose_unit', 'frequency_id', 'duration_days', 'quantity', 'quantity_unit', 'route_id', 'sig', 'diagnosis_id', 'allergy_conflict', 'pregnancy_flag', 'unchecked', 'override_reason'])]
+#[Fillable(['prescription_id', 'drug_id', 'other_drug', 'dose_amount', 'dose_unit', 'frequency_id', 'duration_days', 'quantity', 'quantity_unit', 'route_id', 'sig', 'diagnosis_id', 'allergy_conflict', 'pregnancy_flag', 'unchecked', 'interaction_flag', 'interaction_note', 'contraindication_flag', 'contraindication_note', 'override_reason'])]
 class PrescriptionItem extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
@@ -31,6 +31,8 @@ class PrescriptionItem extends Model
             'allergy_conflict' => 'boolean',
             'pregnancy_flag' => 'boolean',
             'unchecked' => 'boolean',
+            'interaction_flag' => 'boolean',
+            'contraindication_flag' => 'boolean',
             'dose_amount' => 'decimal:2',
             'quantity' => 'decimal:2',
             'duration_days' => 'integer',
@@ -90,6 +92,19 @@ class PrescriptionItem extends Model
     /** Any stamped safety flag → signing demands an override reason. */
     public function needsOverride(): bool
     {
-        return $this->allergy_conflict || $this->pregnancy_flag || $this->unchecked;
+        return $this->allergy_conflict || $this->pregnancy_flag || $this->unchecked
+            || $this->interaction_flag || $this->contraindication_flag;
+    }
+
+    /** The flag labels for the sign dialog / audit reason. */
+    public function flagLabels(): array
+    {
+        return collect([
+            $this->allergy_conflict ? 'ALLERGY CONFLICT' : null,
+            $this->pregnancy_flag ? 'pregnancy caution' : null,
+            $this->unchecked ? 'unchecked (unlisted)' : null,
+            $this->interaction_flag ? "interaction: {$this->interaction_note}" : null,
+            $this->contraindication_flag ? "contraindicated: {$this->contraindication_note}" : null,
+        ])->filter()->all();
     }
 }

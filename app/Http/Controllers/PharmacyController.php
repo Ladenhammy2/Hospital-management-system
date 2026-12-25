@@ -17,9 +17,11 @@ use App\Models\PharmacyStockMovement;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
 use App\Models\StockAdjustmentReason;
+use App\Models\StockBin;
 use App\Models\StockReturnReason;
 use App\Models\StockTransferLeg;
 use App\Models\Store;
+use App\Models\StoreDrugLevel;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\ChargeService;
@@ -433,9 +435,13 @@ class PharmacyController extends Controller
         $store = $this->store($request);
         $canCost = $request->user()->can('B8.6.edit'); // I-8 cost visibility gate
 
+        // A8.20 — per-store levels override the drug's global reorder_level.
+        $levels = StoreDrugLevel::where('store_id', $store->id)
+            ->get()->keyBy('drug_id');
+
         $drugs = Drug::forBranch($request->user()->branch_id)->where('active', true)
             ->orderBy('name')->get(['id', 'name', 'strength', 'dosage_form_id', 'controlled', 'reorder_level'])
-            ->map(function (Drug $d) use ($svc, $store, $canCost) {
+            ->map(function (Drug $d) use ($svc, $store, $canCost, $levels) {
                 $batches = collect($svc->batchBalances($store, $d))->map(fn ($b) => [
                     'id' => $b->id, 'batch_no' => $b->batch_no,
                     'qty' => (float) $b->qty,
@@ -444,15 +450,24 @@ class PharmacyController extends Controller
                     'quarantined' => (bool) $b->quarantined,
                     'unit_cost' => $canCost ? $b->unit_cost : null,
                     'supplier' => $b->supplier?->name,
+                    'bin' => $b->bin?->name,
                 ])->values();
                 $balance = $batches->sum('qty');
+
+                $level = $levels->get($d->id);
+                $min = $level?->min_level !== null ? (float) $level->min_level
+                    : ($d->reorder_level !== null ? (float) $d->reorder_level : null);
+                $max = $level?->max_level !== null ? (float) $level->max_level : null;
 
                 return [
                     'id' => $d->id, 'label' => $d->label(),
                     'controlled' => (bool) $d->controlled,
                     'balance' => $balance,
-                    'reorder_level' => $d->reorder_level,
-                    'low' => $d->reorder_level !== null && $balance <= $d->reorder_level,
+                    'reorder_level' => $min,
+                    'min_level' => $level?->min_level !== null ? (float) $level->min_level : null,
+                    'max_level' => $max,
+                    'low' => $min !== null && $balance <= $min,
+                    'over' => $max !== null && $balance > $max,
                     'batches' => $batches,
                 ];
             })->filter(fn ($d) => $d['balance'] > 0 || $d['batches']->isNotEmpty())->values();
@@ -506,6 +521,8 @@ class PharmacyController extends Controller
                 ->get(['id', 'name', 'requires_approval']),
             'approverOptions' => User::where('company_id', $request->user()->company_id)
                 ->where('status', User::STATUS_ACTIVE)->orderBy('name')->get(['id', 'name']),
+            'binOptions' => StockBin::where('store_id', $store->id)->where('active', true)
+                ->orderBy('code')->get(['id', 'code', 'name']),
             'canCost' => $canCost,
         ]);
     }
@@ -524,6 +541,9 @@ class PharmacyController extends Controller
             'unit_cost' => ['nullable', 'numeric', 'min:0'],
             'supplier_id' => ['nullable', 'integer',
                 Rule::exists('suppliers', 'id')->where('company_id', $user->company_id)],
+            // A8.21 — put-away location, scoped to THIS store.
+            'bin_id' => ['nullable', 'integer',
+                Rule::exists('stock_bins', 'id')->where('store_id', $store->id)],
         ]);
 
         $drug = Drug::findOrFail($data['drug_id']);
@@ -535,6 +555,49 @@ class PharmacyController extends Controller
         }
 
         return back()->with('success', "Receipt posted — {$drug->label()} batch {$data['batch_no']}.");
+    }
+
+    /** A8.20 — set/replace this store's min/max level for a drug.
+     *  Blank min falls back to the drug's global reorder_level;
+     *  both blank deletes the row (revert to global entirely). */
+    public function saveLevel(Request $request): RedirectResponse
+    {
+        $store = $this->store($request);
+        $user = $request->user();
+
+        $data = $request->validate([
+            'drug_id' => ['required', 'integer',
+                Rule::exists('drugs', 'id')->where('company_id', $user->company_id)],
+            'min_level' => ['nullable', 'numeric', 'min:0'],
+            'max_level' => ['nullable', 'numeric', 'min:0', 'gte:min_level'],
+        ]);
+
+        $level = StoreDrugLevel::firstOrNew([
+            'store_id' => $store->id, 'drug_id' => $data['drug_id'],
+        ]);
+        $old = $level->exists ? ['min' => (float) $level->min_level, 'max' => (float) $level->max_level] : null;
+
+        if ($data['min_level'] === null && $data['max_level'] === null) {
+            if ($level->exists) {
+                $level->delete();
+            }
+            AuditLogger::record('delete', $level, old: $old ?? [],
+                module: 'pharmacy', pageKey: 'A8.20',
+                reason: 'Store level override cleared — global reorder_level applies');
+
+            return back()->with('success', 'Store level cleared — the drug’s global reorder level applies.');
+        }
+
+        $level->forceFill([
+            'min_level' => $data['min_level'],
+            'max_level' => $data['max_level'],
+        ])->save();
+
+        AuditLogger::record($level->wasRecentlyCreated ? 'create' : 'update', $level,
+            old: $old, new: ['min' => $data['min_level'], 'max' => $data['max_level']],
+            module: 'pharmacy', pageKey: 'A8.20', user: $user);
+
+        return back()->with('success', 'Store level saved.');
     }
 
     public function adjustStock(Request $request, PharmacyStockService $svc): RedirectResponse

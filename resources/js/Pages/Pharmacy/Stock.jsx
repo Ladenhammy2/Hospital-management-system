@@ -20,19 +20,22 @@ import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
 
-const EMPTY_RECEIVE = { drug_id: '', quantity: '', batch_no: '', expires_at: '', unit_cost: '', supplier_id: '' };
+const EMPTY_RECEIVE = { drug_id: '', quantity: '', batch_no: '', expires_at: '', unit_cost: '', supplier_id: '', bin_id: '' };
+const EMPTY_LEVEL = { drug_id: '', min_level: '', max_level: '' };
 const EMPTY_ADJUST = { drug_id: '', pharmacy_batch_id: '', type: 'adjustment', direction: 'out', quantity: '', adjustment_reason_id: '', approver_id: '', note: '' };
 
 /** B8.6 — the pharmacy shelf: per-drug balances derived from the
  *  append-only movement ledger (I-1), batches in FEFO order with
  *  expiry/quarantine state, plus receive + reasoned adjustments.
  *  Unit costs render only for B8.6.edit holders (I-8). */
-export default function Stock({ store, drugs, movements, filters, drugOptions, supplierOptions, adjustmentReasons, approverOptions, canCost }) {
+export default function Stock({ store, drugs, movements, filters, drugOptions, supplierOptions, adjustmentReasons, approverOptions, binOptions, canCost }) {
     const { can } = usePermissions();
     const [receiveOpen, setReceiveOpen] = useState(false);
     const [receiveForm, setReceiveForm] = useState(EMPTY_RECEIVE);
     const [adjustOpen, setAdjustOpen] = useState(false);
     const [adjustForm, setAdjustForm] = useState(EMPTY_ADJUST);
+    const [levelOpen, setLevelOpen] = useState(false);
+    const [levelForm, setLevelForm] = useState(EMPTY_LEVEL);
 
     const adjustDrug = drugs.find((d) => d.id === adjustForm.drug_id);
     const adjustReason = adjustmentReasons.find((r) => r.id === adjustForm.adjustment_reason_id);
@@ -42,7 +45,23 @@ export default function Stock({ store, drugs, movements, filters, drugOptions, s
         expires_at: receiveForm.expires_at || null,
         unit_cost: receiveForm.unit_cost !== '' ? receiveForm.unit_cost : null,
         supplier_id: receiveForm.supplier_id || null,
+        bin_id: receiveForm.bin_id || null,
     }, { preserveScroll: true, onSuccess: () => { setReceiveOpen(false); setReceiveForm(EMPTY_RECEIVE); } });
+
+    // A8.20 — per-store min/max; both blank clears the override.
+    const openLevels = (d) => {
+        setLevelForm({
+            drug_id: d.id,
+            min_level: d.min_level !== null && d.min_level !== undefined ? String(d.min_level) : '',
+            max_level: d.max_level !== null && d.max_level !== undefined ? String(d.max_level) : '',
+        });
+        setLevelOpen(true);
+    };
+    const submitLevels = () => router.post(url('pharmacy/stock/levels'), {
+        drug_id: levelForm.drug_id,
+        min_level: levelForm.min_level !== '' ? levelForm.min_level : null,
+        max_level: levelForm.max_level !== '' ? levelForm.max_level : null,
+    }, { preserveScroll: true, onSuccess: () => { setLevelOpen(false); setLevelForm(EMPTY_LEVEL); } });
 
     const submitAdjust = () => router.post(url('pharmacy/stock/adjust'), {
         ...adjustForm,
@@ -86,9 +105,18 @@ export default function Stock({ store, drugs, movements, filters, drugOptions, s
         {
             accessorKey: 'low',
             header: 'Stock',
-            cell: ({ getValue }) => getValue()
-                ? <Badge variant="destructive"><TriangleAlert className="mr-1 h-3 w-3" />LOW</Badge>
-                : <Badge variant="success">OK</Badge>,
+            cell: ({ row }) => (
+                <div className="flex items-center gap-1.5">
+                    {row.original.low
+                        ? <Badge variant="destructive"><TriangleAlert className="mr-1 h-3 w-3" />LOW</Badge>
+                        : <Badge variant="success">OK</Badge>}
+                    {row.original.over && <Badge variant="warning">OVER</Badge>}
+                    {can('B8.6.edit') && (
+                        <button type="button" className="text-[10px] text-muted-foreground underline"
+                            onClick={() => openLevels(row.original)}>levels</button>
+                    )}
+                </div>
+            ),
         },
         {
             accessorKey: 'batches',
@@ -103,6 +131,7 @@ export default function Stock({ store, drugs, movements, filters, drugOptions, s
                                 <Badge variant={b.quarantined ? 'destructive' : b.expired ? 'destructive' : 'outline'}
                                     className="text-[10px]">
                                     {b.batch_no} · {formatNumber(b.qty)}
+                                    {b.bin ? ` · ${b.bin}` : ''}
                                     {b.expires_at ? ` · exp ${b.expires_at}` : ''}
                                     {b.quarantined ? ' · Q' : ''}
                                     {canCost && b.unit_cost !== null ? ` · ${formatCurrency(b.unit_cost)}` : ''}
@@ -247,10 +276,15 @@ export default function Stock({ store, drugs, movements, filters, drugOptions, s
                                     onChange={(e) => setReceiveForm((f) => ({ ...f, unit_cost: e.target.value }))} />
                             </FormField>
                         )}
-                        <FormField label="Supplier" className={canCost ? 'sm:col-span-2' : ''}>
+                        <FormField label="Supplier">
                             <SearchableSelect value={receiveForm.supplier_id} placeholder="— optional —"
                                 onChange={(v) => setReceiveForm((f) => ({ ...f, supplier_id: v }))}
                                 options={supplierOptions.map((s) => ({ value: s.id, label: s.name }))} />
+                        </FormField>
+                        <FormField label="Bin" hint="A8.21 — put-away location">
+                            <SearchableSelect value={receiveForm.bin_id} placeholder="— optional —"
+                                onChange={(v) => setReceiveForm((f) => ({ ...f, bin_id: v }))}
+                                options={(binOptions ?? []).map((b) => ({ value: b.id, label: `${b.code} — ${b.name}` }))} />
                         </FormField>
                     </div>
                     <DialogFooter>
@@ -259,6 +293,34 @@ export default function Stock({ store, drugs, movements, filters, drugOptions, s
                             disabled={!receiveForm.drug_id || !(parseFloat(receiveForm.quantity) > 0) || !receiveForm.batch_no.trim()}>
                             Post receipt
                         </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* A8.20 — per-store min/max override (blank = the drug's
+                global reorder level; both blank clears the row). */}
+            <Dialog open={levelOpen} onOpenChange={(v) => !v && setLevelOpen(false)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Store levels</DialogTitle>
+                        <DialogDescription>
+                            Min flags LOW at or below it; max flags OVER above it. Leave both blank to
+                            clear the override — the drug’s global reorder level then applies.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <FormField label="Min level">
+                            <Input type="number" step="any" min="0" value={levelForm.min_level}
+                                onChange={(e) => setLevelForm((f) => ({ ...f, min_level: e.target.value }))} />
+                        </FormField>
+                        <FormField label="Max level">
+                            <Input type="number" step="any" min="0" value={levelForm.max_level}
+                                onChange={(e) => setLevelForm((f) => ({ ...f, max_level: e.target.value }))} />
+                        </FormField>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setLevelOpen(false)}>Cancel</Button>
+                        <Button onClick={submitLevels}>Save</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

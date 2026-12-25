@@ -107,7 +107,7 @@ class PharmacyStockService
         return PharmacyBatch::where('store_id', $store->id)
             ->where('drug_id', $drug->id)
             ->select('pharmacy_batches.*')
-            ->with('supplier:id,name')
+            ->with(['supplier:id,name', 'bin:id,code,name'])
             ->selectSub(
                 PharmacyStockMovement::whereColumn('pharmacy_batch_id', 'pharmacy_batches.id')
                     ->selectRaw('COALESCE(SUM(quantity),0)'),
@@ -251,8 +251,15 @@ class PharmacyStockService
             [
                 'expires_at' => $data['expires_at'] ?? null,
                 'received_at' => now()->toDateString(),
+                'bin_id' => $data['bin_id'] ?? null,
             ]
         );
+
+        // A8.21 — an explicit bin on a re-receipt is a put-away move.
+        if (! $batch->wasRecentlyCreated && array_key_exists('bin_id', $data)
+            && $batch->bin_id !== ($data['bin_id'] ?? null)) {
+            $batch->forceFill(['bin_id' => $data['bin_id']])->save();
+        }
 
         // I-2 — one batch number means one expiry date. Re-receiving the
         // same batch_no with a DIFFERENT expiry would silently mask the

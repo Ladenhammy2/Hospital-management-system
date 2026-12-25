@@ -649,13 +649,33 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > `PrescriptionItem::DOSE_UNITS`/`QUANTITY_UNITS` stay fixed enums —
 > clinical vocabulary, not free CRUD (A5.3-style).
 >
+> **A8.15 + A8.16 — the C-2 safety scans, built.** `drug_interactions`
+> pairs generic × generic (canonical order, both halves key off A8.4
+> so every brand inherits); `drug_contraindications` maps generic ×
+> condition (name substring and/or ICD-code prefix, ≥1 required).
+> `PrescriptionService::safetyScan` stamps `interaction_flag`/`note`
+> + `contraindication_flag`/`note` at addItem and RE-SCANS at sign —
+> co-items and conditions can change between the two. Same-Rx pairs
+> flag only the NEWER line (id order: the earlier line stayed clean
+> when it was added); running meds from the patient's other signed
+> prescriptions also count (course = signed_at + duration_days, 30d
+> default). moderate/major demand a reasoned override; minor leaves
+> the note advisory-only. A drug with no `generic_name_id` is
+> unscannable — link generics on A8.3 to activate the checks.
+>
+> **A8.20 + A8.21 — stock-ops slices, built.** `store_drug_levels`
+> carries per-store min/max — the store row overrides the drug's
+> global `reorder_level` for the LOW badge; a max flags OVER. Edited
+> per-drug from the B8.6 stock page ("levels" action), audited under
+> A8.20. `stock_bins` are named put-away shelves per store
+> (`/masters/stock-bins`, A8.21); `pharmacy_batches.bin_id` sets at
+> receipt and a re-receipt with a different bin moves it. A bin
+> holding batches refuses delete (D-7).
+>
 > **A8 residual — noted.** A8.18 `drugs.controlled` is already live
-> (B8.6 register + witness flow); A8.15/A8.16 interactions +
-> contraindications need relation tables AND the sign-time scan in
-> `PrescriptionService::sign` — a safety-critical slice of its own.
-> A8.20 per-store min/max and A8.21 stock bins are stock-ops slices.
-> A8.25 tax codes + A8.26 asset register are dormant for the same
-> reason as A9.7/A9.8 — no consumers exist.
+> (B8.6 register + witness flow); A8.25 tax codes + A8.26 asset
+> register are dormant for the same reason as A9.7/A9.8 — no tax
+> columns exist and no asset-management consumer spec exists.
 >
 > **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
 > code-level enumerations, not lookup tables: A5.1/A5.2 visit &
