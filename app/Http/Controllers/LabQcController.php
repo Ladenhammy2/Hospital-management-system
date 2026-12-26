@@ -34,7 +34,7 @@ class LabQcController extends Controller
         $rows = LabQcRecord::query()
             ->when($from, fn ($q) => $q->whereDate('performed_at', '>=', $from))
             ->when($to, fn ($q) => $q->whereDate('performed_at', '<=', $to))
-            ->with(['test:id,name,code', 'parameter:id,name,code', 'performedBy:id,name', 'voidedBy:id,name'])
+            ->with(['test:id,name,code', 'parameter:id,name,code', 'analyzer:id,name', 'performedBy:id,name', 'voidedBy:id,name'])
             ->orderByDesc('performed_at')
             ->limit(200)
             ->get()
@@ -48,7 +48,9 @@ class LabQcController extends Controller
                     ? trim(($r->expected_low ?? '').' – '.($r->expected_high ?? '')) : null,
                 'observed' => $r->observed_value,
                 'passed' => (bool) $r->passed,
-                'instrument' => $r->instrument_name,
+                // A6.10 — the registry name wins; the free-text
+                // `instrument_name` stays the fallback for legacy rows.
+                'instrument' => $r->analyzer?->name ?? $r->instrument_name,
                 'performed_by' => $r->performedBy?->name,
                 'notes' => $r->notes,
                 'status' => $r->status,
@@ -75,6 +77,8 @@ class LabQcController extends Controller
                 ->orderBy('name')->get(['id', 'name', 'code']),
             'parameterOptions' => LabTestParameter::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name', 'code']),
+            'analyzerOptions' => \App\Models\LabAnalyzer::query()->where('active', true)
+                ->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -91,6 +95,8 @@ class LabQcController extends Controller
             'expected_high' => ['nullable', 'numeric'],
             'observed_value' => ['required', 'string', 'max:100'],
             'passed' => ['nullable', 'boolean'],
+            'analyzer_id' => ['nullable', 'integer',
+                Rule::exists('lab_analyzers', 'id')->where('company_id', $company)->where('active', true)],
             'instrument_name' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);

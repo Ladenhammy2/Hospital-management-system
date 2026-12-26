@@ -70,7 +70,7 @@ export default function DrugContraindications({ rows, genericOptions, severities
                 actions={canCreate && <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add rule</Button>}>
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search rules…"
-                    empty={{ title: 'No contraindications', description: 'e.g. methotrexate + condition “pregnan” — the Rx signer checks these automatically.' }} />
+                    emptyTitle="No contraindications" emptyDescription="e.g. methotrexate + condition “pregnan” — the Rx signer checks these automatically." />
             </Section>
 
             <Dialog open={dialog} onOpenChange={setDialog}>

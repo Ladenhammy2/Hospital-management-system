@@ -88,7 +88,7 @@ export default function StockBins({ rows, storeOptions }) {
                 actions={canCreate && <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add bin</Button>}>
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search bins…"
-                    empty={{ title: 'No bins', description: 'Define shelf locations (A1, cold-room-2…) for put-away on receipt.' }} />
+                    emptyTitle="No bins" emptyDescription="Define shelf locations (A1, cold-room-2…) for put-away on receipt." />
             </Section>
 
             <Dialog open={dialog} onOpenChange={setDialog}>

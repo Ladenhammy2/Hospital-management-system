@@ -36,7 +36,7 @@ class ImagingTestController extends MasterController
 
     protected function extraKeys(): array
     {
-        return ['imaging_modality_id', 'body_region_id', 'uses_contrast', 'duration_minutes', 'price'];
+        return ['imaging_modality_id', 'body_region_id', 'uses_contrast', 'contrast_agent_id', 'duration_minutes', 'price'];
     }
 
     protected function extraRules(?int $companyId, ?int $ignoreId = null): array
@@ -47,6 +47,8 @@ class ImagingTestController extends MasterController
             'body_region_id' => ['nullable', 'integer',
                 Rule::exists('body_regions', 'id')->where('company_id', $companyId)],
             'uses_contrast' => ['boolean'],
+            'contrast_agent_id' => ['nullable', 'integer',
+                Rule::exists('contrast_agents', 'id')->where('company_id', $companyId)->where('active', true)],
             'duration_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'price' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
         ];
@@ -54,7 +56,7 @@ class ImagingTestController extends MasterController
 
     protected function indexRelations(): array
     {
-        return ['facilities:id,name', 'modality:id,name', 'bodyRegion:id,name'];
+        return ['facilities:id,name', 'modality:id,name', 'bodyRegion:id,name', 'contrastAgent:id,name'];
     }
 
     protected function rowLabels(Model $model): array
@@ -62,6 +64,7 @@ class ImagingTestController extends MasterController
         return [
             'modality' => $model->modality?->name,
             'body_region' => $model->bodyRegion?->name,
+            'contrast_agent' => $model->contrastAgent?->name,
             'duration' => $model->duration_minutes ? "{$model->duration_minutes} min" : null,
         ];
     }
@@ -72,6 +75,8 @@ class ImagingTestController extends MasterController
             'modalityOptions' => ImagingModality::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name']),
             'regionOptions' => BodyRegion::query()->where('active', true)
+                ->orderBy('name')->get(['id', 'name']),
+            'contrastAgentOptions' => \App\Models\ContrastAgent::query()->where('active', true)
                 ->orderBy('name')->get(['id', 'name']),
         ];
     }
@@ -86,6 +91,7 @@ class ImagingTestController extends MasterController
                 ['key' => 'modality', 'header' => 'Modality'],
                 ['key' => 'body_region', 'header' => 'Region'],
                 ['key' => 'uses_contrast', 'header' => 'Contrast', 'type' => 'boolean'],
+                ['key' => 'contrast_agent', 'header' => 'Default agent'],
                 ['key' => 'duration', 'header' => 'Duration'],
                 ['key' => 'price', 'header' => 'Price', 'type' => 'money'],
             ],
@@ -100,6 +106,9 @@ class ImagingTestController extends MasterController
                     'hint' => 'Seeds the invoice line when the order bills'],
                 ['name' => 'uses_contrast', 'label' => 'Uses contrast', 'type' => 'checkbox',
                     'hint' => 'Iodinated studies flag contrast-allergic patients'],
+                ['name' => 'contrast_agent_id', 'label' => 'Default agent', 'type' => 'select',
+                    'optionsKey' => 'contrastAgentOptions', 'span' => 'half',
+                    'hint' => 'A7.5 — prefills the radiographer’s checklist'],
             ],
             'importColumns' => 'code, name, description, display_order, active, uses_contrast, duration_minutes, price, facilities',
         ];

@@ -140,7 +140,7 @@ export default function Packages({ rows, serviceOptions, facilityOptions }) {
                 actions={canCreate && <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add package</Button>}>
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search packages…"
-                    empty={{ title: 'No packages', description: 'Bundle services so a bill can charge the whole set in one line.' }} />
+                    emptyTitle="No packages" emptyDescription="Bundle services so a bill can charge the whole set in one line." />
             </Section>
 
             <Dialog open={dialog} onOpenChange={setDialog}>

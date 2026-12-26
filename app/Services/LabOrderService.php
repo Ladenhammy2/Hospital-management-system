@@ -62,8 +62,55 @@ class LabOrderService
             ]);
 
             $names = [];
+            $placed = [];   // lab_test_id → true — the table's unique
+                            // (order, test) key: a component picked
+                            // directly or by an earlier panel is not
+                            // written twice.
             foreach ($data['tests'] as $t) {
                 $test = LabTest::find($t['lab_test_id']);
+
+                // A6.3 — a panel isn't performed itself; it expands
+                // into its components. Empty panels and nested panels
+                // are catalogue defects — refuse the pick.
+                if ($test?->is_panel) {
+                    if ($test->consent_required && empty($t['consent_obtained'])) {
+                        throw ValidationException::withMessages([
+                            'tests' => "{$test->name} requires a recorded consent flag (C-11).",
+                        ]);
+                    }
+                    $components = $test->components;
+                    if ($components->isEmpty()) {
+                        throw ValidationException::withMessages([
+                            'tests' => "{$test->name} is a panel with no components — define them in Lab Panels first.",
+                        ]);
+                    }
+                    foreach ($components as $component) {
+                        if ($component->is_panel) {
+                            throw ValidationException::withMessages([
+                                'tests' => "{$test->name} contains another panel ({$component->name}) — panels can't nest.",
+                            ]);
+                        }
+                        if ($component->consent_required && empty($t['consent_obtained'])) {
+                            throw ValidationException::withMessages([
+                                'tests' => "{$component->name} (in {$test->name}) requires a recorded consent flag (C-11).",
+                            ]);
+                        }
+                        if (isset($placed[$component->id])) {
+                            continue;
+                        }
+                        $item = $order->items()->create([
+                            'lab_test_id' => $component->id,
+                            'panel_test_id' => $test->id,
+                            'diagnosis_id' => $t['diagnosis_id'] ?? null,
+                            'consent_obtained' => ! empty($t['consent_obtained']),
+                            'consent_note' => ! empty($t['consent_obtained']) && ! empty($t['consent_note'])
+                                ? mb_substr(trim((string) $t['consent_note']), 0, 300) : null,
+                        ]);
+                        $placed[$component->id] = true;
+                        $names[] = RestrictedLab::auditName($component);
+                    }
+                    continue;
+                }
 
                 // C-11 — a test configured consent-required cannot be
                 // ordered without the recorded flag.
@@ -80,6 +127,7 @@ class LabOrderService
                     'consent_note' => ! empty($t['consent_obtained']) && ! empty($t['consent_note'])
                         ? mb_substr(trim((string) $t['consent_note']), 0, 300) : null,
                 ]);
+                $placed[$item->lab_test_id] = true;
                 // S-12 — restricted names stay out of audit free-text.
                 $names[] = RestrictedLab::auditName($item->test);
             }

@@ -35,6 +35,7 @@ import {
     CreditCard,
     Database,
     Dna,
+    Cpu,
     DoorOpen,
     Droplets,
     Factory,
@@ -283,8 +284,12 @@ const LAB_MASTER_MENU = [
     { label: 'Rejection Reasons', href: 'masters/rejection-reasons', icon: Ban, permission: 'A6.16.view' },
     { label: 'Units of Measure', href: 'masters/units-of-measure', icon: Ruler, permission: 'A6.6.view' },
     { label: 'Lab Tests', href: 'masters/lab-tests', icon: Microscope, permission: 'A6.1.view' },
+    { label: 'Test Panels', href: 'masters/lab-panels', icon: Layers, permission: 'A6.3.view' },
     { label: 'Test Parameters', href: 'masters/test-parameters', icon: ListChecks, permission: 'A6.4.view' },
     { label: 'Reference Ranges', href: 'masters/reference-ranges', icon: SlidersHorizontal, permission: 'A6.5.view' },
+    { label: 'Lab Analyzers', href: 'masters/lab-analyzers', icon: Cpu, permission: 'A6.10.view' },
+    { label: 'Interpretation Templates', href: 'masters/lab-interpretation-templates', icon: FileText, permission: 'A6.15.view' },
+    { label: 'External Labs', href: 'masters/external-labs', icon: Building2, permission: 'A6.18.view' },
 ];
 
 const IMAGING_MENU = [
@@ -292,6 +297,7 @@ const IMAGING_MENU = [
     { label: 'Body Regions', href: 'masters/body-regions', icon: PersonStanding, permission: 'A7.3.view' },
     { label: 'Imaging Tests', href: 'masters/imaging-tests', icon: Bone, permission: 'A7.2.view' },
     { label: 'Report Templates', href: 'masters/imaging-report-templates', icon: FileText, permission: 'A7.4.view' },
+    { label: 'Contrast Agents', href: 'masters/contrast-agents', icon: Syringe, permission: 'A7.5.view' },
 ];
 
 const DRUG_MASTER_MENU = [

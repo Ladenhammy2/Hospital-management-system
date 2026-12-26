@@ -274,17 +274,54 @@ class ChargeService
 
             // Cancelled lines never charge — a lazy bill raised at a
             // legacy order's first draw only covers live tests.
-            foreach ($order->items()->with('test')->where('status', '!=', 'cancelled')->get() as $item) {
+            $billedPanels = [];   // A6.3 — panel_test_id → true once its
+                                // flat bundle line is posted.
+            foreach ($order->items()->with('test', 'panel')->where('status', '!=', 'cancelled')->get() as $item) {
                 // S-9 — the invoice is a shared screen: a restricted
                 // test's identity stays masked on its own charge line.
                 $description = $item->test?->restricted
                     ? \App\Support\RestrictedLab::MASKED_NAME
                     : ($item->test?->name ?? 'Lab test');
+
+                // A6.3↔A9.21 — a priced panel is ONE bundle line
+                // (`lab_panel`) at the flat tariff; its components
+                // post at 0 recording what the bundle delivered.
+                // A price-free panel = sum of components, so the
+                // lines bill at their own catalogue price and no
+                // header row is needed.
+                if ($item->panel_test_id && $item->panel?->price !== null) {
+                    if (! isset($billedPanels[$item->panel_test_id])) {
+                        $billedPanels[$item->panel_test_id] = true;
+                        InvoiceItem::create([
+                            'invoice_id' => $invoice->id,
+                            'description' => $item->panel->name,
+                            'quantity' => 1,
+                            'unit_price' => (float) $item->panel->price,
+                            'total' => (float) $item->panel->price,
+                            'source_type' => 'lab_panel',
+                            'source_id' => $item->panel_test_id,
+                            'price_unresolved' => false,
+                        ]);
+                        $invoice->increment('total', (float) $item->panel->price);
+                    }
+                    InvoiceItem::create([
+                        'invoice_id' => $invoice->id,
+                        'description' => '↳ '.$description,
+                        'quantity' => 1,
+                        'unit_price' => 0,
+                        'total' => 0,
+                        'source_type' => 'lab_order_item',
+                        'source_id' => $item->id,
+                        'price_unresolved' => false,
+                    ]);
+                    continue;
+                }
+
                 $price = $item->test?->price !== null ? (float) $item->test->price : null;
                 $lineTotal = $price ?? 0.0;
                 InvoiceItem::create([
                     'invoice_id' => $invoice->id,
-                    'description' => $description,
+                    'description' => $item->panel_test_id ? '↳ '.$description : $description,
                     'quantity' => 1,
                     'unit_price' => $price ?? 0,
                     'total' => $lineTotal,

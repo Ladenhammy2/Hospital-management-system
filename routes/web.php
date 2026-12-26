@@ -125,6 +125,23 @@ Route::middleware('auth')->group(function () {
     Route::patch('/masters/stock-bins/{stockBin}/status', [\App\Http\Controllers\StockBinController::class, 'status'])->middleware('permission:A8.21,edit')->name('masters.stock-bins.status');
     Route::delete('/masters/stock-bins/{stockBin}', [\App\Http\Controllers\StockBinController::class, 'destroy'])->middleware('permission:A8.21,void')->name('masters.stock-bins.destroy');
     // A10.3 — service points: the physical desks a queue lane calls from.
+    // A6.3 — test panels: lab_tests flagged is_panel + their component
+    // map; ordering expands components into lab_order_items.
+    Route::get('/masters/lab-panels', [\App\Http\Controllers\LabPanelController::class, 'index'])->middleware('permission:A6.3,view')->name('masters.lab-panels');
+    Route::post('/masters/lab-panels', [\App\Http\Controllers\LabPanelController::class, 'store'])->middleware('permission:A6.3,create')->name('masters.lab-panels.store');
+    Route::put('/masters/lab-panels/{labPanel}', [\App\Http\Controllers\LabPanelController::class, 'update'])->middleware('permission:A6.3,edit')->name('masters.lab-panels.update');
+    Route::patch('/masters/lab-panels/{labPanel}/status', [\App\Http\Controllers\LabPanelController::class, 'status'])->middleware('permission:A6.3,edit')->name('masters.lab-panels.status');
+    Route::delete('/masters/lab-panels/{labPanel}', [\App\Http\Controllers\LabPanelController::class, 'destroy'])->middleware('permission:A6.3,void')->name('masters.lab-panels.destroy');
+    // A6.10 — the analyzer registry; A6.11 — per-analyzer analyte
+    // mappings managed inside each row's dialog.
+    Route::get('/masters/lab-analyzers', [\App\Http\Controllers\LabAnalyzerController::class, 'index'])->middleware('permission:A6.10,view')->name('masters.lab-analyzers');
+    Route::post('/masters/lab-analyzers', [\App\Http\Controllers\LabAnalyzerController::class, 'store'])->middleware('permission:A6.10,create')->name('masters.lab-analyzers.store');
+    Route::put('/masters/lab-analyzers/{labAnalyzer}', [\App\Http\Controllers\LabAnalyzerController::class, 'update'])->middleware('permission:A6.10,edit')->name('masters.lab-analyzers.update');
+    Route::patch('/masters/lab-analyzers/{labAnalyzer}/status', [\App\Http\Controllers\LabAnalyzerController::class, 'status'])->middleware('permission:A6.10,edit')->name('masters.lab-analyzers.status');
+    Route::delete('/masters/lab-analyzers/{labAnalyzer}', [\App\Http\Controllers\LabAnalyzerController::class, 'destroy'])->middleware('permission:A6.10,void')->name('masters.lab-analyzers.destroy');
+    Route::get('/masters/lab-analyzers/{labAnalyzer}/mappings', [\App\Http\Controllers\LabAnalyzerController::class, 'mappings'])->middleware('permission:A6.11,view')->name('masters.lab-analyzers.mappings');
+    Route::post('/masters/lab-analyzers/{labAnalyzer}/mappings', [\App\Http\Controllers\LabAnalyzerController::class, 'storeMapping'])->middleware('permission:A6.11,create')->name('masters.lab-analyzers.mappings.store');
+    Route::delete('/masters/lab-analyzers/{labAnalyzer}/mappings/{mapping}', [\App\Http\Controllers\LabAnalyzerController::class, 'destroyMapping'])->middleware('permission:A6.11,void')->name('masters.lab-analyzers.mappings.destroy');
     Route::get('/masters/service-points', [\App\Http\Controllers\ServicePointController::class, 'index'])->middleware('permission:A10.3,view')->name('masters.service-points');
     Route::post('/masters/service-points', [\App\Http\Controllers\ServicePointController::class, 'store'])->middleware('permission:A10.3,create')->name('masters.service-points.store');
     Route::put('/masters/service-points/{servicePoint}', [\App\Http\Controllers\ServicePointController::class, 'update'])->middleware('permission:A10.3,edit')->name('masters.service-points.update');
@@ -254,6 +271,11 @@ Route::middleware('auth')->group(function () {
         'rejection-reasons' => [\App\Http\Controllers\RejectionReasonController::class, 'A6.16'],
         'units-of-measure' => [\App\Http\Controllers\UnitOfMeasureController::class, 'A6.6'],
         'lab-tests' => [\App\Http\Controllers\LabTestController::class, 'A6.1'],
+        // A6.15 — section-scoped interpretation boilerplate feeding
+        // lab_results.notes at result entry.
+        'lab-interpretation-templates' => [\App\Http\Controllers\LabInterpretationTemplateController::class, 'A6.15'],
+        // A6.18 — external/referral labs the B6.11 send-out targets.
+        'external-labs' => [\App\Http\Controllers\ExternalLabController::class, 'A6.18'],
         'test-parameters' => [\App\Http\Controllers\LabTestParameterController::class, 'A6.4'],
         'reference-ranges' => [\App\Http\Controllers\LabReferenceRangeController::class, 'A6.5'],
         // A7.x — the imaging catalogue B5.8 orders against.
@@ -262,6 +284,10 @@ Route::middleware('auth')->group(function () {
         'imaging-tests' => [\App\Http\Controllers\ImagingTestController::class, 'A7.2'],
         // A7.4 — dictation boilerplate feeding the B7.3 report desk.
         'imaging-report-templates' => [\App\Http\Controllers\ImagingReportTemplateController::class, 'A7.4'],
+        // A7.5 — the contrast-agent vocabulary (class drives allergy
+        // matching; studies carry a default pick; checklists record
+        // agent + dose).
+        'contrast-agents' => [\App\Http\Controllers\ContrastAgentController::class, 'A7.5'],
         // A7.6 — bookable procedure rooms (phase-2 slot booking).
         'imaging-rooms' => [\App\Http\Controllers\ImagingRoomController::class, 'A7.6'],
         // A5.6 — the procedure catalogue B5.9 orders against.

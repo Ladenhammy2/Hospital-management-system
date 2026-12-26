@@ -43,14 +43,15 @@ class RadiologyWorklistController extends Controller
                 'order.encounter.visit:id,visit_number,patient_id',
                 'order.encounter.visit.patient:id,mrn,first_name,middle_name,last_name,dob,gender_id',
                 'order.encounter.visit.patient.gender:id,name',
-                'test:id,name,code,imaging_modality_id,body_region_id,uses_contrast,duration_minutes',
+                'test:id,name,code,imaging_modality_id,body_region_id,uses_contrast,contrast_agent_id,duration_minutes',
                 'test.modality:id,name,ionizing',
                 'test.bodyRegion:id,name',
+                'test.contrastAgent:id,name,default_dose',
                 'diagnosis:id,diagnosis_code_id,other_diagnosis',
                 'diagnosis.code:id,code,name',
                 'scheduledBy:id,name', 'performedBy:id,name',
                 'room:id,name,imaging_modality_id',
-                'contrastChecklist',
+                'contrastChecklist.agent:id,name',
                 'reports' => fn ($q) => $q->orderByDesc('version')
                     ->with('reportedBy:id,name'),
             ])
@@ -127,6 +128,14 @@ class RadiologyWorklistController extends Controller
                     'consent' => (bool) $i->contrastChecklist?->consent_obtained,
                     'complete' => (bool) $i->contrastChecklist?->isComplete(),
                     'notes' => $i->contrastChecklist?->notes,
+                    // A7.5 — the recorded agent + dose; the study's
+                    // catalogue default prefills a fresh checklist.
+                    'agent_id' => $i->contrastChecklist?->contrast_agent_id,
+                    'agent' => $i->contrastChecklist?->agent?->name,
+                    'dose' => $i->contrastChecklist?->dose,
+                    'default_agent_id' => $i->test?->contrast_agent_id,
+                    'default_agent' => $i->test?->contrastAgent?->name,
+                    'default_dose' => $i->test?->contrastAgent?->default_dose,
                 ] : null,
                 'pacs_url' => $i->pacs_url,
                 'pacs_study_uid' => $i->pacs_study_uid,
@@ -178,6 +187,10 @@ class RadiologyWorklistController extends Controller
                     'modality_id' => $r->imaging_modality_id,
                     'modality' => $r->modality?->name,
                 ]),
+            // A7.5 — the registered agents the checklist records.
+            'agentOptions' => \App\Models\ContrastAgent::query()
+                ->where('active', true)->forBranch($request->user()->branch_id)
+                ->orderBy('name')->get(['id', 'name', 'agent_type', 'default_dose']),
         ]);
     }
 }

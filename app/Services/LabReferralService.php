@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ExternalLab;
 use App\Models\LabOrderItem;
 use App\Models\LabReferral;
 use App\Models\User;
@@ -43,9 +44,22 @@ class LabReferralService
                 ]);
             }
 
+            // A6.18 — a picked master row links the referral AND names
+            // it (snapshot: the lab's name at send time); a blank pick
+            // keeps the free-text fallback for one-off destinations.
+            $externalLab = ! empty($data['external_lab_id'])
+                ? ExternalLab::find($data['external_lab_id']) : null;
+            $referredTo = $externalLab?->name ?? trim((string) ($data['referred_to'] ?? ''));
+            if ($referredTo === '') {
+                throw ValidationException::withMessages([
+                    'external_lab_id' => 'Pick a referral lab or type a destination.',
+                ]);
+            }
+
             $referral = LabReferral::create([
                 'lab_order_item_id' => $item->id,
-                'referred_to' => trim($data['referred_to']),
+                'external_lab_id' => $externalLab?->id,
+                'referred_to' => mb_substr($referredTo, 0, 150),
                 'reference' => ! empty($data['reference']) ? trim($data['reference']) : null,
                 'sent_by' => $actor->id,
                 'sent_at' => now(),

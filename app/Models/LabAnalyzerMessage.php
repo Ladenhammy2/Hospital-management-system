@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Auth;
  *  payload is kept for forensics, `status` is the mapping pipeline's
  *  read model (received → mapped | error; outbound → sent). Written
  *  by LabAnalyzerService — the V-13 ingest path — never by hand. */
-#[Fillable(['analyzer_name', 'direction', 'message_type', 'status', 'external_ref', 'summary', 'payload', 'error_detail', 'lab_result_id', 'integration_key_id', 'occurred_at', 'processed_at'])]
+#[Fillable(['analyzer_id', 'analyzer_name', 'direction', 'message_type', 'status', 'external_ref', 'summary', 'payload', 'error_detail', 'lab_result_id', 'integration_key_id', 'occurred_at', 'processed_at'])]
 class LabAnalyzerMessage extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory;
@@ -40,5 +40,13 @@ class LabAnalyzerMessage extends Model
     public function result(): BelongsTo
     {
         return $this->belongsTo(LabResult::class, 'lab_result_id');
+    }
+
+    /** A6.10 — the registry row this frame resolved to (null = an
+     *  unknown instrument; `analyzer_name` keeps the raw string for
+     *  forensics). */
+    public function analyzer(): BelongsTo
+    {
+        return $this->belongsTo(LabAnalyzer::class, 'analyzer_id');
     }
 }

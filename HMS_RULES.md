@@ -244,6 +244,18 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > from phase-1: blank `display_order` on shared-master saves coalesces
 > to the column default.
 >
+> **A7 — fully resolved.** A7.5 `contrast_agents` is the vocabulary the
+> contrast pipeline was missing: a class-typed registry (iodinated /
+> gadolinium / barium / other, `forBranch` facilities) feeding three
+> consumers — `imaging_tests.contrast_agent_id` as a study's default
+> pick; `imaging_contrast_checklists.contrast_agent_id` + `dose` as
+> the administered record (prefilled from the study's default on
+> save); and the order-time allergy matcher, which now binds
+> registered agent names + class tokens on top of the generic
+> 'contrast'/'iodin' strings ('other' never tokenizes — it would
+> false-positive). Deleting an agent a study cites or a checklist
+> recorded is refused (D-7). A7.1–A7.6 all live.
+>
 > **Pay-before-procedure gate (B5.9↔B9).** Ordering a procedure
 > requisition raises THE procedure bill in the same transaction —
 > `source_type='procedure_order'` invoice, one
@@ -702,6 +714,34 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > NOT a master; A10.5 complaint categories precede a feedback intake
 > feature; A10.6 is covered by `config/reports.php` groups;
 > A10.8/A10.9 dormant with the asset/maintenance modules.
+>
+> **A6 — fully resolved.** A6.3 test panels: `lab_tests.is_panel` +
+> `lab_test_components` (`/masters/lab-panels`) — ordering a panel
+> expands its components onto `lab_order_items` stamped
+> `panel_test_id`; `billLabOrder` follows A9.21 — a priced panel is
+> ONE `lab_panel` bundle line + zero-price component detail, a
+> price-free panel bills each component at its own list (= the sum).
+> Panels can't nest, components dedupe against direct picks and other
+> panels (the order's unique key), and a panel with no components is
+> refused at order time. A6.10 `lab_analyzers` is the instrument
+> registry (`/masters/lab-analyzers`, branch-owned, linked
+> `integration_key_id`) — frames resolve to it by key then name;
+> QC records carry `analyzer_id` (free-text `instrument_name` stays
+> the fallback). A6.11 `analyzer_test_mappings` (analyzer × parameter
+> → analyte code, edited in the analyzer's dialog) wins the inbound
+> resolution over the parameter's global `analyzer_code`. A6.15
+> `lab_interpretation_templates` (`/masters/lab-interpretation-templates`,
+> section-scoped or generic) copies boilerplate into
+> `lab_results.notes` at result entry — a snapshot, never a FK. A6.18
+> `external_labs` (`/masters/external-labs`) feeds the B6.11 send-out:
+> picking one links `lab_referrals.external_lab_id` and snapshots the
+> name into `referred_to` (free-text stays as the one-off fallback).
+> A6.17 needs no master — `lab_reference_ranges.critical_low/high`
+> ARE the definitions (LabResultService::flag → `lab_critical_alerts`
+> → C-4 acknowledge). Residual: A6.12/13/14 culture media, organisms
+> and antibiotics are dormant — no microbiology result shape exists
+> yet (`lab_result_values` are parameter-keyed); they land with a
+> culture result type, same call as A10.5.
 >
 > **A5 matrix residue — noted, NOT masters.** Three A5 keys describe
 > code-level enumerations, not lookup tables: A5.1/A5.2 visit &

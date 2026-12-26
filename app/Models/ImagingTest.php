@@ -51,6 +51,13 @@ class ImagingTest extends Model
         return $this->belongsTo(BodyRegion::class);
     }
 
+    /** A7.5 — the agent this study defaults to (the checklist
+     *  prefills it; `uses_contrast` stays the coarse flag). */
+    public function contrastAgent(): BelongsTo
+    {
+        return $this->belongsTo(ContrastAgent::class);
+    }
+
     public function scopeForBranch(Builder $query, ?int $branchId): Builder
     {
         return $query->where(fn (Builder $q) => $q

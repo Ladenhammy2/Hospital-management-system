@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\ContrastAgent;
 use App\Models\Encounter;
 use App\Models\ImagingOrder;
 use App\Models\ImagingOrderItem;
 use App\Models\ImagingTest;
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -220,7 +222,8 @@ class ImagingOrderService
     }
 
     /** Contrast allergy = a drug-category allergen whose catalogue
-     *  name/code or free-text mentions contrast or iodine. */
+     *  name/code or free-text mentions contrast, or a registered
+     *  agent's name/class (A7.5 — "Omnipaque", "gadolinium"…). */
     private function hasContrastAllergy(Patient $patient): bool
     {
         return $patient->activeDrugAllergies->contains(function ($allergy) {
@@ -230,8 +233,34 @@ class ImagingOrderService
                     .($allergy->other_allergen ?? '')
             );
 
-            return str_contains($hay, 'contrast') || str_contains($hay, 'iodin');
+            foreach ($this->contrastTokens() as $token) {
+                if ($token !== '' && str_contains($hay, $token)) {
+                    return true;
+                }
+            }
+
+            return false;
         });
+    }
+
+    /** The allergy-matcher's vocabulary: generic contrast tokens plus
+     *  every registered agent's name and class (A7.5). */
+    private function contrastTokens(): array
+    {
+        $tokens = ['contrast', 'iodin'];
+        foreach (ContrastAgent::withoutGlobalScopes()
+                ->where('company_id', TenantContext::companyId())
+                ->where('active', true)->get(['name', 'agent_type']) as $agent) {
+            $tokens[] = strtolower($agent->name);
+            // Class tokens bind the allergy match ('iodinated',
+            // 'gadolinium'…) — except 'other', which would
+            // false-positive on any free text containing the word.
+            if ($agent->agent_type !== 'other') {
+                $tokens[] = strtolower($agent->agent_type);
+            }
+        }
+
+        return $tokens;
     }
 
     private function isPregnant(Patient $patient): bool

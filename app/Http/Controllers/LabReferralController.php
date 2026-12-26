@@ -118,6 +118,11 @@ class LabReferralController extends Controller
                     ->whereDate('received_at', now()->toDateString())->count(),
             ],
             'filters' => ['from' => $from, 'to' => $to],
+            // A6.18 — the send dialog's master pick; the free-text
+            // field stays as the one-off fallback.
+            'externalLabOptions' => \App\Models\ExternalLab::query()->where('active', true)
+                ->forBranch($request->user()->branch_id)
+                ->orderBy('name')->get(['id', 'name', 'phone']),
         ]);
     }
 
@@ -127,7 +132,9 @@ class LabReferralController extends Controller
         $data = $request->validate([
             'lab_order_item_id' => ['required', 'integer',
                 Rule::exists('lab_order_items', 'id')->where('company_id', $company)],
-            'referred_to' => ['required', 'string', 'max:150'],
+            'external_lab_id' => ['nullable', 'integer',
+                Rule::exists('external_labs', 'id')->where('company_id', $company)->where('active', true)],
+            'referred_to' => ['required_without:external_lab_id', 'nullable', 'string', 'max:150'],
             'reference' => ['nullable', 'string', 'max:80'],
             'expected_back_on' => ['nullable', 'date', 'after_or_equal:today'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -136,12 +143,12 @@ class LabReferralController extends Controller
         $item = LabOrderItem::find($data['lab_order_item_id']);
 
         try {
-            $service->send($item, $data, $request->user());
+            $referral = $service->send($item, $data, $request->user());
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         }
 
-        return back()->with('success', "Sent out to {$data['referred_to']} — tracking until it comes back.");
+        return back()->with('success', "Sent out to {$referral->referred_to} — tracking until it comes back.");
     }
 
     public function receive(LabReferral $referral, Request $request, LabReferralService $service): RedirectResponse

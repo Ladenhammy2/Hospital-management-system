@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Auth;
  *  ordered → collected → received → resulted → verified | cancelled.
  *  The doctor's slice writes `ordered`/`cancelled`; B6 owns the rest —
  *  a line past `ordered` can only be withdrawn by the lab. */
-#[Fillable(['lab_order_id', 'lab_test_id', 'status', 'diagnosis_id', 'consent_obtained', 'consent_note', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
+#[Fillable(['lab_order_id', 'lab_test_id', 'panel_test_id', 'status', 'diagnosis_id', 'consent_obtained', 'consent_note', 'cancelled_by', 'cancelled_at', 'cancelled_reason'])]
 class LabOrderItem extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
@@ -46,6 +46,13 @@ class LabOrderItem extends Model
     public function test(): BelongsTo
     {
         return $this->belongsTo(LabTest::class, 'lab_test_id');
+    }
+
+    /** A6.3 — the panel that expanded this line (null = picked
+     *  directly). Drives bundle pricing in billLabOrder. */
+    public function panel(): BelongsTo
+    {
+        return $this->belongsTo(LabTest::class, 'panel_test_id');
     }
 
     public function diagnosis(): BelongsTo

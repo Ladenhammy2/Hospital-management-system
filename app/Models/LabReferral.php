@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Auth;
  *  for keying through B6.5. Status: sent → received | cancelled.
  *  The item's own pipeline status is untouched — the referral is a
  *  tracking record, not a stage. */
-#[Fillable(['lab_order_item_id', 'referred_to', 'reference', 'sent_by', 'sent_at', 'expected_back_on', 'status', 'received_by', 'received_at', 'result_summary', 'cancelled_by', 'cancelled_at', 'cancelled_reason', 'notes'])]
+#[Fillable(['lab_order_item_id', 'external_lab_id', 'referred_to', 'reference', 'sent_by', 'sent_at', 'expected_back_on', 'status', 'received_by', 'received_at', 'result_summary', 'cancelled_by', 'cancelled_at', 'cancelled_reason', 'notes'])]
 class LabReferral extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
@@ -40,6 +40,14 @@ class LabReferral extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(LabOrderItem::class, 'lab_order_item_id');
+    }
+
+    /** A6.18 — the master row this send-out targeted. `referred_to`
+     *  stays the snapshot (name at send time — survives the lab's
+     *  rename/deactivation); the FK makes tracking aggregable. */
+    public function externalLab(): BelongsTo
+    {
+        return $this->belongsTo(ExternalLab::class);
     }
 
     public function sentBy(): BelongsTo

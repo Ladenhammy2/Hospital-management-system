@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Auth;
  *  verifies allergy history, renal function and consent BEFORE the
  *  injection. `perform` refuses a contrast study without a completed
  *  checklist — the gate lives in ImagingReportService. */
-#[Fillable(['imaging_order_item_id', 'allergy_checked', 'renal_function_checked', 'consent_obtained', 'notes', 'completed_by', 'completed_at'])]
+#[Fillable(['imaging_order_item_id', 'contrast_agent_id', 'dose', 'allergy_checked', 'renal_function_checked', 'consent_obtained', 'notes', 'completed_by', 'completed_at'])]
 class ImagingContrastChecklist extends Model
 {
     use BelongsToBranch, BelongsToCompany;
@@ -45,6 +45,12 @@ class ImagingContrastChecklist extends Model
     public function completedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'completed_by');
+    }
+
+    /** A7.5 — the agent recorded as administered (+ `dose`). */
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(ContrastAgent::class, 'contrast_agent_id');
     }
 
     /** Every gate ticked = the study may proceed. */

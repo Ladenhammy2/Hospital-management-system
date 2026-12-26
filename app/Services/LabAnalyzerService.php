@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\IntegrationKey;
+use App\Models\LabAnalyzer;
 use App\Models\LabAnalyzerMessage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +30,7 @@ class LabAnalyzerService
         }
 
         return DB::transaction(fn () => LabAnalyzerMessage::create([
+            'analyzer_id' => $this->resolveAnalyzerId($msg),
             'analyzer_name' => mb_substr(trim((string) $msg['analyzer_name']), 0, 80),
             'direction' => $msg['direction'],
             'message_type' => isset($msg['message_type']) ? mb_substr(trim((string) $msg['message_type']), 0, 40) : null,
@@ -42,6 +45,31 @@ class LabAnalyzerService
             'occurred_at' => $msg['occurred_at'] ?? now(),
             'processed_at' => $msg['processed_at'] ?? null,
         ]));
+    }
+
+    /** A6.10 — which registry row a frame belongs to: the posted key's
+     *  linked analyzer first, then a name match inside the key's
+     *  own company/branch (the registry is branch-owned). The raw
+     *  `analyzer_name` string still lands for forensics either way;
+     *  an unresolvable frame logs null — the log shows the name it
+     *  claimed. */
+    protected function resolveAnalyzerId(array $msg): ?int
+    {
+        $keyId = $msg['integration_key_id'] ?? null;
+        $name = mb_substr(trim((string) $msg['analyzer_name']), 0, 80);
+        $key = $keyId ? IntegrationKey::withoutGlobalScopes()->find($keyId) : null;
+
+        $scope = LabAnalyzer::withoutGlobalScopes();
+        if ($key) {
+            $scope->where('company_id', $key->company_id)
+                ->where('branch_id', $key->branch_id);
+            $byKey = (clone $scope)->where('integration_key_id', $key->id)->value('id');
+            if ($byKey) {
+                return $byKey;
+            }
+        }
+
+        return (clone $scope)->where('name', $name)->value('id');
     }
 
     /** The frame mapped to a posted result — the happy ending of an

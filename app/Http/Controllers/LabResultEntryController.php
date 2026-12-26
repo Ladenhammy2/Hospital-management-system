@@ -210,6 +210,16 @@ class LabResultEntryController extends Controller
                     'critical_high' => $range->critical_high !== null ? (float) $range->critical_high : null,
                 ] : null,
             ])->values()->all() ?? [],
+            // A6.15 — interpretation boilerplate scoped to the test's
+            // section (generic rows always offered); picking one fills
+            // the note field — a snapshot, never a link.
+            'templateOptions' => \App\Models\LabInterpretationTemplate::query()
+                ->where('active', true)
+                ->forBranch($request->user()->branch_id)
+                ->where(fn ($q) => $q->whereNull('lab_section_id')
+                    ->orWhere('lab_section_id', $item->test?->lab_section_id))
+                ->orderBy('display_order')->orderBy('name')
+                ->get(['id', 'name', 'body']),
             'draft' => $draft && $draft->isPreliminary() ? [
                 'id' => $draft->id,
                 'version' => $draft->version,

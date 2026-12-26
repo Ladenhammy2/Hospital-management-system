@@ -91,7 +91,7 @@ export default function ServicePoints({ rows, branchOptions, pointOptions }) {
                 actions={canCreate && <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add desk</Button>}>
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search desks…"
-                    empty={{ title: 'No desks', description: 'Define the counters/desk rooms the queue calls from (Reception desk 1, Triage room 2…).' }} />
+                    emptyTitle="No desks" emptyDescription="Define the counters/desk rooms the queue calls from (Reception desk 1, Triage room 2…)." />
             </Section>
 
             <Dialog open={dialog} onOpenChange={setDialog}>

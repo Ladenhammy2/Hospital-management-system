@@ -57,6 +57,14 @@ class LabTestController extends MasterController
         ];
     }
 
+    /** A6.3 — panels are orderable catalogue rows but their editor is
+     *  the component map (LabPanelController) — parameters/specimen
+     *  fields don't apply, so they stay out of this list. */
+    protected function indexQuery(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where('is_panel', false);
+    }
+
     protected function indexRelations(): array
     {
         return ['facilities:id,name', 'section:id,name', 'specimenType:id,name', 'defaultContainer:id,name'];

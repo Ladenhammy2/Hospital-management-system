@@ -30,7 +30,7 @@ import { url } from '@/src/lib/url';
 const EMPTY = {
     lab_test_id: '', lab_test_parameter_id: '', control_level: '',
     expected_low: '', expected_high: '', observed_value: '',
-    verdict: '', instrument_name: '', notes: '',
+    verdict: '', analyzer_id: '', instrument_name: '', notes: '',
 };
 
 
@@ -38,7 +38,7 @@ const EMPTY = {
  *  + observed; when the band is numeric the server decides pass/fail
  *  (the "verdict" select only matters for non-numeric reads). Wrong
  *  entries are voided with a reason — never edited (D-7). */
-export default function Qc({ records, stats, testOptions, parameterOptions, filters }) {
+export default function Qc({ records, stats, testOptions, parameterOptions, analyzerOptions = [], filters }) {
         const { can } = usePermissions();
 
 
@@ -65,6 +65,7 @@ export default function Qc({ records, stats, testOptions, parameterOptions, filt
         ...form,
         lab_test_id: form.lab_test_id || null,
         lab_test_parameter_id: form.lab_test_parameter_id || null,
+        analyzer_id: form.analyzer_id || null,
         expected_low: form.expected_low !== '' ? form.expected_low : null,
         expected_high: form.expected_high !== '' ? form.expected_high : null,
         passed: form.verdict === '' ? null : form.verdict === 'pass',
@@ -217,8 +218,14 @@ export default function Qc({ records, stats, testOptions, parameterOptions, filt
                         <FormField label="Control level" required hint="e.g. Level 1, Normal, Pathological">
                             <Input value={form.control_level} onChange={set('control_level')} maxLength={60} />
                         </FormField>
-                        <FormField label="Instrument" hint="Analyzer name / serial">
-                            <Input value={form.instrument_name} onChange={set('instrument_name')} maxLength={120} />
+                        <FormField label="Analyzer" hint="A6.10 — the registered instrument this run rode">
+                            <SearchableSelect value={form.analyzer_id} onChange={set('analyzer_id')}
+                                placeholder="— unlisted —"
+                                options={analyzerOptions.map((a) => ({ value: a.id, label: a.name }))} />
+                        </FormField>
+                        <FormField label="Instrument note" hint="Free text when no analyzer is registered">
+                            <Input value={form.instrument_name} onChange={set('instrument_name')} maxLength={120}
+                                disabled={Boolean(form.analyzer_id)} />
                         </FormField>
                         <FormField label="Expected low" hint="Numeric band — optional">
                             <Input type="number" step="any" value={form.expected_low} onChange={set('expected_low')} />

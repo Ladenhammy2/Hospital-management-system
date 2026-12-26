@@ -1863,6 +1863,9 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                                 className="w-full px-3 py-1.5 text-left text-sm hover:bg-accent">
                                                                 {t.name}
                                                                 <span className="ml-1 font-mono text-[10px] text-muted-foreground">{t.code}</span>
+                                                                {t.is_panel
+                                                                    ? <span className="ml-1 rounded bg-primary/10 px-1 text-[10px] text-primary">panel · {t.components} tests</span>
+                                                                    : null}
                                                                 <span className="ml-1 text-[10px] text-muted-foreground">
                                                                     {t.section}{t.specimen ? ` · ${t.specimen}` : ''}{t.fasting ? ' · fasting' : ''}
                                                                 </span>
@@ -1884,6 +1887,7 @@ export default function Consult({ visit, patient, doctor, encounter, context, pr
                                                             <Badge variant="secondary" className="gap-1 text-xs">
                                                                 {t.name}
                                                                 {t.restricted && <Lock className="h-3 w-3" />}
+                                                                {t.is_panel && <span className="text-[9px] text-primary">· {t.components} tests</span>}
                                                             </Badge>
                                                             {t.price != null
                                                                 ? <Badge variant="outline" className="text-[10px] tabular-nums">{formatCurrency(t.price)}</Badge>

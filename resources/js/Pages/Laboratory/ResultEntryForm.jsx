@@ -38,7 +38,7 @@ function previewFlag(raw, range) {
  *  inputs follow the parameter's value_type. Re-entry prefills the
  *  author's draft; amendment mode (B6.6) prefills the verified values
  *  and demands a reason — the old version is preserved (C-5). */
-export default function ResultEntryForm({ item, parameters, draft, amending, read_only = false }) {
+export default function ResultEntryForm({ item, parameters, draft, amending, read_only = false, templateOptions = [] }) {
 
 
     const { can } = usePermissions();
@@ -210,11 +210,25 @@ export default function ResultEntryForm({ item, parameters, draft, amending, rea
                 ) : (
                     <div className="rounded-lg border bg-white p-4 shadow-sm lg:col-span-2">
                         <FormField label="Result note" hint="Optional comment printed on the report">
-                            <Input
-                                value={notes}
-                                onChange={(e) => setNotes(e.target.value)}
-                                maxLength={500}
-                            />
+                            <div className="flex gap-2">
+                                {templateOptions.length > 0 && (
+                                    <div className="w-56 shrink-0">
+                                        <SearchableSelect value=""
+                                            onChange={(v) => {
+                                                const tpl = templateOptions.find((t) => String(t.id) === String(v));
+                                                if (tpl) setNotes(tpl.body.slice(0, 500));
+                                            }}
+                                            options={templateOptions.map((t) => ({ value: t.id, label: t.name }))}
+                                            placeholder="Template…" />
+                                    </div>
+                                )}
+                                <Input
+                                    value={notes}
+                                    onChange={(e) => setNotes(e.target.value)}
+                                    maxLength={500}
+                                    placeholder={templateOptions.length ? 'Pick a template or type free text' : ''}
+                                />
+                            </div>
                         </FormField>
                     </div>
                 )}

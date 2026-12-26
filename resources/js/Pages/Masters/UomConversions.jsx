@@ -66,7 +66,7 @@ export default function UomConversions({ rows, drugOptions, uomOptions }) {
                 actions={canCreate && <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add conversion</Button>}>
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search conversions…"
-                    empty={{ title: 'No conversions', description: 'Set a stock-keeping unit on the drug, then map its pack units here.' }} />
+                    emptyTitle="No conversions" emptyDescription="Set a stock-keeping unit on the drug, then map its pack units here." />
             </Section>
 
             <Dialog open={dialog} onOpenChange={setDialog}>

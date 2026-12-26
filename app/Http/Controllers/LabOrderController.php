@@ -39,8 +39,8 @@ class LabOrderController extends Controller
                 ->orWhere('description', 'like', "%{$q}%"))
             ->orderBy('name')
             ->limit(15)
-            ->with(['section:id,name', 'specimenType:id,name'])
-            ->get(['id', 'name', 'code', 'lab_section_id', 'specimen_type_id', 'fasting_required', 'restricted', 'consent_required', 'price']);
+            ->with(['section:id,name', 'specimenType:id,name', 'components:id'])
+            ->get(['id', 'name', 'code', 'lab_section_id', 'specimen_type_id', 'fasting_required', 'restricted', 'consent_required', 'is_panel', 'price']);
 
         return response()->json($rows->map(fn ($t) => [
             'id' => $t->id,
@@ -51,6 +51,9 @@ class LabOrderController extends Controller
             'fasting' => $t->fasting_required,
             'restricted' => (bool) $t->restricted,
             'consent_required' => (bool) $t->consent_required,
+            // A6.3 — the picker hints a profile expands at order time.
+            'is_panel' => (bool) $t->is_panel,
+            'components' => $t->is_panel ? $t->components->count() : 0,
             // The list price the F-3 charge seeds from — shown in the
             // composer like the Rx picker's A8.24 preview.
             'price' => $t->price !== null ? (float) $t->price : null,

@@ -85,13 +85,16 @@ class ServicePointController extends Controller
     {
         $data = $request->validate($this->rules($request));
 
-        $point = ServicePoint::create([
+        // branch_id is guarded (the trait auto-fills the actor's own
+        // branch) — forceFill honours the form's pick.
+        $point = new ServicePoint;
+        $point->forceFill([
             'branch_id' => $data['branch_id'],
             'point' => $data['point'],
             'code' => strtoupper(trim($data['code'])),
             'name' => trim($data['name']),
             'description' => isset($data['description']) ? trim($data['description']) : null,
-        ]);
+        ])->save();
 
         AuditLogger::record('create', $point, new: $this->audited($point),
             module: 'visits', pageKey: 'A10.3');

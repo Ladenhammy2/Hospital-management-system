@@ -116,7 +116,7 @@ export default function FeeSchedules({ rows, doctorOptions, clinicOptions, categ
                 actions={canCreate && <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add schedule</Button>}>
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search schedules…"
-                    empty={{ title: 'No fee schedules', description: 'Every doctor bills their flat consultation fee until a schedule matches.' }} />
+                    emptyTitle="No fee schedules" emptyDescription="Every doctor bills their flat consultation fee until a schedule matches." />
             </Section>
 
             <Dialog open={dialog} onOpenChange={setDialog}>

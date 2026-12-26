@@ -69,7 +69,7 @@ function SafetyFlags({ item }) {
  *  directly (B7.2); the book/drop verbs remain for the booked lane
  *  and the separate walk-in page. The radiologist dictates and the
  *  approver signs (B7.3). */
-export default function Worklist({ lanes, stats, filters, modalityOptions, roomOptions = [] }) {
+export default function Worklist({ lanes, stats, filters, modalityOptions, roomOptions = [], agentOptions = [] }) {
         const { can } = usePermissions();
 
     const [scheduleTarget, setScheduleTarget] = useState(null);
@@ -80,7 +80,7 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
     const [performTarget, setPerformTarget] = useState(null);
     const [performNote, setPerformNote] = useState('');
     const [checklistTarget, setChecklistTarget] = useState(null);
-    const [checklist, setChecklist] = useState({ allergy: false, renal: false, consent: false, notes: '' });
+    const [checklist, setChecklist] = useState({ allergy: false, renal: false, consent: false, agent_id: '', dose: '', notes: '' });
 
 
 
@@ -115,6 +115,9 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
             allergy: item.checklist?.allergy ?? false,
             renal: item.checklist?.renal ?? false,
             consent: item.checklist?.consent ?? false,
+            // A7.5 — the recorded pick, else the study's default agent.
+            agent_id: item.checklist?.agent_id ?? item.checklist?.default_agent_id ?? '',
+            dose: item.checklist?.dose ?? item.checklist?.default_dose ?? '',
             notes: item.checklist?.notes ?? '',
         });
     };
@@ -124,6 +127,8 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
             allergy_checked: checklist.allergy,
             renal_function_checked: checklist.renal,
             consent_obtained: checklist.consent,
+            contrast_agent_id: checklist.agent_id || null,
+            dose: checklist.dose || null,
             notes: checklist.notes || null,
         },
         { preserveScroll: true, onSuccess: () => setChecklistTarget(null) });
@@ -525,6 +530,25 @@ export default function Worklist({ lanes, stats, filters, modalityOptions, roomO
                                 {label}
                             </label>
                         ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <FormField label="Agent administered" hint="A7.5 — what's actually injected">
+                            <SearchableSelect
+                                value={checklist.agent_id}
+                                onChange={(v) => {
+                                    const agent = agentOptions.find((a) => String(a.id) === String(v));
+                                    setChecklist({
+                                        ...checklist, agent_id: v,
+                                        dose: checklist.dose || agent?.default_dose || '',
+                                    });
+                                }}
+                                options={agentOptions.map((a) => ({ value: a.id, label: a.name }))}
+                                placeholder="— agent —" />
+                        </FormField>
+                        <FormField label="Dose" hint="e.g. 100 mL IV">
+                            <Input value={checklist.dose} maxLength={60}
+                                onChange={(e) => setChecklist({ ...checklist, dose: e.target.value })} />
+                        </FormField>
                     </div>
                     <FormField label="Notes" hint="Optional — e.g. eGFR value, consent form ref">
                         <Input

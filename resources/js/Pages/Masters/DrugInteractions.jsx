@@ -84,7 +84,7 @@ export default function DrugInteractions({ rows, genericOptions, severities }) {
                 actions={canCreate && <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add pair</Button>}>
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search pairs…"
-                    empty={{ title: 'No interactions', description: 'Register generic pairs here — the Rx signer checks them automatically.' }} />
+                    emptyTitle="No interactions" emptyDescription="Register generic pairs here — the Rx signer checks them automatically." />
             </Section>
 
             <Dialog open={dialog} onOpenChange={setDialog}>

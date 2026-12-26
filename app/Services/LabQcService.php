@@ -46,7 +46,11 @@ class LabQcService
                 'expected_high' => $data['expected_high'] ?? null,
                 'observed_value' => $observed,
                 'passed' => $passed,
-                'instrument_name' => ! empty($data['instrument_name']) ? trim($data['instrument_name']) : null,
+                // A6.10 — the registry row is canonical; the free-text
+                // name mirrors it (or stands alone as the fallback).
+                'analyzer_id' => $data['analyzer_id'] ?? null,
+                'instrument_name' => ! empty($data['instrument_name']) ? trim($data['instrument_name'])
+                    : (\App\Models\LabAnalyzer::find($data['analyzer_id'] ?? 0)?->name),
                 'notes' => ! empty($data['notes']) ? trim($data['notes']) : null,
                 'status' => 'recorded',
             ]);

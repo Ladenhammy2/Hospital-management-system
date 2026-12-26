@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\AnalyzerTestMapping;
 use App\Models\IntegrationKey;
+use App\Models\LabAnalyzer;
 use App\Models\LabAnalyzerMessage;
 use App\Models\LabOrder;
 use App\Models\LabOrderItem;
@@ -127,7 +129,7 @@ class LabAnalyzerMappingService
             }
 
             foreach ($items as $item) {
-                $values = $this->valuesFor($item, $group['observations']);
+                $values = $this->valuesFor($item, $group['observations'], $message->analyzer_id);
                 if ($values === []) {
                     continue;
                 }
@@ -188,6 +190,9 @@ class LabAnalyzerMappingService
         $frame = implode("\r\n", $lines);
 
         $message = $this->analyzer->log([
+            // A6.10 — the registry row wins when the name resolves;
+            // `log` also resolves it independently for inbound paths.
+            'analyzer_id' => LabAnalyzer::where('name', $analyzerName)->value('id'),
             'analyzer_name' => $analyzerName,
             'direction' => 'outbound',
             'message_type' => 'ORM^O01',
@@ -323,9 +328,11 @@ class LabAnalyzerMappingService
 
     // ---------------- resolution ----------------
 
-    /** Match observations to one order item's parameters — frame code
-     *  resolves on `analyzer_code` first, then the parameter `code`. */
-    protected function valuesFor(LabOrderItem $item, array $observations): array
+    /** Match observations to one order item's parameters — the frame
+     *  code resolves registry-first (A6.11: the analyzer's own analyte
+     *  code for the parameter), then the parameter's global
+     *  `analyzer_code`, then the parameter `code`. */
+    protected function valuesFor(LabOrderItem $item, array $observations, ?int $analyzerId = null): array
     {
         $byCode = $item->test?->parameters
             ->mapWithKeys(function (LabTestParameter $p) {
@@ -335,6 +342,17 @@ class LabAnalyzerMappingService
                 }
                 return $keys;
             }) ?? collect();
+
+        // A6.11 — the registry mapping wins over the global fallback:
+        // two machines may name the same analyte differently.
+        if ($analyzerId) {
+            $mapped = AnalyzerTestMapping::where('lab_analyzer_id', $analyzerId)
+                ->whereIn('lab_test_parameter_id', $byCode->values())
+                ->get(['lab_test_parameter_id', 'analyte_code']);
+            foreach ($mapped as $m) {
+                $byCode[strtoupper(trim($m->analyte_code))] = $m->lab_test_parameter_id;
+            }
+        }
 
         $values = [];
         foreach ($observations as $obs) {

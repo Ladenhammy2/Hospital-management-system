@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Auth;
  *  band, the observed value, and the pass/fail verdict. Records are
  *  log entries — corrections void with a reason, never rewrite
  *  (D-7). */
-#[Fillable(['lab_test_id', 'lab_test_parameter_id', 'performed_at', 'control_level', 'expected_low', 'expected_high', 'observed_value', 'passed', 'instrument_name', 'notes', 'status', 'voided_by', 'voided_at', 'voided_reason'])]
+#[Fillable(['lab_test_id', 'lab_test_parameter_id', 'performed_at', 'control_level', 'expected_low', 'expected_high', 'observed_value', 'passed', 'instrument_name', 'analyzer_id', 'notes', 'status', 'voided_by', 'voided_at', 'voided_reason'])]
 class LabQcRecord extends Model
 {
     use BelongsToBranch, BelongsToCompany, HasFactory, SoftDeletes;
@@ -45,6 +45,13 @@ class LabQcRecord extends Model
     public function parameter(): BelongsTo
     {
         return $this->belongsTo(LabTestParameter::class, 'lab_test_parameter_id');
+    }
+
+    /** A6.10 — the registry row this QC run rode (null keeps the
+     *  free-text `instrument_name` as the fallback). */
+    public function analyzer(): BelongsTo
+    {
+        return $this->belongsTo(LabAnalyzer::class, 'analyzer_id');
     }
 
     public function performedBy(): BelongsTo

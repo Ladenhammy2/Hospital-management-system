@@ -121,7 +121,7 @@ export default function InsurancePlans({ rows, sponsorOptions, categoryOptions, 
                 actions={canCreate && <Button size="sm" onClick={openAdd}><Plus className="h-4 w-4" /> Add plan</Button>}>
                 <DataTable columns={columns} data={rows} pageSize={15}
                     searchPlaceholder="Search plans…"
-                    empty={{ title: 'No insurance plans', description: 'Add the products insurers offer so coverage links can enrol on them.' }} />
+                    emptyTitle="No insurance plans" emptyDescription="Add the products insurers offer so coverage links can enrol on them." />
             </Section>
 
             <Dialog open={dialog} onOpenChange={setDialog}>

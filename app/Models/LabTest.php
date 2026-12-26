@@ -27,6 +27,7 @@ class LabTest extends Model
         'fasting_required' => 'boolean',
         'restricted' => 'boolean',
         'consent_required' => 'boolean',
+        'is_panel' => 'boolean',
         'display_order' => 'integer',
         'turnaround_hours' => 'integer',
         'price' => 'decimal:2',
@@ -67,6 +68,25 @@ class LabTest extends Model
             ->orderByPivot('display_order');
     }
 
+    /** A6.3 — when is_panel, the tests this profile expands into at
+     *  order time (in display order). The panel itself is never an
+     *  order item — its `price`, when set, is the flat bundle tariff
+     *  billLabOrder posts once for the whole expansion. */
+    public function components(): BelongsToMany
+    {
+        return $this->belongsToMany(LabTest::class, 'lab_test_components',
+            'panel_test_id', 'component_test_id')
+            ->withPivot('display_order')->withTimestamps()
+            ->orderByPivot('display_order');
+    }
+
+    /** Panels this test is a member of. */
+    public function panels(): BelongsToMany
+    {
+        return $this->belongsToMany(LabTest::class, 'lab_test_components',
+            'component_test_id', 'panel_test_id');
+    }
+
     public function scopeForBranch(Builder $query, ?int $branchId): Builder
     {
         return $query->where(fn (Builder $q) => $q
@@ -89,6 +109,10 @@ class LabTest extends Model
 
     public function isInUse(): bool
     {
-        return $this->usageCount() > 0;
+        return $this->usageCount() > 0
+            // A panel is in use once it has expanded order items, or
+            // a component once a panel claims it.
+            || LabOrderItem::where('panel_test_id', $this->id)->exists()
+            || $this->panels()->exists();
     }
 }

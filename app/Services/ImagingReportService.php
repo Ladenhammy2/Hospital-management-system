@@ -502,10 +502,20 @@ class ImagingReportService
                 'imaging_order_item_id' => $item->id,
             ]);
             $old = $checklist->exists
-                ? $checklist->only(['allergy_checked', 'renal_function_checked', 'consent_obtained'])
+                ? $checklist->only(['allergy_checked', 'renal_function_checked', 'consent_obtained', 'contrast_agent_id', 'dose'])
                 : null;
 
+            // A7.5 — the administered agent + dose: the form sends a
+            // pick (defaulted from the study's catalogue agent); a
+            // brand-new checklist with no pick falls back to the
+            // catalogue default too.
+            $agentId = array_key_exists('contrast_agent_id', $data)
+                ? $data['contrast_agent_id']
+                : ($checklist->contrast_agent_id ?? $item->test?->contrast_agent_id);
+
             $checklist->fill([
+                'contrast_agent_id' => $agentId ?: null,
+                'dose' => isset($data['dose']) ? mb_substr(trim((string) $data['dose']), 0, 60) : $checklist->dose,
                 'allergy_checked' => (bool) ($data['allergy_checked'] ?? false),
                 'renal_function_checked' => (bool) ($data['renal_function_checked'] ?? false),
                 'consent_obtained' => (bool) ($data['consent_obtained'] ?? false),
@@ -517,7 +527,7 @@ class ImagingReportService
 
             AuditLogger::record($checklist->wasRecentlyCreated ? 'create' : 'update', $checklist,
                 old: $old ?? [],
-                new: $checklist->only(['allergy_checked', 'renal_function_checked', 'consent_obtained', 'completed_at']),
+                new: $checklist->only(['allergy_checked', 'renal_function_checked', 'consent_obtained', 'contrast_agent_id', 'dose', 'completed_at']),
                 module: 'radiology', pageKey: $pageKey,
                 reason: 'Contrast pre-checklist — '.$item->test?->name
                     .($checklist->isComplete() ? ' (complete)' : ' (partial)'));

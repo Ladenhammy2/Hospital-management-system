@@ -19,6 +19,7 @@ import {
     DialogHeader, DialogTitle,
 } from '@/src/components/ui/dialogs/dialog';
 import { FormField } from '@/src/components/ui/forms';
+import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { DatePicker, DateRangePicker, Input, Textarea } from '@/src/components/ui/inputs';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { formatDate } from '@/src/lib/formatters';
@@ -33,7 +34,7 @@ const PRIORITY_VARIANT = { stat: 'destructive', urgent: 'warning', routine: 'out
  *  ship, live send-outs (overdue flag on expected-back), and the
  *  returned/cancelled history. The item's own pipeline is untouched —
  *  returned values are keyed through Result Entry like any other. */
-export default function Referrals({ sendable, live, history, stats, filters }) {
+export default function Referrals({ sendable, live, history, stats, filters, externalLabOptions = [] }) {
         const { can } = usePermissions();
 
     // The range scopes History only (by send-out date) — the bench
@@ -51,7 +52,7 @@ export default function Referrals({ sendable, live, history, stats, filters }) {
 
 
     const [sendTarget, setSendTarget] = useState(null);
-    const [sendForm, setSendForm] = useState({ referred_to: '', reference: '', expected_back_on: '', notes: '' });
+    const [sendForm, setSendForm] = useState({ external_lab_id: '', referred_to: '', reference: '', expected_back_on: '', notes: '' });
     const [receiveTarget, setReceiveTarget] = useState(null);
     const [summary, setSummary] = useState('');
     const [cancelTarget, setCancelTarget] = useState(null);
@@ -111,7 +112,7 @@ export default function Referrals({ sendable, live, history, stats, filters }) {
                 <div className="flex justify-end">
                     <Button size="sm" onClick={() => {
                         setSendTarget(row.original);
-                        setSendForm({ referred_to: '', reference: '', expected_back_on: '', notes: '' });
+                        setSendForm({ external_lab_id: '', referred_to: '', reference: '', expected_back_on: '', notes: '' });
                     }}>
                         <Send className="h-4 w-4" /> Send out
                     </Button>
@@ -279,8 +280,18 @@ export default function Referrals({ sendable, live, history, stats, filters }) {
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
-                        <FormField label="Referred to" required hint="The outside laboratory">
-                            <Input value={sendForm.referred_to} maxLength={150}
+                        <FormField label="Referral lab" hint="A6.18 — the registered outside laboratory; links the send-out">
+                            <SearchableSelect value={sendForm.external_lab_id}
+                                onChange={(v) => {
+                                    const lab = externalLabOptions.find((l) => String(l.id) === String(v));
+                                    setSendForm((f) => ({ ...f, external_lab_id: v, referred_to: lab?.name ?? f.referred_to }));
+                                }}
+                                options={externalLabOptions.map((l) => ({ value: l.id, label: l.phone ? `${l.name} · ${l.phone}` : l.name }))}
+                                placeholder="— pick a registered lab —" />
+                        </FormField>
+                        <FormField label="Referred to" required={!sendForm.external_lab_id}
+                            hint={sendForm.external_lab_id ? 'Snapshotted from the lab master' : 'One-off destination — type it when no lab is registered'}>
+                            <Input value={sendForm.referred_to} maxLength={150} disabled={Boolean(sendForm.external_lab_id)}
                                 onChange={(e) => setSendForm((f) => ({ ...f, referred_to: e.target.value }))} />
                         </FormField>
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -300,7 +311,7 @@ export default function Referrals({ sendable, live, history, stats, filters }) {
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setSendTarget(null)}>Cancel</Button>
-                        <Button disabled={!sendForm.referred_to.trim()} onClick={submitSend}>
+                        <Button disabled={!sendForm.external_lab_id && !sendForm.referred_to.trim()} onClick={submitSend}>
                             <Send className="h-4 w-4" /> Send out
                         </Button>
                     </DialogFooter>

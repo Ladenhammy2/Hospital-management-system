@@ -8,6 +8,7 @@ use App\Services\AuditLogger;
 use App\Services\ImagingReportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -73,6 +74,9 @@ class RadiologyReportController extends Controller
     {
         abort_unless(ImagingOrderItem::whereKey($item->id)->exists(), 404);
         $data = $request->validate([
+            'contrast_agent_id' => ['nullable', 'integer',
+                Rule::exists('contrast_agents', 'id')->where('company_id', $request->user()->company_id)->where('active', true)],
+            'dose' => ['nullable', 'string', 'max:60'],
             'allergy_checked' => ['boolean'],
             'renal_function_checked' => ['boolean'],
             'consent_obtained' => ['boolean'],
