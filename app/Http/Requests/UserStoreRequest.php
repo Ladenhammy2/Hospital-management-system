@@ -29,12 +29,14 @@ class UserStoreRequest extends FormRequest
         $deptExists = Rule::exists('departments', 'id');
         $storeExists = Rule::exists('stores', 'id');
         $modalityExists = Rule::exists('imaging_modalities', 'id');
+        $sectionExists = Rule::exists('lab_sections', 'id');
         if ($company) {
             $roleExists->where('company_id', $company);
             $branchExists->where('company_id', $company);
             $deptExists->where('company_id', $company);
             $storeExists->where('company_id', $company);
             $modalityExists->where('company_id', $company);
+            $sectionExists->where('company_id', $company);
         }
 
         return [
@@ -55,6 +57,8 @@ class UserStoreRequest extends FormRequest
             'store_ids.*' => [$storeExists],
             'imaging_modality_ids' => ['array'],
             'imaging_modality_ids.*' => [$modalityExists],
+            'lab_section_ids' => ['array'],
+            'lab_section_ids.*' => [$sectionExists],
             'status' => ['required', Rule::in(['active', 'suspended'])],
             'valid_from' => ['nullable', 'date'],
             'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],

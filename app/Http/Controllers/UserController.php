@@ -92,6 +92,7 @@ class UserController extends Controller
         $user->departmentAccess()->sync($data['department_ids'] ?? []);
         $user->assignedStores()->sync($data['store_ids'] ?? []); // I-9
         $user->assignedModalities()->sync($data['imaging_modality_ids'] ?? []); // S-9 radiology
+        $user->assignedLabSections()->sync($data['lab_section_ids'] ?? []); // §3.2 phase-2
 
         // Administrators hold every assignable target by default.
         \App\Support\AdminAccess::grantAll($user);
@@ -103,7 +104,8 @@ class UserController extends Controller
         ]) + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
             'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
             'store_ids' => $user->assignedStores()->pluck('stores.id')->all(),
-            'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()],
+            'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all(),
+            'lab_section_ids' => $user->assignedLabSections()->pluck('lab_sections.id')->all()],
             module: 'security', pageKey: 'A1.1');
 
         return redirect()->route('users.index')->with('success', "User {$user->name} created.");
@@ -114,7 +116,7 @@ class UserController extends Controller
         $user = $this->findUser($id);
         $this->guardAdminTarget($user);
 
-        $user->load(['roles:id', 'facilities:id', 'departmentAccess:id', 'assignedStores:id', 'assignedModalities:id']);
+        $user->load(['roles:id', 'facilities:id', 'departmentAccess:id', 'assignedStores:id', 'assignedModalities:id', 'assignedLabSections:id']);
 
         return Inertia::render('Users/Form', array_merge($this->formProps(), [
             'user' => [
@@ -130,6 +132,7 @@ class UserController extends Controller
                 'department_ids' => $user->departmentAccess->pluck('id')->all(),
                 'store_ids' => $user->assignedStores->pluck('id')->all(),
                 'imaging_modality_ids' => $user->assignedModalities->pluck('id')->all(),
+                'lab_section_ids' => $user->assignedLabSections->pluck('id')->all(),
                 'status' => $user->status,
                 'valid_from' => $user->valid_from?->toDateString(),
                 'valid_to' => $user->valid_to?->toDateString(),
@@ -152,7 +155,8 @@ class UserController extends Controller
             + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
                 'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
                 'store_ids' => $user->assignedStores()->pluck('stores.id')->all(), // I-9 / Z-6
-                'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()];
+                'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all(),
+                    'lab_section_ids' => $user->assignedLabSections()->pluck('lab_sections.id')->all()];
 
         $user->fill([
             'name' => $data['name'],
@@ -188,6 +192,7 @@ class UserController extends Controller
         $user->departmentAccess()->sync($data['department_ids'] ?? []);
         $user->assignedStores()->sync($data['store_ids'] ?? []); // I-9
         $user->assignedModalities()->sync($data['imaging_modality_ids'] ?? []); // S-9 radiology
+        $user->assignedLabSections()->sync($data['lab_section_ids'] ?? []); // §3.2 phase-2
 
         // Administrators hold every assignable target by default —
         // re-grants keep admin membership complete even if the form
@@ -199,7 +204,8 @@ class UserController extends Controller
                 + ['facility_ids' => $user->facilities()->pluck('branches.id')->all(),
                     'department_ids' => $user->departmentAccess()->pluck('departments.id')->all(),
                     'store_ids' => $user->assignedStores()->pluck('stores.id')->all(),
-                    'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all()],
+                    'imaging_modality_ids' => $user->assignedModalities()->pluck('imaging_modalities.id')->all(),
+            'lab_section_ids' => $user->assignedLabSections()->pluck('lab_sections.id')->all()],
             module: 'security', pageKey: 'A1.1');
 
         return redirect()->route('users.index')->with('success', "User {$user->name} updated.");
@@ -334,6 +340,9 @@ class UserController extends Controller
                 ->map(fn (Store $s) => ['id' => $s->id, 'name' => "{$s->name} ({$s->typeLabel()})"]),
             // S-9 radiology — modality access scopes the desk verbs.
             'modalityOptions' => \App\Models\ImagingModality::query()->where('active', true)
+                ->orderBy('display_order')->orderBy('name')->get(['id', 'name']),
+            // §3.2 phase-2 — lab-section access scopes the bench verbs.
+            'labSectionOptions' => \App\Models\LabSection::query()->where('active', true)
                 ->orderBy('display_order')->orderBy('name')->get(['id', 'name']),
         ];
     }

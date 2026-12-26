@@ -74,18 +74,32 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > today: **Facility** (= the user's active branch — `TenantContext`
 > global scopes on every tenant model), **Record ownership**
 > (author-only draft edits, C-5), **Time** (account validity at
-> login), and **Care relationship** *for restricted lab data only*
-> (`RestrictedLab::careFor`, below — the general clinical-read
-> dimension is still unenforced). Stored or designed but **not yet
-> enforced**: `Role.data_scope` (the column exists; it does not
-> narrow queries), Department/clinic (the worklist Mine/All toggle
-> is a view choice, not an enforcement), Store/counter,
-> Section/modality, Payer, and Care relationship outside the lab.
-> Effective scope is therefore **own-branch + page capability** —
-> narrower than the model above, so it fails closed. Multi-facility
-> assignment and department lanes are phase-2 work; a slice that
-> needs an unenforced dimension must say so explicitly rather than
-> assume it exists.
+> login), **Sensitivity class** (B6.R restricted-lab mask + S-10
+> break-glass), **Section/modality** (`imaging_modality_user` gates
+> radiology desk verbs; `lab_section_user` gates lab bench verbs —
+> collect/receive/enter/verify/amend — both armed on first
+> assignment, is_system exempt, reads unscoped), **Store/counter**
+> (`store_user` — I-9 strict on pharmacy dispense + indent issue),
+> **Department/clinic** (I-9 dept×store 404 on indents; and the
+> `data_scope` ceiling on the B5.1 consultation lane, below), and
+> **Care relationship** *for restricted lab data only*
+> (`RestrictedLab::careFor` — the general clinical-read dimension
+> remains unenforced). **Role data scope is enforced on the
+> consultation lane**: `own` shows only visits routed to the
+> user's doctor profile, `department` adds the unassigned pool +
+> visits routed to doctors in the user's `departmentAccess`
+> (via `doctor_profile.staff.department_id`), `facility`/`all`
+> leave the lane unclamped — the row check sits on `start()` too,
+> so a crafted POST on a hidden token refuses + audits.
+> Still **unenforced by design**: `data_scope` on other surfaces
+> (per-surface rollout — a slice adopting it wires the ceiling
+> explicitly), `all` as a cross-facility reader (queues are
+> per-branch; multi-facility views stay phase-2), the general
+> care-relationship read outside restricted lab (needs a care-team
+> model — a naive gate would break coverage workflows), Counter
+> beyond stores, and Payer beyond the B9 page capabilities that
+> already gate it. Everywhere else the effective floor remains
+> **own-branch + page capability**, which fails closed.
 >
 > **Laboratory module status (Dec 2026).** Full pipeline live:
 > B5.7 order (with C-11 consent flags — `consent_required` on the

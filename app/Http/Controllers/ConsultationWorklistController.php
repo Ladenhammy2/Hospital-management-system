@@ -33,7 +33,14 @@ class ConsultationWorklistController extends Controller
             reason: 'Doctor worklist viewed');
 
         $myProfileId = Staff::where('user_id', $request->user()->id)->first()?->doctorProfile?->id;
-        $scope = $request->input('scope') === 'all' ? 'all' : 'mine';
+
+        // §3.2 phase-2 — Role.data_scope is the lane ceiling:
+        //   own        → only visits routed to my doctor profile
+        //   department → mine + the unassigned pool + visits routed
+        //                to doctors in my departmentAccess
+        //   facility/all → the whole lane (Mine/All is a view choice)
+        $ceiling = $this->scopeCeiling($request->user());
+        $scope = $request->input('scope') === 'all' && $ceiling === 'lane' ? 'all' : 'mine';
 
         // The lane defaults to today; a picked range widens the window
         // (yesterday's no-answers, last week's seen list).
@@ -47,7 +54,21 @@ class ConsultationWorklistController extends Controller
             ->whereDate('queue_date', '>=', $from)
             ->whereDate('queue_date', '<=', $to)
             ->where('service_point', self::POINT)
-            ->when($scope === 'mine', function ($q) use ($myProfileId) {
+            ->when($ceiling === 'own', function ($q) use ($myProfileId) {
+                // Strict own — the pool belongs to nobody, so a
+                // strictly-own lane only shows pre-routed visits.
+                $q->whereHas('visit', fn ($v) => $v
+                    ->where('doctor_profile_id', $myProfileId ?? -1));
+            })
+            ->when($ceiling === 'department', function ($q) use ($myProfileId, $request) {
+                $deptIds = $request->user()->departmentAccess()->pluck('departments.id');
+                $q->whereHas('visit', fn ($v) => $v
+                    ->whereNull('doctor_profile_id')
+                    ->orWhere('doctor_profile_id', $myProfileId ?? -1)
+                    ->orWhereHas('doctorProfile.staff',
+                        fn ($s) => $s->whereIn('department_id', $deptIds)));
+            })
+            ->when($ceiling === 'lane' && $scope === 'mine', function ($q) use ($myProfileId) {
                 $q->whereHas('visit', fn ($v) => $v
                     ->whereNull('doctor_profile_id')
                     ->orWhere('doctor_profile_id', $myProfileId ?? -1));
@@ -115,6 +136,7 @@ class ConsultationWorklistController extends Controller
                 'done' => $byStatus->get('done', collect())->count(),
             ],
             'scope' => $scope,
+            'scopeCeiling' => $ceiling,
             'filters' => ['from' => $from, 'to' => $to],
             'hasProfile' => $myProfileId !== null,
         ]);
@@ -125,6 +147,7 @@ class ConsultationWorklistController extends Controller
     public function start(Request $request, int $token, ConsultationService $service): RedirectResponse
     {
         $t = $this->token($token);
+        $this->assertScopeCeiling($request->user(), $t);   // §3.2 — a crafted POST on a hidden row refuses too
 
         try {
             $service->startConsultation($t, $request->user(), 'B5.1');
@@ -146,5 +169,49 @@ class ConsultationWorklistController extends Controller
         return QueueToken::query()
             ->where('service_point', self::POINT)
             ->findOrFail($id);
+    }
+
+    /** The role's data_scope collapsed to a lane ceiling: own /
+     *  department narrow the list and hide the All view; facility
+     *  and all behave identically on a per-branch queue (queues
+     *  can't span facilities — multi-facility views stay phase-2). */
+    protected function scopeCeiling(\App\Models\User $user): string
+    {
+        return match ($user->dataScope()) {
+            \App\Models\Role::SCOPE_OWN => 'own',
+            \App\Models\Role::SCOPE_DEPARTMENT => 'department',
+            default => 'lane',
+        };
+    }
+
+    /** Row-level ceiling check for desk verbs — refused + denied-
+     *  audited outside any transaction (the RestrictedLab shape). */
+    protected function assertScopeCeiling(\App\Models\User $user, QueueToken $t): void
+    {
+        $ceiling = $this->scopeCeiling($user);
+        if ($ceiling === 'lane') {
+            return;
+        }
+
+        $myProfileId = Staff::where('user_id', $user->id)->first()?->doctorProfile?->id;
+        $visit = $t->visit;
+        $allowed = $ceiling === 'own'
+            ? $myProfileId !== null && $visit?->doctor_profile_id === $myProfileId
+            : ($visit?->doctor_profile_id === null
+                || ($myProfileId !== null && $visit->doctor_profile_id === $myProfileId)
+                || $user->departmentAccess()
+                    ->where('departments.id', $visit?->doctorProfile?->staff?->department_id)
+                    ->exists());
+
+        if (! $allowed) {
+            AuditLogger::record('denied', $t,
+                new: ['scope' => $user->dataScope(), 'visit' => $visit?->visit_number],
+                module: 'consultations', pageKey: 'B5.1',
+                reason: "Data scope '{$user->dataScope()}' — {$user->name} can't call a visit outside their ceiling (§3.2)");
+
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'token' => 'This visit is outside your role\'s data scope — you can only call your own lane.',
+            ]);
+        }
     }
 }

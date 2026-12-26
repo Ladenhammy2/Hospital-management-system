@@ -33,7 +33,7 @@ function CheckboxGrid({ options, values, onToggle, disabledIds = [] }) {
 }
 
 /** A1.1 — create/edit a login account (shared form, `user` null = create). */
-export default function Form({ user, roleOptions, branchOptions, departmentOptions, storeOptions = [], modalityOptions = [] }) {
+export default function Form({ user, roleOptions, branchOptions, departmentOptions, storeOptions = [], modalityOptions = [], labSectionOptions = [] }) {
     const editing = Boolean(user);
     const form = useForm({
         name: user?.name ?? '',
@@ -49,6 +49,7 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
         department_ids: user?.department_ids ?? [],
         store_ids: user?.store_ids ?? [],
         imaging_modality_ids: user?.imaging_modality_ids ?? [],
+        lab_section_ids: user?.lab_section_ids ?? [],
         status: user?.status ?? 'active',
         valid_from: user?.valid_from ?? '',
         valid_to: user?.valid_to ?? '',
@@ -235,6 +236,21 @@ export default function Form({ user, roleOptions, branchOptions, departmentOptio
                                     options={modalityOptions}
                                     values={form.data.imaging_modality_ids}
                                     onToggle={(id) => toggle('imaging_modality_ids', id)}
+                                />
+                            )}
+                        </FormField>
+                        <FormField
+                            label="Lab section access (§3.2)"
+                            error={form.errors.lab_section_ids}
+                            hint="Lab bench actions (collect/receive/enter/verify) are allowed ONLY on assigned sections once scoping is configured — record-wide roles are exempt."
+                        >
+                            {labSectionOptions.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">No lab sections configured — create them under Masters → Lab Sections.</p>
+                            ) : (
+                                <CheckboxGrid
+                                    options={labSectionOptions}
+                                    values={form.data.lab_section_ids}
+                                    onToggle={(id) => toggle('lab_section_ids', id)}
                                 />
                             )}
                         </FormField>

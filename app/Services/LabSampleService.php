@@ -39,6 +39,10 @@ class LabSampleService
         if ($items->isEmpty() || $items->count() !== count($itemIds)) {
             throw ValidationException::withMessages(['collect' => 'Some picked tests are not on this order.']);
         }
+        // §3.2 phase-2 — section scoping: the draw covers every picked
+        // item, so one out-of-section test refuses the whole pick
+        // (audited-denied, outside the tx).
+        \App\Support\LabScope::assertDeskItems($actor, $items, $pageKey);
         if ($items->contains(fn ($i) => ! $i->isOrdered())) {
             throw ValidationException::withMessages([
                 'collect' => 'A picked test is already moving through the lab — refresh the list.',
@@ -129,6 +133,10 @@ class LabSampleService
     /** The tube lands at the bench — stamps receiver, items → received. */
     public function receive(LabSample $sample, User $actor, string $pageKey = 'B6.3'): LabSample
     {
+        // §3.2 phase-2 — receiving the tube is bench work on every
+        // covered item's section.
+        \App\Support\LabScope::assertDeskItems($actor, $sample->items()->with('test')->get(), $pageKey);
+
         return DB::transaction(function () use ($sample, $actor, $pageKey) {
             // V-9 — lock the tube row, then decide on fresh state.
             $sample = LabSample::whereKey($sample->id)->lockForUpdate()->firstOrFail();

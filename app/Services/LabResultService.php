@@ -50,6 +50,8 @@ class LabResultService
                 'values' => 'This restricted test needs the restricted-data permission (B6.R) and a care relationship to this patient.',
             ]);
         }
+        // §3.2 phase-2 — section scoping arms on first assignment.
+        \App\Support\LabScope::assertDesk($actor, $item, $pageKey);
 
         $parameters = $test->parameters()->with('unit')->get()->keyBy('id');
         $patient = $item->order?->encounter?->visit?->patient;
@@ -177,6 +179,10 @@ class LabResultService
                 'result' => 'The person who entered a result cannot validate it — a second signature is required.',
             ]);
         }
+        // §3.2 phase-2 — validating is bench work on the item's section.
+        if ($item = $result->orderItem) {
+            \App\Support\LabScope::assertDesk($actor, $item, $pageKey);
+        }
         $selfValidated = $result->entered_by === $actor->id;
 
         return DB::transaction(function () use ($result, $actor, $pageKey, $selfValidated) {
@@ -243,6 +249,10 @@ class LabResultService
         }
 
         $item = $result->orderItem;
+        // §3.2 phase-2 — amending is bench work on the item's section.
+        if ($item) {
+            \App\Support\LabScope::assertDesk($actor, $item, $pageKey);
+        }
         $parameters = $item->test?->parameters()->with('unit')->get()->keyBy('id') ?? collect();
         $patient = $item->order?->encounter?->visit?->patient;
 

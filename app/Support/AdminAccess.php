@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Branch;
 use App\Models\Department;
 use App\Models\ImagingModality;
+use App\Models\LabSection;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -39,6 +40,7 @@ class AdminAccess
         Department::class => 'departmentAccess',
         Store::class => 'assignedStores',
         ImagingModality::class => 'assignedModalities',
+        LabSection::class => 'assignedLabSections',   // §3.2 phase-2
     ];
 
     /** The company's administrator users (primary or additional role,

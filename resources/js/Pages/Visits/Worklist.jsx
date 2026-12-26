@@ -72,7 +72,7 @@ function ConsultCard({ token, tone, children }) {
  *  from the chair. Clinical priority order (emergencies first), the
  *  mine/unassigned scope, and the one-click Start that opens the
  *  encounter and lands on the chart. */
-export default function Worklist({ waiting, called, inService, noAnswer, seenToday, stats, scope, filters, hasProfile }) {
+export default function Worklist({ waiting, called, inService, noAnswer, seenToday, stats, scope, scopeCeiling, filters, hasProfile }) {
         const { can } = usePermissions();
     const notifications = useNotifications();
 
@@ -238,15 +238,20 @@ export default function Worklist({ waiting, called, inService, noAnswer, seenTod
                         variant={scope === 'mine' ? 'default' : 'ghost'}
                         onClick={() => setScope('mine')}
                     >
-                        <UserRound className="h-4 w-4" /> Mine + unassigned
+                        <UserRound className="h-4 w-4" />
+                        {scopeCeiling === 'own' ? 'Mine'
+                            : scopeCeiling === 'department' ? 'My department'
+                            : 'Mine + unassigned'}
                     </Button>
-                    <Button
-                        size="sm"
-                        variant={scope === 'all' ? 'default' : 'ghost'}
-                        onClick={() => setScope('all')}
-                    >
-                        All
-                    </Button>
+                    {scopeCeiling === 'lane' && (
+                        <Button
+                            size="sm"
+                            variant={scope === 'all' ? 'default' : 'ghost'}
+                            onClick={() => setScope('all')}
+                        >
+                            All
+                        </Button>
+                    )}
                 </div>
             </div>
 

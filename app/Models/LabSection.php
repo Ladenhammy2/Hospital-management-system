@@ -29,6 +29,7 @@ class LabSection extends Model
     {
         static::creating(fn (LabSection $m) => $m->created_by ??= Auth::id());
         static::updating(fn (LabSection $m) => $m->updated_by = Auth::id());
+        static::created(fn (LabSection $m) => \App\Support\AdminAccess::attachAdmins($m));
     }
 
     public function facilities(): BelongsToMany
@@ -44,6 +45,13 @@ class LabSection extends Model
                 'facilities', fn (Builder $f) => $f->where('branches.id', $branchId)
             ))
         );
+    }
+
+    /** §3.2 phase-2 — bench users scoped to this section (same
+     *  shape as ImagingModality::assignedUsers / Store::users). */
+    public function assignedUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'lab_section_user')->withTimestamps();
     }
 
     public function labTests(): HasMany

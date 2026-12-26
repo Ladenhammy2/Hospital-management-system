@@ -9,11 +9,14 @@ import { Checkbox, Input, Textarea } from '@/src/components/ui/inputs';
 
 
 
+// §3.2 phase-2 — hints state where the scope actually bites today;
+// per-surface rollout continues (the consultation lane enforces
+// own/department now; other surfaces fall back to the branch floor).
 const SCOPE_HINTS = {
-    own: 'Only records the user created or owns.',
-    department: 'Records within their assigned departments.',
-    facility: 'Records within their assigned branches/facilities.',
-    all: 'All records in the company.',
+    own: 'Their own records — on the consultation lane, only visits routed to their doctor profile.',
+    department: 'Their departments\u2019 records — on the consultation lane, their profile + the pool + doctors in their department access.',
+    facility: 'Records within their assigned branch — the standard ceiling (default).',
+    all: 'Widest ceiling — equals facility on per-branch surfaces; cross-facility views are phase-2 work.',
 };
 
 /** A1.2 — create/edit a role. */

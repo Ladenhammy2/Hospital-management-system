@@ -64,6 +64,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsToMany(Store::class, 'store_user')->withTimestamps();
     }
 
+    /** §3.2 phase-2 — lab sections this bench user may act on. */
+    public function assignedLabSections(): BelongsToMany
+    {
+        return $this->belongsToMany(LabSection::class, 'lab_section_user')->withTimestamps();
+    }
+
     public function passwordHistories(): HasMany
     {
         return $this->hasMany(PasswordHistory::class);
