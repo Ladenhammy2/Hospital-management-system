@@ -99,7 +99,7 @@ return [
             'A9.15' => 'Expense Categories', 'A9.16' => 'Refund Reasons',
             'A9.17' => 'Insurance Companies / Payers', 'A9.18' => 'Insurance Plans / Packages',
             'A9.19' => 'Corporate / Sponsor Accounts', 'A9.20' => 'Coverage Rules and Co-pay Settings',
-            'A9.21' => 'Package / Bundle Definitions',
+            'A9.21' => 'Package / Bundle Definitions', 'A9.22' => 'Payment Gateway Settings',
         ]],
         'A10' => ['label' => 'General Admin Masters', 'pages' => [
             'A10.1' => 'Document Types', 'A10.2' => 'Queue / Token Configurations',

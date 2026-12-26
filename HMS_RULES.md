@@ -149,7 +149,8 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > **B6.10 ingest:** `POST /api/lab/analyzer-messages` — the V-13
 > machine path, authenticated per message by an A-10
 > `integration_keys` bearer token (SHA-256-hashed, scope-pinned,
-> revocable/rotatable via `php artisan lab:analyzer-key`), throttled
+> revocable/rotatable via `php artisan lab:analyzer-key` or the
+> B16.3 registry page), throttled
 > 120/min, validated; the analyzer identity comes from the key, not
 > the payload. Failures raise `integration_auth_failed` alerts +
 > generic 401 with a correlation id.
@@ -167,6 +168,24 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > /laboratory/analyzer-messages/{m}/reprocess` (B6.10.edit) re-runs
 > the pipeline; `POST /laboratory/orders/{o}/analyzer-dispatch`
 > (B6.10.edit) emits the outbound ORM order frame (`sent`).
+>
+> **B16.3 integration-key registry — built**
+> (`/settings/integration-keys`, `IntegrationKeyController`): the
+> admin surface over the same `integration_keys` the middleware
+> trusts — list (scope/hint/facility/last-used/state), mint
+> (scope ∈ `lab_analyzer|pacs|payment` + branch pin + optional
+> expiry), rotate (revoke + successor, same pin), revoke (writes
+> `revoked_at` — the row stays as audit trail, never deleted).
+> Mint/rotate re-render with the `minted` prop — the plaintext
+> appears exactly once in the reveal dialog, never in a flash or a
+> stored prop on later renders; only the hash persists. §3.2
+> phase-2: `own`/`department` `data_scope`s see and manage only
+> their own branch's keys; `facility`/`all` see the whole company
+> register and mint for any branch — row verbs re-check the ceiling
+> explicitly (a crafted id refuses + denied-audits), and the
+> `lab:analyzer-key` command stays as the CLI equivalent. Remaining
+> B16 items (import/export, backup/restore, system logs, dashboard
+> config) are unbuilt.
 >
 > **Integrity hardening:** `lab_result_values` are soft-deleted so a
 > draft rewrite can never destroy a raised alert (D-7/C-4); draft
@@ -519,7 +538,24 @@ Every request is evaluated against all dimensions that apply. All must pass.
 > COPY (F-9). Reversal (B9.3.void) is a status change with mandatory
 > reason (F-1/U-2), never a delete, and Z-4 blocks the collector from
 > reversing their own receipt — the denied attempt audits OUTSIDE
-> the rolled-back transaction.
+> the rolled-back transaction. **V-13 gateway channel:** the invoice
+> can also raise an outbound `payment_requests` row
+> (B9.3.create → `PaymentGateway::initiate`, one open request per
+> invoice, `PRQ-*` ref) — provider config rides Setting
+> `payment.gateway` (A9.22, `/settings/payment-gateway`: `log` /
+> `generic_http`, write-only key, `method` ∈ mobile/card/bank).
+> Settlement never lands here: the provider calls
+> `POST /api/payments/callback` authenticated by a `payment`-scope
+> integration key (V-13 — the key pins tenant; the payload only names
+> OUR `provider_ref`), and a `paid` answer settles through
+> `ChargeService::recordGatewayPayment` — the SAME locked-invoice /
+> overpay / sponsor-paper / enabled-method invariants as the till,
+> `client_ref` = `provider_ref` so a replayed callback returns the
+> ORIGINAL payment. Machine settlement carries `cashier_shift_id`
+> null + the locked `payment-gateway.*` service actor (F-6 binds
+> humans); a callback on an already-settled or cancelled bill closes
+> the request `failed` with the reason — money stays with the
+> provider, refund is manual.
 >
 > **Administrator default access (A1.1/I-9/S-9), built.** The
 > is_system Administrator holds every assignable target automatically:
@@ -1402,8 +1438,16 @@ Every request is evaluated against all dimensions that apply. All must pass.
 >   free-text diagnoses can't map — reconcile via B14.2. Formats:
 >   canonical DHIS2 CSV (storedby/lastupdated carry the S-16
 >   provenance — aggregate-only, no watermark) and the
->   `/api/dataValueSets` JSON shape a future `dhis2` integration key
->   (V-13) would POST.
+>   `/api/dataValueSets` JSON. **V-13 live push, built:**
+>   `Dhis2PushService` POSTs that payload to the configured instance
+>   (`{endpoint}/api/dataValueSets`, `ApiToken` header — DHIS2 PAT
+>   auth; Setting `dhis2.outbound` {enabled, endpoint_url,
+>   api_token} is write-only, configured on the same page under
+>   B14.10.export). Every attempt — sent or failed — lands in
+>   `dhis2_pushes` with the endpoint's import summary echoed
+>   (imported/ignored/conflict counts), period-stamped and audited;
+>   a `status:ERROR` summary or a transport failure records `failed`
+>   with the reason.
 > - **B14.11 Management dashboard** (`/statistics`,
 >   `ManagementDashboardService`): the oversight layer — KPI tiles
 >   and trends are CONSUMED from the owning services (B14.1 OPD,

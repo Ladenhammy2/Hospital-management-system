@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { ArrowLeft, Banknote, HandCoins, Printer, Undo2 } from 'lucide-react';
+import { ArrowLeft, Banknote, HandCoins, Printer, Send, Undo2 } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { Badge } from '@/src/components/ui/badges';
@@ -15,7 +15,7 @@ import { FormField } from '@/src/components/ui/forms';
 import { MoneyDisplay } from '@/src/components/finance/money-display';
 import { Alert } from '@/src/components/ui/feedback';
 import { usePermissions } from '@/src/hooks/use-permissions';
-import { formatDateTime } from '@/src/lib/formatters';
+import { formatCurrency, formatDateTime } from '@/src/lib/formatters';
 import { url } from '@/src/lib/url';
 import { cn } from '@/src/lib/utils';
 
@@ -27,7 +27,7 @@ const statusVariant = { unpaid: 'warning', part_paid: 'info', paid: 'success', c
  *  paying before anything posts. Amount/method are re-validated
  *  server-side under the invoice lock; client_ref makes a double-
  *  submit replay-safe (V-8). */
-export default function PaymentShow({ invoice, items, payments, refunds, paymentMethods, referenceRequired, refundReasons = [], openShift }) {
+export default function PaymentShow({ invoice, items, payments, refunds, paymentMethods, referenceRequired, refundReasons = [], openShift, gateway }) {
     const { can } = usePermissions();
     // V-8 — one key per form-mount; a retried submit returns the same payment.
     const [clientRef] = useState(() => crypto.randomUUID());
@@ -39,6 +39,8 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
     const [refundForm, setRefundForm] = useState({ amount: String(invoice.refundable), method: 'cash', reference: '', reason: '' });
     const [reverseRefundTarget, setReverseRefundTarget] = useState(null);
     const [reverseRefundReason, setReverseRefundReason] = useState('');
+    // V-13 — gateway request channel (payer phone the provider pushes to).
+    const [gwPhone, setGwPhone] = useState('');
 
     const needsReference = useMemo(() => referenceRequired.includes(form.method), [form.method, referenceRequired]);
     const amount = parseFloat(form.amount);
@@ -70,6 +72,10 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
     const submitReverse = () => router.post(url(`payments/${reverseTarget.id}/reverse`), {
         reason: reverseReason,
     }, { preserveScroll: true, onSuccess: () => { setReverseTarget(null); setReverseReason(''); } });
+
+    const submitGateway = () => router.post(url(`payments/invoices/${invoice.id}/payment-request`), {
+        payer_phone: gwPhone.trim() || null,
+    });
 
     return (
         <AppLayout
@@ -335,6 +341,37 @@ export default function PaymentShow({ invoice, items, payments, refunds, payment
                                         ? 'Fully settled — nothing outstanding.'
                                         : 'You do not hold the collect capability.'}
                             </p>
+                        </Section>
+                    )}
+
+                    {/* V-13 — the gateway channel: request lands at the
+                        provider; the callback (payment-scope key) settles
+                        it. Not a till — no shift needed. */}
+                    {gateway?.enabled && can('B9.3.create')
+                        && invoice.due > 0 && invoice.payer !== 'sponsor' && invoice.status !== 'cancelled' && (
+                        <Section title="Request gateway payment" className="mt-4"
+                            description="Push a payment request to the provider — settlement arrives by callback, never here.">
+                            <div className="space-y-3">
+                                <FormField label="Payer phone" hint="Mobile-money number the request goes to.">
+                                    <Input value={gwPhone} maxLength={30}
+                                        onChange={(e) => setGwPhone(e.target.value)} />
+                                </FormField>
+                                <Button className="w-full" variant="outline" onClick={submitGateway}>
+                                    <Send className="h-4 w-4" /> Send request for {formatCurrency(invoice.due)}
+                                </Button>
+                                {(gateway.requests ?? []).length > 0 && (
+                                    <ul className="space-y-1.5 pt-1">
+                                        {gateway.requests.map((r) => (
+                                            <li key={r.id} className="flex items-center justify-between text-sm">
+                                                <span className="font-mono text-xs">{r.ref}</span>
+                                                <Badge variant={r.status === 'paid' ? 'default' : r.status === 'failed' ? 'destructive' : 'secondary'}>
+                                                    {r.status}{r.status === 'failed' && r.last_error ? ` — ${r.last_error}` : ''}
+                                                </Badge>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
                         </Section>
                     )}
 

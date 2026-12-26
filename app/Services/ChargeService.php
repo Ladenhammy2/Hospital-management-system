@@ -1039,6 +1039,89 @@ class ChargeService
         });
     }
 
+    /** V-13 — the machine collection path for a payment-gateway
+     *  callback. Every cashier invariant holds (method enabled,
+     *  sponsor/collect_at_till guards, due-cap, V-8 idempotency on
+     *  client_ref, invoice lock, GL hook, consult-gate release) —
+     *  EXCEPT F-6's open shift: a channel isn't a till, so
+     *  `cashier_shift_id` stays null and `received_by` is the locked
+     *  gateway service-account. A human cashier still goes through
+     *  recordPayment — this is never a bypass for the desk. */
+    public function recordGatewayPayment(Invoice $invoice, float $amount, string $method, User $actor,
+        ?string $reference = null, ?string $clientRef = null): Payment
+    {
+        if ($amount <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Amount must be positive.']);
+        }
+        if (! in_array($method, Payment::enabledMethods($invoice->company_id), true)) {
+            throw ValidationException::withMessages(['method' => 'This payment method is not enabled.']);
+        }
+
+        return DB::transaction(function () use ($invoice, $amount, $method, $actor, $reference, $clientRef) {
+            // V-8 — replayed callback: hand back the original payment.
+            if ($clientRef !== null) {
+                $existing = Payment::where('invoice_id', $invoice->id)
+                    ->where('client_ref', $clientRef)->first();
+                if ($existing) {
+                    return $existing;
+                }
+            }
+
+            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail(); // V-9
+
+            if ($invoice->status === 'cancelled') {
+                throw ValidationException::withMessages(['invoice' => 'Invoice is cancelled.']);
+            }
+            if ($invoice->isSponsorBilled()) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'This bill sits on the sponsor — a gateway payment cannot settle it.',
+                ]);
+            }
+            if (! $invoice->collect_at_till
+                && $invoice->patient?->sponsors()->current()->exists()) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'This patient has current sponsor coverage — the gateway cannot take this bill.',
+                ]);
+            }
+            $due = (float) $invoice->total - (float) $invoice->paid_total;
+            if ($amount > $due + 0.005) {
+                throw ValidationException::withMessages([
+                    'amount' => "Only {$due} outstanding — the callback overpays the invoice.",
+                ]);
+            }
+
+            $payment = Payment::create([
+                'invoice_id' => $invoice->id,
+                'cashier_shift_id' => null,          // a channel, not a till (F-6 binds humans)
+                'receipt_number' => NumberSequence::next($invoice->company_id, 'RCP'),
+                'amount' => $amount,
+                'method' => $method,
+                'reference' => $reference,
+                'client_ref' => $clientRef,
+                'received_by' => $actor->id,
+                'received_at' => now(),
+            ]);
+
+            $paid = (float) $invoice->paid_total + $amount;
+            $invoice->forceFill([
+                'paid_total' => $paid,
+                'status' => $paid + 0.005 >= (float) $invoice->total ? 'paid' : 'part_paid',
+            ])->save();
+
+            AuditLogger::record('create', $payment, new: [
+                'invoice' => $invoice->invoice_number, 'amount' => $amount,
+                'method' => $method, 'reference' => $reference,
+                'status' => $invoice->status, 'via' => 'gateway',
+            ], module: 'billing', pageKey: 'B9.3',
+                reason: "Payment {$payment->receipt_number} (gateway callback)");
+
+            app(\App\Services\GlService::class)->postFor('payment.posted', $payment, [], $actor);
+            $this->releaseConsultGate($invoice);
+
+            return $payment;
+        });
+    }
+
     /** Reverse a posted payment (F-1 — never delete; U-2 — reason
      *  mandatory). Z-4: the collector can't reverse their own receipt —
      *  a different user must do it. Rolls the invoice balance back. */

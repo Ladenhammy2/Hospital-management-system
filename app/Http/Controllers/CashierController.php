@@ -187,6 +187,20 @@ class CashierController extends Controller
             'refundReasons' => RefundReason::forBranch($user->branch_id)
                 ->where('active', true)->orderBy('display_order')->orderBy('name')
                 ->pluck('name'),
+            // V-13 — gateway requests raised on this invoice + whether
+            // the channel is configured at all.
+            'gateway' => [
+                'enabled' => \App\Services\PaymentGateway::config($user->company_id)['enabled'],
+                'requests' => \App\Models\PaymentRequest::where('invoice_id', $invoice->id)
+                    ->orderByDesc('id')->get()
+                    ->map(fn ($r) => [
+                        'id' => $r->id, 'ref' => $r->provider_ref,
+                        'amount' => (float) $r->amount, 'status' => $r->status,
+                        'phone' => $r->payer_phone,
+                        'initiated_at' => $r->initiated_at?->toDateTimeString(),
+                        'last_error' => $r->last_error,
+                    ])->all(),
+            ],
             // F-6 — collection only runs inside an open shift.
             'openShift' => fn () => $shifts->openShiftFor($user)
                 ?->only('id', 'shift_number', 'counter', 'opened_at'),
@@ -219,6 +233,24 @@ class CashierController extends Controller
         // F-9 print counting) and carries a back-to-invoice link.
         return to_route('payments.receipt', $payment)
             ->with('success', "Payment {$payment->receipt_number} recorded.");
+    }
+
+    // ---------------- V-13 — outbound gateway request ----------------
+
+    /** Push a payment request at the provider — settlement lands via
+     *  the callback, never here. */
+    public function requestGateway(Request $request, Invoice $invoice, \App\Services\PaymentGateway $gateway): RedirectResponse
+    {
+        $data = $request->validate([
+            'payer_phone' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        $req = $gateway->initiate($invoice, $data['payer_phone'] ?? null, $request->user());
+
+        return back()->with($req->status === 'failed' ? 'error' : 'success',
+            $req->status === 'failed'
+                ? "Gateway request {$req->provider_ref} failed — {$req->last_error}"
+                : "Payment request {$req->provider_ref} sent — awaiting the provider's callback.");
     }
 
     // ---------------- reversal (F-1) ----------------

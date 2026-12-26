@@ -9,7 +9,7 @@ use App\Models\Role;
 use App\Models\RolePermission;
 use App\Models\Setting;
 use App\Models\User;
-use App\Support\NumberSequence;
+use App\Models\NumberSequence;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -69,9 +69,17 @@ class PaymentGateway
         if ($invoice->status === 'cancelled') {
             throw ValidationException::withMessages(['invoice' => 'Invoice is cancelled.']);
         }
-        if ($invoice->isSponsorBilled() || ! $invoice->collect_at_till) {
+        if ($invoice->isSponsorBilled()) {
             throw ValidationException::withMessages([
-                'invoice' => 'This bill does not collect at the till — gateway requests are for patient-papered bills.',
+                'invoice' => 'This bill sits on the sponsor — gateway requests are for patient-papered bills.',
+            ]);
+        }
+        // B9.12, same as the till: a covered patient's paper is the
+        // sponsor's — the gateway can't take it either.
+        if (! $invoice->collect_at_till
+            && $invoice->patient?->sponsors()->current()->exists()) {
+            throw ValidationException::withMessages([
+                'invoice' => 'This patient has current sponsor coverage — the gateway cannot take this bill.',
             ]);
         }
         $due = (float) $invoice->total - (float) $invoice->paid_total;

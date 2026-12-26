@@ -234,9 +234,26 @@ class ClinicalReportsController extends Controller
         AuditLogger::record('view', null, module: 'reporting', pageKey: 'B14.10',
             reason: "MoH/DHIS2 export previewed for {$dataset['month']}", user: $request->user());
 
+        // V-13 — outbound config (token stays write-only) + the push
+        // trail for this company.
+        $outbound = \App\Services\Dhis2PushService::config($request->user()->company_id);
+        $pushes = \App\Models\Dhis2Push::orderByDesc('id')->limit(10)->get()
+            ->map(fn ($p) => [
+                'id' => $p->id, 'period' => $p->period, 'status' => $p->status,
+                'datavalues' => $p->datavalues, 'error' => $p->error,
+                'pushed_by' => $p->pushedBy?->name,
+                'pushed_at' => $p->pushed_at?->toDateTimeString(),
+            ])->all();
+
         return Inertia::render('Reports/Dhis2', [
             'filters' => ['month' => $dataset['month']],
             'dataset' => $dataset,
+            'outbound' => [
+                'enabled' => $outbound['enabled'],
+                'endpoint_url' => $outbound['endpoint_url'],
+                'api_token_set' => $outbound['api_token'] !== '',
+            ],
+            'pushes' => $pushes,
         ]);
     }
 

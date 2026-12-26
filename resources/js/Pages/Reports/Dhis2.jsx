@@ -1,5 +1,5 @@
-import { router } from '@inertiajs/react';
-import { ArrowDownToLine, Building2, CalendarDays, Layers, Activity } from 'lucide-react';
+import { router, useForm } from '@inertiajs/react';
+import { ArrowDownToLine, Building2, CalendarDays, Layers, Activity, Send } from 'lucide-react';
 import AppLayout from '@/src/components/layout/app-layout/app-layout';
 import { Section } from '@/src/components/ui/cards';
 import { DataTable } from '@/src/components/data-display/data-table';
@@ -7,7 +7,8 @@ import { StatCard } from '@/src/components/data-display/stat-card';
 import { Badge } from '@/src/components/ui/badges';
 import { Alert } from '@/src/components/ui/feedback';
 import { Button } from '@/src/components/ui/buttons';
-import { MonthPicker } from '@/src/components/ui/inputs';
+import { Checkbox, Input, MonthPicker } from '@/src/components/ui/inputs';
+import { FormField } from '@/src/components/ui/forms';
 import { SearchableSelect } from '@/src/components/ui/dropdowns';
 import { usePermissions } from '@/src/hooks/use-permissions';
 import { useState } from 'react';
@@ -22,10 +23,19 @@ const num = (v) => <span className="text-xs">{formatNumber(v)}</span>;
  *  UIDs map through config/dhis2.php. Morbidity cells reuse B14.2's
  *  case definition (encounter × code); zero cells are suppressed
  *  unless dhis2.emit_zeros is on. */
-export default function Dhis2({ filters, dataset }) {
+export default function Dhis2({ filters, dataset, outbound, pushes }) {
     const { can } = usePermissions();
     const [format, setFormat] = useState('csv');
     const m = dataset.meta;
+    const canExport = can('B14.10.export');
+
+    const outboundForm = useForm({
+        enabled: outbound?.enabled ?? false,
+        endpoint_url: outbound?.endpoint_url ?? '',
+        api_token: '',
+    });
+    const saveOutbound = () => outboundForm.put(url('reports/dhis2-outbound'), { preserveScroll: true });
+    const push = () => router.post(url('reports/dhis2-push'), { month: dataset.month }, { preserveScroll: true });
 
     const applyMonth = (month) =>
         router.get(url('reports/dhis2'), month ? { month } : {}, { preserveState: true });
@@ -63,7 +73,7 @@ export default function Dhis2({ filters, dataset }) {
                         />
                     </div>
                 </div>
-                {can('B14.10.export') && (
+                {canExport && (
                     <Button size="sm" variant="outline" asChild>
                         <a href={exportHref}>
                             <ArrowDownToLine className="h-4 w-4" /> Export {format.toUpperCase()}
@@ -103,6 +113,73 @@ export default function Dhis2({ filters, dataset }) {
                     globalFilterPlaceholder="Search elements, diseases…"
                 />
             </Section>
+
+            {/* V-13 — the live push: endpoint + token config, then a
+                POST of this exact payload to /api/dataValueSets. Every
+                attempt lands in the trail below with the import summary. */}
+            {canExport && (
+                <Section title="Push to DHIS2" className="mt-6"
+                    description="Posts the dataValueSet JSON to {endpoint}/api/dataValueSets with an ApiToken header. The token is write-only."
+                    actions={outbound?.enabled && (
+                        <Button size="sm" onClick={push}>
+                            <Send className="h-4 w-4" /> Push {dataset.month} now
+                        </Button>
+                    )}>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <FormField label="DHIS2 instance URL" error={outboundForm.errors.endpoint_url}
+                            description="e.g. https://dhis2.moh.example — /api/dataValueSets is appended.">
+                            <Input value={outboundForm.data.endpoint_url} maxLength={255}
+                                placeholder="https://dhis2.example"
+                                onChange={(e) => outboundForm.setData('endpoint_url', e.target.value)} />
+                        </FormField>
+                        <FormField label="API token" error={outboundForm.errors.api_token}
+                            description={outbound?.api_token_set ? 'A token is stored — leave blank to keep it.' : 'Personal access token from the DHIS2 user profile.'}>
+                            <Input type="password" value={outboundForm.data.api_token} maxLength={255}
+                                placeholder={outbound?.api_token_set ? '••••••••' : 'd2pat_…'}
+                                onChange={(e) => outboundForm.setData('api_token', e.target.value)} />
+                        </FormField>
+                        <div className="flex items-end justify-between gap-3 pb-1">
+                            <label className="flex items-center gap-2 text-sm">
+                                <Checkbox checked={outboundForm.data.enabled}
+                                    onChange={(e) => outboundForm.setData('enabled', e.target.checked)} />
+                                Outbound enabled
+                                {outbound?.enabled && <Badge variant="success">live</Badge>}
+                            </label>
+                            <Button size="sm" variant="outline" onClick={saveOutbound}
+                                disabled={outboundForm.processing}>Save</Button>
+                        </div>
+                    </div>
+                    {(pushes ?? []).length > 0 && (
+                        <div className="mt-4 overflow-hidden rounded-md border">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
+                                        <th className="px-3 py-2 font-medium">Period</th>
+                                        <th className="px-3 py-2 font-medium">Values</th>
+                                        <th className="px-3 py-2 font-medium">Status</th>
+                                        <th className="px-3 py-2 font-medium">Pushed</th>
+                                        <th className="px-3 py-2 font-medium">By</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {pushes.map((p) => (
+                                        <tr key={p.id} className="border-b last:border-0">
+                                            <td className="px-3 py-2 font-mono text-xs">{p.period}</td>
+                                            <td className="px-3 py-2 text-xs">{formatNumber(p.datavalues)}</td>
+                                            <td className="px-3 py-2">
+                                                <Badge variant={p.status === 'sent' ? 'success' : 'destructive'}
+                                                    title={p.error ?? undefined}>{p.status}</Badge>
+                                            </td>
+                                            <td className="px-3 py-2 text-xs text-muted-foreground">{p.pushed_at ?? '—'}</td>
+                                            <td className="px-3 py-2 text-xs">{p.pushed_by ?? '—'}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </Section>
+            )}
 
             <p className="mt-4 text-xs text-muted-foreground">
                 Exported under <span className="font-mono">idScheme=CODE</span> — configure element and combo

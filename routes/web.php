@@ -77,6 +77,22 @@ Route::middleware('auth')->group(function () {
     Route::put('/settings/sms-gateway', [\App\Http\Controllers\GatewaySettingsController::class, 'update'])->middleware('permission:A10.4,edit')->name('settings.sms-gateway.update');
     Route::post('/settings/sms-gateway/flush', [\App\Http\Controllers\GatewaySettingsController::class, 'flush'])->middleware('permission:A10.4,edit')->name('settings.sms-gateway.flush');
 
+    // A9.22 — payment gateway (V-13 outbound): provider credentials +
+    // the method callbacks settle as. The inbound callback route lives
+    // in routes/api.php under the `payment`-scope integration key.
+    Route::get('/settings/payment-gateway', [\App\Http\Controllers\PaymentGatewaySettingsController::class, 'index'])->middleware('permission:A9.22,view')->name('settings.payment-gateway');
+    Route::put('/settings/payment-gateway', [\App\Http\Controllers\PaymentGatewaySettingsController::class, 'update'])->middleware('permission:A9.22,edit')->name('settings.payment-gateway.update');
+
+    // B16.3 — integration keys (A-10 machine credentials): the registry
+    // behind every V-13 endpoint. Mint/rotate re-render with the
+    // `minted` prop — the plaintext token appears once, never in a
+    // flash/toast; only its hash persists. §3.2: own/department data
+    // scopes see and manage only their branch's keys.
+    Route::get('/settings/integration-keys', [\App\Http\Controllers\IntegrationKeyController::class, 'index'])->middleware('permission:B16.3,view')->name('settings.integration-keys');
+    Route::post('/settings/integration-keys', [\App\Http\Controllers\IntegrationKeyController::class, 'store'])->middleware('permission:B16.3,create')->name('settings.integration-keys.store');
+    Route::post('/settings/integration-keys/{key}/rotate', [\App\Http\Controllers\IntegrationKeyController::class, 'rotate'])->middleware('permission:B16.3,edit')->name('settings.integration-keys.rotate');
+    Route::post('/settings/integration-keys/{key}/revoke', [\App\Http\Controllers\IntegrationKeyController::class, 'revoke'])->middleware('permission:B16.3,void')->name('settings.integration-keys.revoke');
+
     // A9.5 — consultation fee schedules: doctor×clinic×visit_type×
     // category pricing resolved at booking (most-specific row wins).
     Route::get('/billing/fee-schedules', [\App\Http\Controllers\FeeScheduleController::class, 'index'])->middleware('permission:A9.5,view')->name('billing.fee-schedules');
@@ -1141,6 +1157,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B9.3,view')->name('payments.show');
     Route::post('/payments/invoices/{invoice}', [\App\Http\Controllers\CashierController::class, 'collect'])
         ->middleware('permission:B9.3,create')->name('payments.collect');
+    // V-13 — cashier-initiated gateway request (outbound half); the
+    // provider's reply lands on /api/payments/callback.
+    Route::post('/payments/invoices/{invoice}/payment-request', [\App\Http\Controllers\CashierController::class, 'requestGateway'])
+        ->middleware('permission:B9.3,create')->name('payments.request-gateway');
     Route::post('/payments/{payment}/reverse', [\App\Http\Controllers\CashierController::class, 'reverse'])
         ->middleware('permission:B9.3,void')->name('payments.reverse');
     Route::get('/payments/{payment}/receipt', [\App\Http\Controllers\CashierController::class, 'receipt'])
@@ -1536,6 +1556,12 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:B14.10,view')->name('reports.dhis2');
     Route::get('/reports/dhis2-export', [\App\Http\Controllers\ClinicalReportsController::class, 'dhis2Export'])
         ->middleware('permission:B14.10,export')->name('reports.dhis2.export');
+    // V-13 — the live push: endpoint config + POST of the dataValueSet
+    // ride the same export capability.
+    Route::put('/reports/dhis2-outbound', [\App\Http\Controllers\Dhis2OutboundController::class, 'update'])
+        ->middleware('permission:B14.10,export')->name('reports.dhis2-outbound.update');
+    Route::post('/reports/dhis2-push', [\App\Http\Controllers\Dhis2OutboundController::class, 'push'])
+        ->middleware('permission:B14.10,export')->name('reports.dhis2-push');
     Route::get('/statistics', [\App\Http\Controllers\ManagementDashboardController::class, 'index'])
         ->middleware('permission:B14.11,view')->name('statistics');
     Route::get('/reports/audit', [\App\Http\Controllers\AuditReportsController::class, 'index'])
